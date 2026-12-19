@@ -1,0 +1,39 @@
+# Local Python, Qt, and renderer output
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.so
+*.o
+.pytest_cache/
+.coverage
+/library/window/compose
+/library/window/.compose-*
+/WinterHearth/studio/movie
+/WinterHearth/studio/cache
+
+# Media installed by fetch_media.py and local renders
+/library/**/*.png
+/library/**/*.jpg
+/WinterHearth/studio/*.png
+/WinterHearth/studio/**/*.jpg
+*.flac
+*.mp3
+*.mov
+*.mp4
+*.wav
+*.m4a
+*.zip
+*.ember
+!/WinterHearth/*.ember
+
+# Keep local credentials and editor settings out of commits
+.env
+.env.*
+client_secret*.json
+client-secret*.json
+credentials.json
+token.json
+.idea/
+.vscode/
+.DS_Store

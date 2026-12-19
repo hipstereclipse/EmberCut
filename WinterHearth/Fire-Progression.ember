@@ -1,0 +1,123 @@
+{
+  "title": "Nightfall at the hearth",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24,
+  "quality": "High",
+  "clips": [
+    {
+      "track": "V1",
+      "name": "Winter chamber",
+      "start": 0,
+      "duration": 24,
+      "path": "../library/props/room.mp4",
+      "room": "room"
+    },
+    {
+      "track": "A1",
+      "name": "Aachen Fireside",
+      "bed": true,
+      "path": "../library/recordings/aachen-fireside.flac",
+      "start": 0,
+      "duration": 24,
+      "fade": 0.3
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "stone",
+      "name": "Yule hearth",
+      "start": 0,
+      "duration": 24,
+      "path": "../library/props/stone.mov",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.245,
+      "y": 0.506,
+      "w": 0.458,
+      "program": [],
+      "wood": "pine",
+      "smoke": "wisp",
+      "density": 0.53,
+      "burn": {
+        "ignite": 3,
+        "blaze": 6,
+        "collapse": 8,
+        "coals": 4,
+        "cool": 3,
+        "enabled": true,
+        "wood": "birch",
+        "end": "embers",
+        "intensity": 1.0,
+        "smoke": "draft",
+        "density": 0.48,
+        "extend": true,
+        "sound": true
+      }
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "beeswax",
+      "name": "Beeswax & brass",
+      "start": 0,
+      "duration": 24,
+      "path": "../library/props/beeswax.mov",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.693,
+      "y": 0.692,
+      "w": 0.104,
+      "program": []
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "cat",
+      "name": "Sleeping ginger cat",
+      "start": 0,
+      "duration": 24,
+      "path": "../library/animals/breathing.mov",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.416,
+      "y": 0.897,
+      "w": 0.186,
+      "program": [
+        {
+          "state": "breathing",
+          "cycles": 1,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "ear-flick",
+          "cycles": 1,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "tail-flick",
+          "cycles": 1,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "nestle",
+          "cycles": 1,
+          "effect": "rest",
+          "amount": 40
+        }
+      ]
+    }
+  ],
+  "media": [
+    "../library/props/room.mp4",
+    "../library/recordings/aachen-fireside.flac"
+  ],
+  "markers": [],
+  "mix": {},
+  "description": "A quick demonstration of a single burn from ignition through glowing embers.",
+  "tags": "winter, medieval, Christmas, snow, fireplace",
+  "prompt": ""
+}

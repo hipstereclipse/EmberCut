@@ -1,0 +1,957 @@
+"""Synchronous, stateless FFmpeg renderer for Embercut.
+
+Each invocation owns a working directory for captions, particle textures and
+the filter graph. Public project and clip dictionaries are never mutated.
+"""
+from __future__ import annotations
+
+import functools
+from fractions import Fraction
+import json
+import math
+import os
+from pathlib import Path
+import random
+import re
+import selectors
+import shutil
+import struct
+import subprocess
+import tempfile
+import zlib
+try:
+    from . import behavior, firelight, equalizer, scenery, scenery_native, flight
+except ImportError:
+    import behavior, firelight, equalizer, scenery, scenery_native, flight
+
+RATE = 48_000
+STEM_FRAMES = RATE // 100  # One 10 ms stereo block per placement for live EQ.
+MAX_REPEAT = 12 * 3600
+TRACKS = ('V1', 'V2', 'A1', 'A2', 'A3', 'A4', 'A5', 'T1')
+
+
+class Cancelled(RuntimeError):
+    """The caller cancelled rendering. The destination remains untouched."""
+
+
+def _number(v, default=0, lo=0, hi=math.inf):
+    number = float(default if v is None else v)
+    if not math.isfinite(number):
+        raise ValueError("Time and effect values must be finite numbers.")
+    return min(max(number, lo), hi)
+
+
+def _fmt(value):
+    return f"{value:.9f}".rstrip("0").rstrip(".") or "0"
+
+
+def layer_skew(c):
+    """Change in vertical scale at each side, shared with the Layers canvas."""
+    skew = firelight.number(c.get("skew"), 0, -.12, .12)
+    # The fire occupies the central 44% of its padded square.
+    if c.get('prop') == 'inset':
+        return skew / .44
+    return skew if c.get('layer') == 'image' else 0
+
+
+def _perspective(c, w, h):
+    """Project around the centre of an insert or a separate decoration."""
+    k = layer_skew(c)
+    if not k or min(w, h) < 8:
+        return [], w, h
+    filters = []
+    # Vertical scale at output coordinate u is 1 - k*(2*u-1).
+    # A full image needs transparent room around its near edge.
+    if c.get('prop') != 'inset':
+        extra = abs(k) / (1 - abs(k))
+        dx, dy = math.ceil(w * extra/2) + 2, math.ceil(h * extra/2) + 2
+        filters.append(f"pad=iw+{2*dx}:ih+{2*dy}:{dx}:{dy}:color=black@0")
+        k *= (w + 2*dx) / w
+        w, h = w + 2*dx, h + 2*dy
+    # Mapping all four corners with a common vanishing point keeps the
+    # centre pinned to the layer's pivot. Interpolate premultiplied alpha.
+    left, right = .5 / (1 - k), .5 / (1 + k)
+    filters.append("perspective=sense=destination:"
+                   f"x0={_fmt(.5-left)}*W:y0={_fmt(.5-left)}*H:"
+                   f"x1={_fmt(.5+right)}*W:y1={_fmt(.5-right)}*H:"
+                   f"x2={_fmt(.5-left)}*W:y2={_fmt(.5+left)}*H:"
+                   f"x3={_fmt(.5+right)}*W:y3={_fmt(.5+right)}*H")
+    return filters, w, h
+
+
+def _tool(name):
+    path = shutil.which(name)
+    if not path:
+        raise RuntimeError(f"{name} was not found. Please install FFmpeg.")
+    return path
+
+
+@functools.lru_cache(maxsize=256)
+def _inspect(path, mtime, size):
+    try:
+        result = subprocess.run(
+            [_tool("ffprobe"), "-v", "error", "-protocol_whitelist", "file,pipe",
+             "-show_format", "-show_streams", "-of", "json", path],
+            capture_output=True, timeout=25)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"Timed out reading {Path(path).name}.") from exc
+    if result.returncode:
+        reason = result.stderr.decode(errors='replace').strip().splitlines()
+        raise ValueError(f"Cannot open {Path(path).name}. " +
+                         (reason[-1] if reason else "Unsupported media."))
+    data = json.loads(result.stdout)
+    streams, fmt = data.get("streams", []), data.get("format", {})
+    video = next((s for s in streams if s.get('codec_type') == 'video'
+                  and not s.get('disposition', {}).get('attached_pic')), {})
+    audio = next((s for s in streams if s.get('codec_type') == 'audio'), {})
+    if not video and not audio:
+        raise ValueError(f"No playable audio or video in {Path(path).name}.")
+
+    def duration(stream):
+        try:
+            return _number(stream.get('duration'))
+        except ValueError:
+            return 0
+
+    seconds = duration(fmt) or max(duration(video), duration(audio))
+    container = fmt.get("format_name", "")
+    frames = video.get("nb_frames")
+    image = bool(video and not audio and (
+        container.endswith("_pipe") or container in {"image2", "image2pipe"}
+        or frames == "1" and Path(path).suffix.lower() in {".avif", ".heic", ".gif", ".webp", ".apng"}
+        or not seconds and frames in (None, "1")))
+    width, height = int(video.get('width', 0)), int(video.get('height', 0))
+    rotation = next((side["rotation"] for side in video.get("side_data_list", [])
+                     if "rotation" in side), 0)
+    if abs(int(rotation)) % 180 == 90:
+        width, height = height, width
+    return {
+        "duration": 0.0 if image else float(seconds),
+        "video": bool(video), "audio": bool(audio), "width": width,
+        "height": height, "image": image,
+    }, video, audio
+
+
+def _info(path):
+    src = Path(path).expanduser().absolute()
+    if not src.is_file():
+        raise FileNotFoundError(f"Missing media file: {src}")
+    stat = src.stat()
+    return _inspect(str(src), stat.st_mtime_ns, stat.st_size)
+
+
+def probe(path: str) -> dict:
+    """Return media properties, excluding embedded album covers."""
+    return dict(_info(path)[0])
+
+
+def length(project: dict) -> float:
+    """Length of the entire timeline, including hidden or muted clips."""
+    return max((_number(c.get("start")) + _number(c.get("duration"))
+                for c in project.get("clips", ())), default=0.0)
+
+
+def dimensions(project, preview=True):
+    """Even output dimensions. Preserve aspect ratio in a 720p preview."""
+    w = int(_number(project.get("width"), 1920, 2, 16384))
+    h = int(_number(project.get("height"), 1080, 2, 16384))
+    scale = min(1.0, 1280 / max(w, h), 720 / min(w, h)) if preview else 1
+    return tuple(max(2, 2 * round(d * scale / 2)) for d in (w, h))
+
+
+def _fps(project):
+    return int(_number(project.get("fps"), 30, 1, 240))
+
+
+def _frames(seconds, fps):
+    return max(1, math.ceil(seconds * fps - 1e-7))
+
+
+def _chunk(name, payload):
+    return (struct.pack(">I", len(payload)) + name + payload
+            + struct.pack(">I", zlib.crc32(name + payload)))
+
+
+@functools.lru_cache(maxsize=18)
+def _particles(kind, layer, portrait):
+    """Generate deterministic transparent weather plates at three depths."""
+    w, h = (720, 1280) if portrait else (1280, 720)
+    rng = random.Random(f'Embercut/{kind}/{layer}')
+    rain = kind == 'Rain'
+    count, radius, color, opacity = {
+        'Snow': ((570, 225, 61), (1.55, 2.55, 4.4), (241, 248, 255), (110, 185, 152)),
+        'Rain': ((570, 240, 89), (1.0, 1.2, 1.5), (188, 213, 239), (98, 118, 128)),
+        'Dust': ((118, 60, 19), (1.3, 2.4, 4.6), (255, 219, 147), (145, 185, 102)),
+    }[kind]
+    # Gray+alpha weather would lose the warm gold of dust. PNG scanlines
+    # use a transparent solid color, with only individual opacities varying.
+    row = b'\0' + bytes((*color, 0)) * w
+    raw = bytearray(row * h)
+    for _ in range(count[layer]):
+        cx, cy = rng.uniform(0, w), rng.uniform(0, h)
+        rx = radius[layer] * rng.uniform(.65, 1.38)
+        ry = rx * (rng.uniform(7, 15) if rain else 1.16)
+        strength = rng.uniform(.46, 1) * opacity[layer]
+        for py in range(int(cy - ry), int(cy + ry) + 1):
+            x = cx - .24 * (py - cy) if rain else cx
+            v = ((py - cy) / ry) ** 2
+            for px in range(int(x - rx), int(x + rx) + 1):
+                r2 = v + ((px - x) / rx) ** 2
+                if r2 < 1:
+                    i = (py % h) * len(row) + (px % w) * 4 + 4
+                    alpha = int(strength * (1 - r2) ** (1.65 if layer == 2 else .78))
+                    raw[i] = max(raw[i], alpha)
+    return (b"\x89PNG\r\n\x1a\n" +
+            _chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
+            _chunk(b"IDAT", zlib.compress(raw, level=2)) + _chunk(b"IEND", b""))
+
+
+class _Graph:
+    def __init__(self, project, directory, start, duration, audio, preview, live, stems=None):
+        self.project, self.live = project, live
+        self.plugin_paths = set()
+        self.dir = Path(directory).absolute()
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.w, self.h = dimensions(project, preview)
+        self.fps = _fps(project)
+        self.start, self.end = start, start + duration
+        self.audio, self.preview = audio, preview
+        self.stems = stems
+        self.samples = max(1, round(duration * RATE))
+        self.proxies = project.get('_prop_proxies', {}) if preview else {}
+        self.size = f"{self.w}x{self.h}"
+        self.scale = "bilinear" if preview else "lanczos"
+        self.inputs, self.lines, self.mix = [], [], []
+        self.input_count = 0
+        frames = _frames(duration, self.fps)
+        self.video = self.add(f"color=c=black:s={self.size}:r={self.fps},trim=end_frame={frames}")
+        if audio and stems is None:
+            self.mix.append(self.add(
+                f"anullsrc=r={RATE}:cl=stereo,atrim=end_sample={self.samples}"))
+
+    def add(self, expression):
+        label = f'[layer{len(self.lines)}]'
+        self.lines.append(expression + label)
+        return label
+
+    def source(self, path, options=()):
+        number = self.input_count
+        self.inputs.extend(['-threads', '2', '-protocol_whitelist', 'file,pipe',
+                            *options, '-i', str(path)])
+        self.input_count += 1
+        return number
+
+    def caption(self, c, delay, skip, span, fade, duration):
+        # A relative file and expansion=none keep literal punctuation, % and
+        # Unicode out of FFmpeg's filter-expression parser.
+        filename = f'caption{len(self.lines)}.txt'
+        text = str(c.get("text", "")).replace("\x00", "")
+        (self.dir / filename).write_text(text, encoding='utf-8')
+        color = str(c.get("color", "#ffffff"))
+        if not re.fullmatch(r"#[a-fA-F0-9]{6}", color):
+            color = "#ffffff"
+        size = max(1, round(self.h * _number(c.get("size"), 6, 2, 20) / 100))
+        y = {"Top": "h*0.09", "Center": "(h-text_h)/2",
+             "Bottom": "h*0.91-text_h"}.get(c.get("position"), "h*0.91-text_h")
+        t = f"(t-{_fmt(delay)}+{_fmt(skip)})"
+        alpha = f"clip(min({t},{_fmt(duration)}-{t})/{_fmt(fade)},0,1)" if fade else "1"
+        font = 'Sans Bold'
+        for candidate in ('/usr/share/fonts/noto/NotoSans-Bold.ttf',
+                          '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'):
+            if Path(candidate).is_file():
+                font = candidate
+                break
+        face = f"fontfile={font}" if font.startswith('/') else f"font={font}"
+        self.video = self.add(
+            f"{self.video}drawtext={face}:textfile={filename}:expansion=none"
+            f":fontsize={size}:fontcolor=0x{color[1:]}:x=(w-text_w)/2:y={y}"
+            f":borderw={max(1, round(size*.036))}:bordercolor=black@0.76"
+            f":shadowx=1:shadowy={max(1, size//25)}:shadowcolor=black@0.55"
+            f":line_spacing={size//5}:text_align=C:fix_bounds=1:alpha='{alpha}'"
+            f":enable='gte(t,{_fmt(delay)})*lt(t,{_fmt(delay+span)})'")
+
+    def overlay(self, c, delay, skip, span, fade, duration, cue):
+        """Composite a raster title, an image, or a looping transparent prop."""
+        fps = self.fps
+        first = math.ceil(delay * fps - 1e-7)
+        end = _frames(delay + span, fps)
+        opacity = _number(c.get("opacity"), 1, 0, 1)
+        fraction = _number(c.get("w"), .25)
+        if end <= first or not opacity or not fraction:
+            return
+        path = Path(self.proxies.get(c.get('path'),c.get('path')) or "")
+        if not path.is_absolute():
+            raise ValueError("Choose a local overlay file with an absolute path.")
+        meta, stream, _ = _info(path)
+        iw, ih = meta["width"], meta["height"]
+        if not stream or min(iw, ih) < 1:
+            raise ValueError(f"{path.name} has no picture for this overlay.")
+
+        # The first frame may be slightly after the clip's start. Keep both
+        # the prop's source phase and the fade envelope aligned when seeking.
+        elapsed = max(0., skip + first / fps - delay)
+        phase = elapsed + _number(c.get("phase"))
+        filters, options = [], []
+        pace = _number(c.get('speed'),1,.5,2)
+        clock = _number(c.get('offset'))+elapsed*pace
+        if cue.get('period'):
+            phase_start=(clock+1e-6)%cue['period']
+            phase_end=phase_start+(end-first-1)*pace/fps
+            if not any(phase_start<b+off and phase_end>=a+off
+                       for a,b in cue['ranges'] for off in (0,cue['period'])):return
+        if cue.get('ramp'):
+            rise,_,out,stop=cue['ramp']
+            if clock+span*pace<=rise:return
+            if stop is not None and clock>=stop:return
+        if cue.get('retime'):
+            # Map each structural keyframe to an absolute time. A seek begins
+            # with the preceding pose, without decoding hours of repeated video.
+            a,b,d,e=cue['retime']
+            count=int(stream.get('nb_frames') or 144)
+            stride,remainder=divmod(count-1,143)
+            if not stride or remainder:
+                raise ValueError(f"Invalid burn sequence in {path.name}.")
+            keys=((0,0),(17*stride,a),(50*stride,b),(137*stride,d),(143*stride,e))
+            index=0
+            times='0'
+            for (l,start),(r,finish) in zip(keys,keys[1:]):
+                step=(finish-start)/(r-l)
+                if clock>=start:index=min(r,l+int((clock-start)/step+1e-7))
+                times+=f'+clip(K-{l},0,{r-l})*{_fmt(step)}'
+            target=times.replace('K',f'(N+{index})')
+            if index:
+                rate=float(Fraction(stream['avg_frame_rate']))
+                options += ['-ss',_fmt((index-.25)/rate)]
+            filters += ['tpad=stop_mode=clone:stop=1','settb=AVTB',
+                f"setpts='if(eq(N,0),0,if(gte(N+{index},{count}),{_fmt(span+1)},({target}-{_fmt(clock)})/{_fmt(pace)}))/TB'"]
+        elif not meta["image"]:
+            # Animation masters use constant frame rates. Seek just inside
+            # the preceding frame, then retain fractional source time across
+            # the loop boundary, including Matroska's millisecond rounding.
+            rate = 0.
+            for field in ("avg_frame_rate", "r_frame_rate"):
+                try:
+                    rate = float(Fraction(stream.get(field, "0/1")))
+                except (TypeError, ValueError, ZeroDivisionError):
+                    continue
+                if 0 < rate <= 1000:
+                    break
+            if not 0 < rate <= 1000 or not meta["duration"]:
+                raise ValueError(f"Cannot determine the animation rate for {path.name}.")
+            count = max(1, int(stream.get("nb_frames") or round(meta["duration"] * rate)))
+            mult=1.07413 if cue.get('secondary') else 1.
+            speed=pace*mult
+            source = (clock*mult+(2.17 if cue.get('secondary') else 0)) * rate
+            whole = math.floor(source + 1e-7)
+            part = max(0., source - whole)
+            index = whole % count
+            # An input seek combined with -stream_loop can drop the opening
+            # frames on the first wrap when seeking past a video keyframe.
+            # Trim the initial partial cycle instead. A short playhead seek
+            # inside one cycle can still go straight to the target frame.
+            read_time = span * speed + 3 / rate
+            if index + read_time * rate >= count:
+                options += ["-stream_loop", "-1"]
+                if index:
+                    filters.append(f"trim=start_frame={index}")
+                    read_time += index / rate
+            elif index:
+                options += ["-ss", _fmt((index - .25) / rate)]
+            options += ["-t", _fmt(read_time)]
+            # Each input frame begins on the first output frame at or after
+            # its timestamp. The fps filter drops or duplicates accordingly.
+            filters += [f"settb=1/{fps}",
+                        f"setpts=ceil((N-{_fmt(part)})*{fps}/{_fmt(rate*speed)}-1e-7)",
+                        f"fps={fps}:start_time=0"]
+
+        # Width is relative to the visible canvas before rotation. Keep the
+        # original aspect ratio and center, including partially offscreen art.
+        angle = _number(c.get("rotation"), 0, -math.inf) % 360
+        x = _number(c.get("x"), .5, 0, 1) * self.w
+        y = _number(c.get("y"), .5, 0, 1) * self.h
+        width = fraction * self.w
+        if width > 32768:
+            raise ValueError("Reduce the overlay width.")
+        w = max(1, round(width))
+        h = max(1, round(width * ih / iw))
+        perspective, pw, ph = _perspective(c, w, h)
+        ow, oh = pw, ph
+        if angle in (90, 270):
+            ow, oh = ph, pw
+        elif angle not in (0, 180):
+            rad = math.radians(angle)
+            cos, sin = abs(math.cos(rad)), abs(math.sin(rad))
+            ow = math.ceil(pw * cos + ph * sin) + 4
+            oh = math.ceil(pw * sin + ph * cos) + 4
+        if max(ow, oh) > 32768 or ow * oh > max(64 * 1024**2, self.w * self.h * 4):
+            raise ValueError("Reduce the overlay width or use a less extreme aspect ratio.")
+
+        # Interpolate premultiplied RGB to avoid colored fringes from hidden
+        # pixels, then return to straight alpha for opacity and compositing.
+        interpolate = (iw, ih) != (w, h) or angle % 90 != 0 or bool(perspective)
+        if interpolate:
+            filters += ["format=gbrap", "premultiply=inplace=1"]
+        if (iw, ih) != (w, h):
+            filters += [f"scale={w}:{h}:flags={self.scale}", "format=gbrap"]
+        if perspective:
+            if cue.get('secondary'):
+                filters.append('hflip')
+            filters.extend(perspective)
+        if angle in (90, 270):
+            filters.append("transpose=clock" if angle == 90 else "transpose=cclock")
+        elif angle == 180:
+            filters += ["hflip", "vflip"]
+        elif angle:
+            filters += ["pad=iw+4:ih+4:2:2:color=black@0",
+                        f"rotate={_fmt(rad)}:ow={ow}:oh={oh}:c=black@0"]
+        if interpolate:
+            filters.append("unpremultiply=inplace=1")
+        filters += ["format=rgba", "setsar=1"]
+        opacity *= cue.get('gain',1)
+        if opacity < 1:
+            filters.append(f"colorchannelmixer=aa={_fmt(opacity)}")
+        if cue.get('retime'):
+            # Transform each wood pose only once, then hold its pixels while
+            # light and smoke keep moving independently at the output rate.
+            filters.append(f'fps={fps}:start_time=0:round=up')
+        elif meta["image"]:
+            # Transform a still once and reuse it for the entire clip.
+            filters.append("loop=loop=-1:size=1")
+        filters.append(f"trim=end_frame={end-first}")
+        if cue.get('ramp') or cue.get('dim'):
+            filters += ['settb=AVTB', f"setpts=(N*{_fmt(pace)}/{fps}+{_fmt(clock)})/TB"]
+            if cue.get('ramp'):
+                a,b,d,e=cue['ramp']
+                filters.append(f"fade=in:st={_fmt(a)}:d={_fmt(b-a)}:alpha=1")
+                if d is not None:filters.append(f"fade=out:st={_fmt(d)}:d={_fmt(e-d)}:alpha=1")
+            if cue.get('dim'):
+                a,b=cue['dim']
+                # Retain faint charcoal detail under ambient light. Bound the
+                # fade clock so later seeks hold that same final exposure.
+                filters += [f"setpts='min(PTS,{_fmt(b)}/TB)'",
+                            f"fade=out:st={_fmt(a)}:d={_fmt((b-a)/.86)}:color=0x080707"]
+        if fade:
+            filters += ["settb=AVTB", f"setpts=(N/{fps}+{_fmt(phase)})/TB",
+                        f"fade=t=in:d={_fmt(fade)}:alpha=1",
+                        f"fade=t=out:st={_fmt(duration-fade)}:d={_fmt(fade)}:alpha=1"]
+        filters += [f"settb=1/{fps}", f"setpts=N+{first}"]
+        if cue.get('secondary') and not perspective:filters.append('hflip')
+        effect=cue['effect']
+        strength=cue['strength']
+        if effect=='pulse':
+            filters.append(f"format=yuva444p,eq=brightness='-{_fmt(strength*.15)}*sin(PI*(t+{_fmt(clock/pace-first/fps)})*{_fmt(pace)}/6)^2':eval=frame,format=rgba")
+        n = self.source(path, options)
+        layer = self.add(f"[{n}:{stream['index']}]" + ",".join(filters))
+        local=f'({ _fmt(clock)}+(t-{_fmt(first/fps)})*{_fmt(pace)})'
+        enable=f'gte(n,{first})*lt(n,{end})'
+        if cue.get('period'):
+            ph=f'mod({local}+0.000001,{cue["period"]})'
+            enable+='*('+'+'.join(f'gte({ph},{a})*lt({ph},{b})' for a,b in cue['ranges'])+')'
+        xexpr,yexpr=str(round(x-ow/2)),str(round(y-oh/2))
+        if effect in ('sway','drift'):
+            xexpr+=f'+{_fmt(strength*w*.08)}*sin(PI*{local}/3)'
+        if effect in ('float','lift','drift'):
+            yexpr+=f'-{_fmt(strength*h*(.26 if effect=="lift" else .07))}*sin(PI*{local}/6)^2'
+        self.video = self.add(
+            f"{self.video}{layer}overlay=x='{xexpr}':y='{yexpr}'"
+            f":format=rgb:alpha=straight:eof_action=pass:repeatlast=0"
+            f":enable='{enable}'")
+
+    def weather(self, video, effect, skip, frames):
+        speeds = {
+            'Snow': [(-.012, .068), (.031, .124), (.052, .185)],
+            'Rain': [(-.113, .83), (-.185, 1.37), (-.269, 2.00)],
+            'Dust': [(.011, -.019), (-.023, -.034), (.021, -.047)],
+        }
+        for depth, (vx, vy) in enumerate(speeds[effect]):
+            path = self.dir / f'{effect}{depth}.png'
+            if not path.exists():
+                path.write_bytes(_particles(effect, depth, self.h > self.w))
+            n = self.source(path)
+            # The scroll filter moves the sampling window opposite to the
+            # apparent motion. Seek using the same phase as the full render.
+            horizontal, vertical = -vx / self.fps, -vy / self.fps
+            layer = self.add(
+                f"[{n}:v]format=yuva444p,scale={self.w}:{self.h}:flags=bilinear,"
+                f"loop=loop=-1:size=1,trim=end_frame={frames},settb=1/{self.fps},setpts=N,"
+                f"scroll=h={horizontal:.10f}:v={vertical:.10f}"
+                f":hpos={(vx * skip) % 1:.10f}:vpos={(vy * skip) % 1:.10f}")
+            video = self.add(f"{video}{layer}overlay=shortest=1:format=auto,format=yuva420p")
+        return video
+
+    def picture(self, label, c, image, delay, skip, span, speed, fade, duration, index):
+        w, h, fps = self.w, self.h, self.fps
+        first = math.ceil(delay * fps - 1e-7)
+        frames = _frames(delay + span, fps) - first
+        if frames < 1:
+            return
+        motion, effect = c.get('motion'), c.get('effect')
+        moving = motion in ('Push in', 'Pull out', 'Drift')
+        zoom = _number(c.get('zoom'), 1, 1, 3)
+        filters = []
+        if not image:
+            filters.extend([f"setpts=(PTS-STARTPTS)/{_fmt(speed)}",
+                            f"fps={fps}:round=near:eof_action=pass"])
+        # Keep transparent margins for compositing photos and PNG overlays.
+        # With stills, scale a single frame before looping it in memory.
+        mul = 2 if moving and max(w, h) <= 1920 and not self.preview else 1
+        rw, rh = mul * w, mul * h
+        timing = [f"trim=end_frame={frames}", f"settb=1/{fps}", "setpts=N"]
+        if image:
+            timing.insert(0, "loop=loop=-1:size=1")
+        scene = scenery.spec_for(c) if image else None
+        if scene:
+            # The photographic plates are 16:9 to within one source pixel.
+            # Fit that exact aspect so the masks follow the full image and
+            # a wide export has no thin bars along the edges.
+            sw = min(rw, max(2, 2 * round(rh * 8/9)))
+            sh = min(rh, max(2, 2 * round(rw * 9/32)))
+            filters.append(f"scale={sw}:{sh}:flags={self.scale}")
+            # Keep camera and source clocks aligned on sub-frame edits.
+            elapsed = max(0., self.start + first/fps - _number(c.get("start")))
+            skip = elapsed + _number(c.get('phase'))
+            settings = scenery.settings(c)
+            if (settings['strength'] or settings['atmosphere'] or (settings['weather'] and settings['intensity'])
+                    or settings.get('view', 'original') != 'original'):
+                self.plugin_paths.add(scenery_native.module())
+                # Source in already includes the time before a split.
+                offset = (_number(c.get("offset")) + elapsed * speed) % scenery.SECONDS
+                filters.extend(["format=rgba", *timing, scenery_native.filter_expression(
+                    scene.index, settings, offset, speed, self.dir, index, sw, sh)])
+                timing = []
+            if scene.fireplace and c.get('mirror'):
+                filters.append('hflip')
+        else:
+            filters.append(f"scale={rw}:{rh}:flags={self.scale}:force_original_aspect_ratio=decrease:"
+                           "force_divisible_by=2:reset_sar=1")
+        filters.extend([
+            "format=yuva444p" if moving else "format=yuva420p",
+            f"pad={rw}:{rh}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1"])
+        if zoom > 1 and not moving:
+            filters.extend([f"crop=w=iw/{_fmt(zoom)}:h=ih/{_fmt(zoom)}",
+                            f"scale={w}:{h}:flags={self.scale},setsar=1"])
+        filters.extend(timing)
+        if moving:
+            p = f"min(1,(on/{fps}+{_fmt(skip)})/{_fmt(max(1/fps, duration-1/fps))})"
+            x = "(iw-iw/zoom)/2"
+            if motion == 'Drift':
+                z, x = f"{_fmt(zoom)}*1.14", f"(iw-iw/zoom)*({p})"
+            else:
+                if motion == 'Pull out':
+                    p = f"1-{p}"
+                z = f"{_fmt(zoom)}*(1+.19*({p}))"
+            filters.append(f"zoompan=z='{z}':x='{x}':y='(ih-ih/zoom)/2':d=1:s={self.size}:fps={fps}")
+        b = _number(c.get('brightness'), 0, -1, 1)
+        k = _number(c.get('contrast'), 1, 0, 2)
+        sat = 0 if effect == 'Mono' else _number(c.get('saturation'), 1, 0, 2)
+        if (b, k, sat) != (0, 1, 1):
+            filters.append(f"eq=brightness={_fmt(b)}:contrast={_fmt(k)}:saturation={_fmt(sat)}")
+        if effect == 'Grain':
+            filters.append("noise=c0s=11:c0f=t+u")
+        elif effect == 'Vignette':
+            filters.append("vignette=PI/4.7")
+        video = self.add(label + ",".join(filters))
+        if effect in ('Snow', 'Rain', 'Dust'):
+            video = self.weather(video, effect, skip, frames)
+        filters = ["format=yuva420p"]
+        if fade:
+            filters += [f"setpts=PTS+{_fmt(skip)}/TB", f"fade=t=in:d={_fmt(fade)}:alpha=1",
+                        f"fade=t=out:st={_fmt(duration-fade)}:d={_fmt(fade)}:alpha=1"]
+        filters += [f"setpts=PTS-STARTPTS+{first}"]
+        video = self.add(video + ",".join(filters))
+        self.video = self.add(
+            f"{self.video}{video}overlay=eof_action=pass:repeatlast=0"
+            f":enable='gte(t,{_fmt(delay)})*lt(t,{_fmt(delay+span)})'")
+
+    def sound(self, label, volume, delay, skip, span, speed, fade, duration, fire=None, eq=None):
+        filters = [f"aresample={RATE}", "aformat=sample_fmts=fltp:channel_layouts=stereo",
+                   "asetpts=N/SR/TB"]
+        if speed != 1:
+            filters.append(f"atempo={_fmt(speed)}")
+        filters += [f"atrim=end_sample={max(1, round(span * RATE))}", f"volume={_fmt(volume)}"]
+        if fire:
+            _,ignite,blaze,collapse,coals,cool=map(_fmt,behavior.burn_times(fire['burn']))
+            speed=_number(fire.get('speed'),1,.5,2)
+            start=(self.start+delay-fire['start'])*speed+_number(fire.get('offset'))
+            now=f'(t*{_fmt(speed)}+{_fmt(start)})'
+            tail=.0 if fire['burn'].get('end')=='cold' else .115
+            gain=(f'.14+.86*clip({now}/{ignite},0,1)'
+                  f'-.7*clip(({now}-{blaze})/({collapse}-{blaze}),0,1)'
+                  f'-.12*clip(({now}-{collapse})/({coals}-{collapse}),0,1)'
+                  f'-{_fmt(.18-tail)}*clip(({now}-{coals})/({cool}-{coals}),0,1)')
+            filters.append(f"volume='max(0,{gain})':eval=frame")
+        if fade:
+            filters += [f"asetpts=PTS+{_fmt(skip)}/TB", f"afade=t=in:d={_fmt(fade)}",
+                        f"afade=t=out:st={_fmt(duration-fade)}:d={_fmt(fade)}",
+                        "asetpts=PTS-STARTPTS"]
+        # Keep the envelope and EQ in the same order in live playback and export.
+        if self.stems is None:
+            filters.extend(equalizer.filters(eq))
+        if delay > 0:
+            filters.append(f"adelay={round(delay*RATE)}S:all=1")
+        self.mix.append(self.add(label + ",".join(filters)))
+
+    def clip(self, c, index):
+        begin, duration = _number(c.get("start")), _number(c.get("duration"))
+        skip = max(0., self.start - begin)
+        delay = max(0., begin - self.start)
+        span = min(begin + duration, self.end) - max(begin, self.start)
+        if span < 1e-7 or c.get('hidden'):
+            return
+        # A cut keeps the original camera and envelope phase on both sides.
+        phase = _number(c.get('phase'))
+        envelope = max(duration + phase, _number(c.get('phase_length')))
+        fade = _number(c.get("fade"), 0, 0, envelope / 2)
+        track = c.get("track", "V1")
+        if track == "T1":
+            if flight.enabled(c):
+                self.plugin_paths.add(firelight.module())
+                self.video = self.add(self.video + flight.configure(self.dir, c, index, self.start, self.end))
+                return
+            if c.get('layer') in ('text', 'image', 'prop'):
+                lit = firelight.enabled(c)
+                parts = firelight.instances(c, self.dir) if lit else behavior.instances(c)
+                for part,cue in parts:
+                    self.overlay(part,delay,skip,span,fade,envelope,cue)
+                if lit:
+                    # Light reaches the room and the layers below the source.
+                    # Later overlays, including titles, stay in the foreground.
+                    self.plugin_paths.add(firelight.module())
+                    effect = firelight.configure(self.dir, self.project, index, self.start, self.live)
+                    self.video = self.add(self.video + effect)
+            else:
+                self.caption(c, delay, skip+phase, span, fade, envelope)
+            return
+        if track not in TRACKS:
+            raise ValueError(f"Unknown track {track}.")
+        volume = _number(c.get("volume"), 1, 0, 2)
+        video = track.startswith('V')
+        audio = self.audio and not c.get("muted") and volume > 0
+        if not video and not audio:
+            return
+        path = Path(c.get("path", "")).expanduser().absolute()
+        meta, v, a = _info(path)
+        if (video and not v) or (not video and not a):
+            raise ValueError(f"{path.name} has no {'video' if video else 'audio'} stream for {track}.")
+        speed = _number(c.get("speed"), 1, .5, 2)
+        image = meta["image"]
+        options = []
+        trim = 0
+        if not image:
+            offset = _number(c.get("offset")) + skip * speed
+            if meta["duration"]:
+                offset %= meta["duration"]
+            options += ["-stream_loop", "-1"]
+            # A demuxer seek inside the last GOP of a looping short movie
+            # can discard frames on its first wrap. Decode the initial tail
+            # using the filter clock in that case, including linked audio.
+            if video and 0 < offset < 90 and offset + span * speed + .25 >= meta['duration']:
+                trim = offset
+            elif offset > 0:
+                options += ["-ss", _fmt(offset)]
+            options += ["-t", _fmt(trim + span * speed + .25)]
+        n = self.source(path, options)
+        if video:
+            label = f"[{n}:{v['index']}]"
+            if trim:
+                label = self.add(f"{label}trim=start={_fmt(trim)}")
+            self.picture(label, c, image, delay, skip+phase, span, speed, fade, envelope, index)
+        if audio and a:
+            linked=None
+            if c.get('bed') and path.parent.resolve()==(behavior.LIB/'recordings').resolve():
+                linked=next((f for f in self.fires if abs(f['start']-begin)<.04),None)
+            label = f"[{n}:{a['index']}]"
+            if trim:
+                label = self.add(f"{label}atrim=start={_fmt(trim)}")
+            self.sound(label, volume, delay, skip+phase, span, speed, fade, envelope, linked, c.get('eq'))
+            if self.stems is not None:
+                self.stems.append(index)
+
+    def stem_audio(self):
+        """Interleave equal-length dry stereo blocks in clip order for the player."""
+        if not self.mix:
+            self.mix.append(self.add(f"anullsrc=r={RATE}:cl=stereo"))
+        blocks = []
+        for ordinal, label in enumerate(self.mix):
+            # Keep silent gaps in every stream. A microsecond offset breaks ties
+            # between blocks at the same timeline position without moving samples.
+            blocks.append(self.add(
+                f"{label}apad=whole_len={self.samples},atrim=end_sample={self.samples},"
+                f"asetnsamples=n={STEM_FRAMES}:p=1,asettb=AVTB,asetpts=N/SR/TB+{ordinal}"))
+        if len(blocks) == 1:
+            return blocks[0]
+        # Each group represents just 10 ms on the video clock.
+        return self.add("".join(blocks) + f"ainterleave=n={len(blocks)},"
+                        f"asettb=1/{RATE},asetpts=N/{len(blocks)}")
+
+    def build(self, clips):
+        self.fires=[c for c in clips if c.get('burn') and not c.get('hidden') and c['burn'].get('sound',True)]
+        # Stable ordering keeps later clips on top within a track.
+        order = {'V1': 0, 'V2': 1, 'T1': 3}
+        for index, c in sorted(enumerate(clips), key=lambda item: order.get(item[1].get('track', 'V1'), 2)):
+            self.clip(c, index)
+        maps = ["-map", self.video]
+        if self.audio:
+            if self.stems is not None:
+                mixed = self.stem_audio()
+            else:
+                mixed = self.add("".join(self.mix) + f"amix=inputs={len(self.mix)}:duration=first:"
+                                 "normalize=0,alimiter=limit=0.96:level=0:latency=1")
+            maps.extend(['-map', mixed])
+        (self.dir / "graph.txt").write_text(";\n".join(self.lines), encoding='utf-8')
+        # Set plugin directories only for this child, never globally in Qt.
+        paths = os.pathsep.join(map(str, sorted(self.plugin_paths)))
+        prefix = [_tool("env"), f"FREI0R_PATH={paths}"] if paths else []
+        return [*prefix, _tool("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-nostats",
+                "-filter_complex_threads", "3", *self.inputs,
+                "-/filter_complex", "graph.txt", *maps]
+
+
+def command(project, tempdir, *, start=0, preview=True, audio=True, duration=None, live=None, stems=None):
+    """Build a mapped FFmpeg command. Append output flags and run in tempdir.
+
+    Each concurrent call needs its own directory for auxiliary files. A start
+    time seeks the active sources before decoding, including repeated media.
+    Pass an empty list as stems to collect clip indices and receive dry stereo
+    blocks for live EQ. An empty result still maps one stream of silence.
+    """
+    start = _number(start)
+    room = max(0, length(project) - start)
+    span = room if duration is None else min(room, _number(duration))
+    span = max(span, 1 / _fps(project) if span <= 0 else 1 / RATE)
+    graph = _Graph(project, tempdir, start, span, audio, preview, live, stems)
+    return graph.build(project.get("clips", ()))
+
+
+
+def _check(cancelled):
+    if cancelled():
+        raise Cancelled("Export cancelled.")
+
+
+def _run(args, directory, seconds, progress, cancelled):
+    """Drain progress without blocking cancellation or buffering stderr in RAM."""
+    _check(cancelled)
+    first = 3 if len(args)>2 and args[1].startswith('FREI0R_PATH=') else 1
+    args = [*args[:first], "-progress", "pipe:1", "-stats_period", "0.20", *args[first:]]
+    with tempfile.TemporaryFile(dir=directory) as errors, selectors.DefaultSelector() as ready:
+        process = subprocess.Popen(args, cwd=directory, stdout=subprocess.PIPE,
+                                   stdin=subprocess.DEVNULL, stderr=errors)
+        try:
+            ready.register(process.stdout, selectors.EVENT_READ)
+            pending, last = b'', 0.
+            while process.poll() is None:
+                _check(cancelled)
+                if not ready.select(.1):
+                    continue
+                data = os.read(process.stdout.fileno(), 65536)
+                if not data:
+                    try:
+                        process.wait(.05)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    continue
+                *lines, pending = (pending + data).split(b'\n')
+                for line in lines:
+                    if line.startswith(b'out_time_us='):
+                        try:
+                            fraction = int(line.split(b'=')[1]) / 1_000_000 / seconds
+                        except ValueError:
+                            continue
+                        last = min(.995, max(fraction, last))
+                        progress(last)
+            _check(cancelled)
+            if process.returncode:
+                errors.seek(max(0, errors.tell() - 3500))
+                message = errors.read().decode(errors='replace').strip()
+                raise RuntimeError(message or f"FFmpeg exited with code {process.returncode}.")
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(.8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            process.stdout.close()
+
+
+def _destination(project, output):
+    path = Path(output).expanduser().absolute()
+    resolved = path.resolve()
+    sources = set(project.get('media', ()))
+    for clip in project.get('clips', ()):
+        sources.add(clip.get('path'))
+        if scenery.spec_for(clip):
+            view = scenery.settings(clip).get('view')
+            if isinstance(view, str) and Path(view).is_absolute():
+                sources.add(view)
+        sources.update(song.get('path') for song in clip.get('playlist', ()) if isinstance(song,dict))
+        if clip.get('layer')=='prop':
+            sources.update(part.get('path') for part,_ in behavior.instances(clip))
+            if firelight.enabled(clip) and clip.get('prop') in firelight.CANDLES:
+                sources.add(behavior.ART/'source'/(clip['prop']+'.png'))
+    for item in filter(None,sources):
+        source = Path(item).expanduser()
+        if source.resolve() == resolved or (path.is_file() and source.is_file() and
+                                             path.samefile(source)):
+            raise ValueError("Choose a new filename to keep your original media intact.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def still(project, seconds: float, output: str, *, full=False, cancelled=lambda: False):
+    """Save a JPEG frame at the playhead, optionally at full project resolution."""
+    path = _destination(project, output)
+    frame = 1 / _fps(project)
+    position = min(_number(seconds), max(0, length(project) - frame))
+    with tempfile.TemporaryDirectory(prefix=".embercut-", dir=path.parent) as d:
+        args = command(project, d, start=position, preview=not full, audio=False, duration=frame)
+        stage = Path(d) / 'frame.jpg'
+        args += ["-frames:v", "1", "-q:v", "2", "-c:v", "mjpeg", "-update", "1", str(stage)]
+        _run(args, d, frame, lambda _: None, cancelled)
+        if not stage.is_file() or not stage.stat().st_size:
+            raise RuntimeError("No frame was produced at this playhead position.")
+        _check(cancelled)
+        os.replace(stage, path)
+
+
+def _mp4_options():
+    return ['-movie_timescale', str(RATE), '-video_track_timescale', str(RATE),
+            '-movflags', '+faststart', '-f', 'mp4']
+
+
+def _audio_group(samples, goal):
+    """Find a short common period between a timeline and 1024-sample AAC frames.
+
+    Repeating a padded AAC packet at each join would gradually desynchronize
+    decoders which assume all packets always contain exactly 1024 samples.
+    Combine short loops before AAC encoding. Prefer an exact common multiple.
+    If that exceeds two minutes, choose the nearest boundary and clock both
+    streams from that same boundary to keep the error under half a packet.
+    """
+    copies = 1024 // math.gcd(samples, 1024)
+    limit = max(1, 120 * RATE // samples)
+    if copies > limit:
+        copies = limit
+    if samples * copies >= goal:
+        return copies, goal
+    return copies, max(1024, round(samples * copies / 1024) * 1024)
+
+
+def _repeat_command(unit, audio_source, timeline_samples, copies, end, output):
+    """Stream-copy video and AAC using one clock, removing extra encoder delay.
+
+    FFmpeg's stream_loop normally adds a priming-packet delay to each MP4
+    join. Count packets, then timestamp on a common 48 kHz clock, including
+    a shortened last packet for targets between frame boundaries.
+    """
+    _, video, _ = _info(unit)
+    _, _, audio = _info(audio_source)
+    vcount, acount = int(video['nb_frames']), int(audio['nb_frames']) - 1
+    total = round(end * RATE)
+    if min(vcount, acount, timeline_samples) <= 0:
+        raise RuntimeError("Unexpected media timing. Cannot repeat this timeline.")
+    if int(audio['duration_ts']) >= total:
+        # The mix already covers the target, no packet boundary to align.
+        numerator, denominator = timeline_samples, vcount
+    else:
+        numerator, denominator = acount * 1024, vcount * copies
+    frames_v = math.ceil(total * denominator / numerator)
+    if frames_v > 1 and round((frames_v - 1)*numerator/denominator) >= total:
+        frames_v -= 1
+    frames_a = (total + 1023) // 1024
+    # These packets are copied unchanged. Scale the actual encoded files by
+    # their repeat counts, counting a combined MP4 only once. Free space here
+    # already excludes the staging files and any existing destination.
+    video_loops, audio_loops = frames_v / vcount, frames_a / acount
+    if unit == audio_source:
+        estimate = unit.stat().st_size * max(video_loops, audio_loops)
+    else:
+        estimate = (unit.stat().st_size * video_loops
+                    + audio_source.stat().st_size * audio_loops)
+    # Leave room for the MP4 index and variation in the last partial loop.
+    needed = math.ceil(estimate * 1.04 + 12 * (frames_v + frames_a))
+    free = shutil.disk_usage(output.parent).free
+    if free < needed:
+        def amount(n):
+            return f"{n / 1e9:.2f} GB" if n >= 1e9 else f"{n / 1e6:.2f} MB"
+        raise RuntimeError(f"Insufficient disk space. The repeat export needs about {amount(needed)} "
+                           f"including headroom. Only {amount(free)} is free. Choose a different "
+                           "drive, a shorter duration, or lower export quality.")
+    vpts = f"round(N*{numerator}/{denominator})"
+    vlen = f"min({total},round((N+1)*{numerator}/{denominator}))-{vpts}"
+    apts = "(N-1)*1024"
+    alen = f"min(1024,{total}-({apts}))"
+    return [_tool('ffmpeg'), '-hide_banner', '-nostdin', '-v', 'error', '-nostats',
+            '-stream_loop', str((frames_v - 1) // vcount), '-i', str(unit),
+            '-stream_loop', str((frames_a - 1) // acount), '-i', str(audio_source),
+            '-map', '0:v:0', '-map', '1:a:0', '-frames:v', str(frames_v), '-frames:a', str(frames_a + 1),
+            '-c', 'copy', '-bsf:v', f"setts=pts='{vpts}':dts='{vpts}':duration='{vlen}'",
+            '-bsf:a', f"setts=pts='{apts}':dts='{apts}':duration='{alen}'",
+            *_mp4_options(), str(output)]
+
+
+def render(project, output: str, progress=lambda fraction: None, cancelled=lambda: False,
+           *, repeat_seconds=0, preview=False):
+    """Render H.264 + stereo AAC to a staged MP4, then atomically replace output."""
+    _check(cancelled)
+    duration = length(project)
+    if duration < 1 / RATE:
+        raise ValueError("Add a clip to the timeline before exporting.")
+    target = _number(repeat_seconds)
+    if target > MAX_REPEAT or 0 < target < 1 / RATE:
+        raise ValueError("Choose a repeat duration of up to 12 hours.")
+    path = _destination(project, output)
+    crf, preset, bitrate = {'Draft': (23, 'veryfast', '160k'), 'Master': (14, 'medium', '320k')
+                            }.get(project.get('quality'), (17, 'fast', '256k'))
+    if preview:
+        crf, preset, bitrate = 24, 'ultrafast', '128k'
+    progress(0.)
+    with tempfile.TemporaryDirectory(prefix=".embercut-", dir=path.parent) as d:
+        unit, final = Path(d) / 'timeline.mp4', Path(d) / 'repeated.mp4'
+        seconds = min(duration, target) if target else duration
+        args = command(project, d, preview=preview, duration=seconds)
+        samples = round(seconds * RATE)
+        copies, group = _audio_group(samples, round(target * RATE)) if target else (0, 0)
+        split_audio = copies > 1 and target > seconds
+        audio_options = ['-c:a', 'aac', '-b:a', bitrate, '-ar', str(RATE), '-ac', '2']
+        if split_audio:
+            audio_map, args = args[-2:], args[:-2]
+        else:
+            args += audio_options
+        key_seconds = 8 if (target or duration) >= 1800 else 2
+        args += ['-c:v', 'libx264', '-preset', preset, '-crf', str(crf), '-pix_fmt', 'yuv420p',
+                 '-g', str(_fps(project) * key_seconds), '-threads:v', '6', '-metadata',
+                 'title=' + str(project.get('title', 'Embercut')).replace('\0', '')]
+        if target:
+            args += ['-bf', '0']  # Keep presentation and decode order identical.
+        args += [*_mp4_options(), str(unit)]
+        if split_audio:
+            args += [*audio_map, '-c:a', 'pcm_s24le', 'mix.wav']
+        weight = .60 if target else 1.
+        _run(args, d, seconds, lambda x: progress(x * weight), cancelled)
+        if target:
+            progress(weight)
+            audio_source = unit
+            if split_audio:
+                audio_source = Path(d) / 'mix.m4a'
+                args = [_tool('ffmpeg'), '-nostdin', '-v', 'error', '-stream_loop', '-1',
+                        '-i', 'mix.wav', '-af', f'atrim=end_sample={group}', *audio_options,
+                        '-movie_timescale', str(RATE), str(audio_source)]
+                _run(args, d, group / RATE, lambda x: progress(.60 + .10 * x), cancelled)
+                progress(.70)
+            args = _repeat_command(unit, audio_source, samples, copies, target, final)
+            _run(args, d, target, lambda x: progress(.70 + .30 * x), cancelled)
+            expected, stage = target, final
+        else:
+            expected, stage = duration, unit
+        result = probe(stage)
+        tolerance = (1 / RATE if target else 1 / _fps(project)) + 1e-6
+        if (not result['video'] or not result['audio'] or
+                abs(result['duration'] - expected) > tolerance):
+            raise RuntimeError(f"Export duration check failed. Expected {expected:.4f}s, "
+                               f"received {result['duration']:.4f}s.")
+        _check(cancelled)
+        os.replace(stage, path)
+    progress(1.)

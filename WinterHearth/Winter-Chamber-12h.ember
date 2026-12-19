@@ -1,0 +1,134 @@
+{
+  "title": "A Castle Christmas • 12 Hours of Fire and Snow",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24,
+  "quality": "High",
+  "clips": [
+    {
+      "track": "V1",
+      "name": "Winter chamber",
+      "start": 0,
+      "duration": 43200,
+      "path": "../library/props/room.mp4",
+      "room": "room"
+    },
+    {
+      "track": "A1",
+      "name": "Aachen Fireside",
+      "bed": true,
+      "path": "../library/recordings/aachen-fireside.flac",
+      "start": 0,
+      "duration": 43200
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "stone",
+      "name": "Yule hearth",
+      "start": 0,
+      "duration": 43200,
+      "path": "../library/props/stone.mov",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.245,
+      "y": 0.506,
+      "w": 0.458,
+      "program": [],
+      "wood": "pine",
+      "smoke": "wisp",
+      "density": 0.53,
+      "burn": {
+        "ignite": 4770.0,
+        "blaze": 16830.0,
+        "collapse": 5580.0,
+        "coals": 11700.0,
+        "cool": 4320.0,
+        "enabled": true,
+        "wood": "oak",
+        "end": "embers",
+        "intensity": 1.0,
+        "smoke": "wisp",
+        "density": 0.55,
+        "extend": true,
+        "sound": true
+      }
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "beeswax",
+      "name": "Beeswax & brass",
+      "start": 0,
+      "duration": 43200,
+      "path": "../library/props/beeswax.mov",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.693,
+      "y": 0.692,
+      "w": 0.104,
+      "program": []
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "cat",
+      "name": "Sleeping ginger cat",
+      "start": 0,
+      "duration": 43200,
+      "path": "../library/animals/breathing.mov",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.416,
+      "y": 0.897,
+      "w": 0.186,
+      "program": [
+        {
+          "state": "breathing",
+          "cycles": 4,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "ear-flick",
+          "cycles": 1,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "breathing",
+          "cycles": 8,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "tail-flick",
+          "cycles": 1,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "breathing",
+          "cycles": 6,
+          "effect": "rest",
+          "amount": 40
+        },
+        {
+          "state": "nestle",
+          "cycles": 1,
+          "effect": "rest",
+          "amount": 40
+        }
+      ]
+    }
+  ],
+  "media": [
+    "../library/props/room.mp4",
+    "../library/recordings/aachen-fireside.flac"
+  ],
+  "markers": [],
+  "mix": {},
+  "description": "Snow falls over a moonlit village as a cat sleeps by a medieval hearth. An oak fire burns down over twelve hours, from the first glow to the last embers. No music or dialogue.\n\nAI-assisted room and prop artwork, simulated combustion and animation, and the Aachen Fireside recording by visionear (CC0).",
+  "tags": "winter, medieval, Christmas, snow, fireplace",
+  "prompt": ""
+}

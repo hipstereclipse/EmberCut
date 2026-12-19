@@ -1,0 +1,219 @@
+[
+  {
+    "name": "Hearthside Carols",
+    "kind": "Music",
+    "genre": "Christmas · Lo-fi",
+    "duration": 814.611917,
+    "file": "sets/winter-carols.flac",
+    "artist": "HoliznaCC0",
+    "license": "CC0 1.0",
+    "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/",
+    "notes": "Carols over mellow piano and soft beats. Holidays, jazz, snowfall.",
+    "album": "A Lo-Fi Christmas Special",
+    "tracks": [
+      {
+        "title": "Angels We Have Heard On High ( Lo-Fi )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/angels-we-have-heard-on-high-lo-fi/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/Wzc1tRprsSHlVi6GvvDgK0MNk2dqqV5mv0jjKq6e.mp3",
+        "sha256": "63b7319febb6331af6a5371e2e659efdacac537865740d15168955d135fa7902",
+        "gain_db": -4.9
+      },
+      {
+        "title": "Oh Holy Night ( Lo-Fi )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/oh-holy-night-lo-fi/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/3lD7yhbHYuYMoraKq7etTlkeCNJzl17OT1nVbLAG.mp3",
+        "sha256": "f08d66738945ba31003f1f185bb0be95b680ac906008d7f2400cac64d51c07cb",
+        "gain_db": -9.4
+      },
+      {
+        "title": "Silent Night ( Lo-Fi )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/silent-night-lo-fi/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/9Yh88Nag95UZbOYDbq9iicFjK8OjPLqXfRMaDNGX.mp3",
+        "sha256": "e57e0d0b82b3adf3944d02c29e957eebba6f97091de5890c223a0de78b9d9508",
+        "gain_db": -5.7
+      },
+      {
+        "title": "Auld Lang Syne ( Lo-Fi )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/auld-lang-syne-lo-fi/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/ZuNhP7gYa1ipbopoB7e7JZu7nRO8mUgbKDNpAmti.mp3",
+        "sha256": "58e88f6b92be9062dbcaac531b606cb9254030ba81b55f0974a29d22133777e1",
+        "gain_db": -6.0
+      }
+    ]
+  },
+  {
+    "name": "Across the Glen",
+    "kind": "Music",
+    "genre": "Medieval · Folk",
+    "duration": 316.328833,
+    "file": "sets/glen.flac",
+    "artist": "Maarten Schellekens",
+    "license": "CC0 1.0",
+    "source": "https://freemusicarchive.org/music/maarten-schellekens/public-domain-1/",
+    "notes": "Celtic woodwinds and plucked strings into a brisk medieval dance. Fantasy, tavern, castle.",
+    "album": "PUBLIC DOMAIN",
+    "tracks": [
+      {
+        "title": "Whispers of the Glen",
+        "source": "https://freemusicarchive.org/music/maarten-schellekens/public-domain-1/whispers-of-the-glen/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/GP2wACoXIlIsL0bq27muowQztPcRSZ3oVM85CUHJ.mp3",
+        "sha256": "bba42f8a7d828d3631b2ed66f05455b19c5f88b59b3895e4a28a8533b07b6ae4",
+        "gain_db": -4.8
+      },
+      {
+        "title": "Medieval Theme",
+        "source": "https://freemusicarchive.org/music/maarten-schellekens/public-domain-1/medieval-theme/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/iuMMQc2RWtRrOV9HQHWKS4qB0RIVBuWz3y3lCgA0.mp3",
+        "sha256": "c8e0f62c730001b881fdff86fc52a262e1654e778382661f97ce78f39c681ea7",
+        "gain_db": -3.8
+      }
+    ]
+  },
+  {
+    "name": "Coffee & Vinyl",
+    "kind": "Music",
+    "genre": "Jazz · Lo-fi",
+    "duration": 511.186938,
+    "file": "sets/coffee.flac",
+    "artist": "HoliznaCC0",
+    "license": "CC0 1.0",
+    "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/",
+    "notes": "Syncopated keys, bass, guitar and brushed textures. Cafe, study, morning.",
+    "album": "Lo-fi And Chill",
+    "tracks": [
+      {
+        "title": "Morning Coffee",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/morning-coffee/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/3oECfGbiMKRefansiQFDoumFo0fXknIhsLtlE3x4.mp3",
+        "sha256": "91de2d8f409730a7fa9b0d94f52d5637d7f913e8cee11d54e462a99b06a86758",
+        "gain_db": -7.3
+      },
+      {
+        "title": "Busted Jazz",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/busted-jazz-1/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/gKRQyCxgKhxwPv4V3Hr0j8q1IaQU7fM7ROxkQVBJ.mp3",
+        "sha256": "4f6a7df67dc447c31d474f282a78beef28c40107ca373d87c1961a0f285dbe1c",
+        "gain_db": -9.8
+      },
+      {
+        "title": "Vintage.mp3",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/vintagemp3/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/Bki0dtfe4SfgBMxIBMOaXcuePHGCLbaL7QjZAcH4.mp3",
+        "sha256": "42039b4362a0c8fac40fabba2c63de75e7e21d092b58ba00a701283824f3ebf7",
+        "gain_db": -8.2
+      }
+    ]
+  },
+  {
+    "name": "October Windows",
+    "kind": "Music",
+    "genre": "Chillhop",
+    "duration": 641.818938,
+    "file": "sets/autumn.flac",
+    "artist": "HoliznaCC0",
+    "license": "CC0 1.0",
+    "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/",
+    "notes": "A hazy downtempo set for reading, rain and late autumn. Lo-fi beats.",
+    "album": "Lo-fi And Chill",
+    "tracks": [
+      {
+        "title": "Clouds",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/clouds-6/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/hjYBS3lAHkfXNRjdRlACQbBwNPDMdW0dfLh4W2Tw.mp3",
+        "sha256": "ae970bdaf997065c5b5ea3520c909514f3a4ed2c84521a83eed1325bffaa26c9",
+        "gain_db": -7.5
+      },
+      {
+        "title": "Autumn",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/autumn/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/G9jhd1SmuzSTxEjWyzPlUKulshtcz7q4axOZDTxa.mp3",
+        "sha256": "c12190c1c3587e61580078d01c54d4ab7ab1f742857dc07b9d9d712735631b1a",
+        "gain_db": -7.7
+      },
+      {
+        "title": "Foggy Headed",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/foggy-headed/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/Pk3CLIg1d1BOKpDCDcfguGVECJ0j0Ox0xHbknvMd.mp3",
+        "sha256": "5180de0ab1c2d14e232ba086f7b8574f21106c62b4c95127e92513dc5ad3474f",
+        "gain_db": -11.3
+      }
+    ]
+  },
+  {
+    "name": "Night Study",
+    "kind": "Music",
+    "genre": "Lo-fi beats",
+    "duration": 623.385958,
+    "file": "sets/night.flac",
+    "artist": "HoliznaCC0",
+    "license": "CC0 1.0",
+    "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/",
+    "notes": "Warm synths with a relaxed hip-hop pulse. Study, focus, jazz.",
+    "album": "Lo-fi And Chill",
+    "tracks": [
+      {
+        "title": "Plants.mp3",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/plantsmp3/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/b7Npf9c4J22DcRdEw3OvyZvLhqY5EpN5BXQuWAHK.mp3",
+        "sha256": "c8c4e0c09a3885c6b7e200ec3963a5eb3fbe0a705b130f2426b05defbc4bb2a7",
+        "gain_db": -6.4
+      },
+      {
+        "title": "Everything You Ever Dreamed.",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/everything-you-ever-dreamed/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/yFLu7P69mDjxhW2aF5MS16GVCqpw4oCqSKw4eSVN.mp3",
+        "sha256": "c5a2e0aa16cd92df54bb76322ab49e83b0bff5c30e751fe74d3a603e3ddb030f",
+        "gain_db": -8.9
+      },
+      {
+        "title": "Creature Comforts",
+        "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/creature-comforts/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/1186U6k2bOt7pNuiQ1F8bstYFgzO9wS0Wv8F9xIU.mp3",
+        "sha256": "07982da35ea272ff4c4dab555f024816d34c341bc079640dcbc372228cc5572b",
+        "gain_db": -3.8
+      }
+    ]
+  },
+  {
+    "name": "Neon December",
+    "kind": "Music",
+    "genre": "Christmas · Synthwave",
+    "duration": 775.779917,
+    "file": "sets/neon-carols.flac",
+    "artist": "HoliznaCC0",
+    "license": "CC0 1.0",
+    "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/",
+    "notes": "Christmas standards with electronic drums and 80s synths. Holiday night drive.",
+    "album": "A Synth Wave Christmas Special",
+    "tracks": [
+      {
+        "title": "God Rest Ye Merry Gentlemen ( Synth Wave )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/god-rest-ye-merry-gentlemen-synth-wave/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/MTpQpvDjy9siVyuTB0xBNo3O4Xoaxv1CJSBVEaK4.mp3",
+        "sha256": "a9a015e8aec6fe47b903523d2045fa9ff728ab29adf97a4d66408b8e276fb784",
+        "gain_db": -8.1
+      },
+      {
+        "title": "We Three Kings ( Synth Wave )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/we-three-kings-synth-wave/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/6U7MjFyfDiFumve1F8DNYpmWjUmdiGk4xByjAnob.mp3",
+        "sha256": "10c217e28d42e3708cad2408639a01cca0fcd8fd789e9895b08e262d18e1d381",
+        "gain_db": -7.9
+      },
+      {
+        "title": "The First Noel ( Synth Wave )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/the-first-noel-synth-wave/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/e9Pux3ZQ8LQWKMbcxTDT9AGa4HTbabCaToOu0tBX.mp3",
+        "sha256": "78a2f94f3884057baadfd9773b541488ded1296d007ef7034cbc75eb5fd7e698",
+        "gain_db": -9.0
+      },
+      {
+        "title": "Joy To The World ( Synth Wave )",
+        "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/joy-to-the-world-synth-wave/",
+        "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/2xBquRjM0KqrQjySstv6aqVaj2K1Qj3gO25VMT7W.mp3",
+        "sha256": "a058a18e47ac373dd900607498285deefe37ff1a9319e43d1f5004414491bb15",
+        "gain_db": -10.4
+      }
+    ]
+  }
+]

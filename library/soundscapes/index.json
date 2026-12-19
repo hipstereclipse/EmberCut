@@ -1,0 +1,122 @@
+[
+  {
+    "name": "Night Watch",
+    "kind": "Ambience",
+    "genre": "Owls in the pines",
+    "duration": 64,
+    "file": "soundscapes/night-watch.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "Two distant owls trade calls over soft rustling branches."
+  },
+  {
+    "name": "Ginger Cat",
+    "kind": "Ambience",
+    "genre": "Cat purring",
+    "duration": 64,
+    "file": "soundscapes/ginger-cat.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A close, sleepy purr with a slow breathing rhythm."
+  },
+  {
+    "name": "Castle Kitchen",
+    "kind": "Ambience",
+    "genre": "Soup simmering",
+    "duration": 64,
+    "file": "soundscapes/castle-kitchen.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A bubbling pot and an occasional rattle of the iron lid."
+  },
+  {
+    "name": "Below Decks",
+    "kind": "Ambience",
+    "genre": "Wooden ship",
+    "duration": 64,
+    "file": "soundscapes/below-decks.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "Creaking timbers and waves against a ship's hull."
+  },
+  {
+    "name": "Mill Race",
+    "kind": "Ambience",
+    "genre": "Waterwheel",
+    "duration": 64,
+    "file": "soundscapes/mill-race.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "Wooden paddles turn in a rushing stream."
+  },
+  {
+    "name": "A Late Visitor",
+    "kind": "Effects",
+    "genre": "Door knock",
+    "duration": 2,
+    "file": "soundscapes/a-late-visitor.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "Three knocks on a heavy door in a stone hall."
+  },
+  {
+    "name": "Fill the Tankard",
+    "kind": "Effects",
+    "genre": "Drink pouring",
+    "duration": 4,
+    "file": "soundscapes/fill-the-tankard.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A stream fills a mug, followed by a few last drops."
+  },
+  {
+    "name": "Tea for Two",
+    "kind": "Effects",
+    "genre": "Porcelain clink",
+    "duration": 2,
+    "file": "soundscapes/tea-for-two.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A teacup meets a saucer and a spoon taps the rim."
+  },
+  {
+    "name": "Log Collapse",
+    "kind": "Effects",
+    "genre": "Fireplace sparks",
+    "duration": 4,
+    "file": "soundscapes/log-collapse.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A log falls in the grate and sends up a shower of sparks."
+  },
+  {
+    "name": "Through the Gate",
+    "kind": "Effects",
+    "genre": "Horse hoofbeats",
+    "duration": 6,
+    "file": "soundscapes/through-the-gate.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A horse trots past on cobblestones from left to right."
+  },
+  {
+    "name": "Barn at Dusk",
+    "kind": "Effects",
+    "genre": "Owl call",
+    "duration": 4,
+    "file": "soundscapes/barn-at-dusk.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A single phrase of four hoots with a soft echo."
+  },
+  {
+    "name": "Over the Keep",
+    "kind": "Effects",
+    "genre": "Thunderclap",
+    "duration": 6,
+    "file": "soundscapes/over-the-keep.flac",
+    "artist": "Embercut",
+    "license": "Embercut Originals",
+    "notes": "A crack of lightning followed by receding thunder."
+  }
+]

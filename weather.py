@@ -1,0 +1,608 @@
+"""Offline window compositor and non-destructive room editor."""
+from copy import deepcopy
+import os
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
+
+from PySide6.QtCore import QByteArray, QRectF, QSize, QTimer, Qt
+from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QDialog, QFileDialog,
+                               QGridLayout, QProgressBar, QSizePolicy, QSlider,
+                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
+
+import scenery
+import style
+import util
+import window_view
+
+ROOMS = {'room': 'Winter chamber', 'cabin': 'Alpine cabin'}
+VIEWS = {**window_view.VIEWS, 'custom': 'Your image…'}
+# These two older rooms take either a loop or one still plus moving weather.
+PHOTOS = {key: scenery.BY_KEY[key] for key in window_view.VIEWS if key in scenery.BY_KEY}
+GALLERIES = {
+    'Classic views & import': [key for key in VIEWS if key not in PHOTOS],
+    'Forests & night skies': [key for key, s in PHOTOS.items() if s.group in ('Forests', 'Night skies')],
+    'Christmas, land & water': [key for key, s in PHOTOS.items() if s.group not in ('Forests', 'Night skies')],
+}
+WEATHER = {'none': 'Clear', 'snow': 'Snow', 'rain': 'Rain', 'fog': 'Fog',
+           'blizzard': 'Blizzard', 'storm': 'Storm'}
+DEFAULTS = dict(view='original', weather='snow', intensity=54, custom='')
+FRAMES = 384
+
+
+def room_for(clip):
+    """Recognize previous renders by room ID and bundled base clips by path."""
+    if not isinstance(clip, dict):
+        return None
+    if clip.get('room') in ('room', 'cabin'):
+        return clip['room']
+    path = Path(clip.get('path') or '')
+    for name in ROOMS:
+        if path in (util.LIB / 'props' / f'{name}.mp4', util.LIB / 'props' / f'{name}.png'):
+            return name
+    return None
+
+
+def _custom(path):
+    file = Path(path)
+    if not file.is_absolute() or not file.is_file() or file.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
+        raise ValueError('Choose an available local PNG or JPEG for the window.')
+    reader = QImageReader(str(file))
+    if bytes(reader.format()).lower() not in (b'png', b'jpeg', b'jpg') or not reader.canRead():
+        raise ValueError('Could not read that image. Choose a PNG or JPEG file.')
+    return str(file)
+
+
+def _command(room, view, weather, intensity, custom, output, still):
+    if room not in ROOMS or view not in VIEWS or weather not in WEATHER:
+        raise ValueError('Choose a room, view and weather condition from the available options.')
+    if type(intensity) is not int or not 0 <= intensity <= 100:
+        raise ValueError('Choose a weather intensity from 0 to 100.')
+    renderer = util.LIB / 'window' / 'compose'
+    if not renderer.is_file() or not os.access(renderer, os.X_OK):
+        raise RuntimeError('Window renderer unavailable. Check the installation of library/window/compose.')
+    foreground = util.LIB / 'props' / f'{room}.png'
+    if not foreground.is_file():
+        raise RuntimeError('The room image is missing. Check the Embercut library.')
+    background = '-'
+    if view == 'custom':
+        background = _custom(custom)
+    elif view in PHOTOS:
+        background = _custom(PHOTOS[view].path)
+    elif view != 'original':
+        source = util.LIB / 'views' / f'{view}.mp4'
+        if not source.is_file():
+            raise RuntimeError('This landscape is missing. Choose another view or check the library.')
+        background = str(source)
+    return [str(renderer), str(foreground), background, weather, str(intensity),
+            str(output)] + (['--still'] if still else [])
+
+
+class Cancelled(RuntimeError):
+    def __init__(self):
+        super().__init__('Window render cancelled.')
+
+
+def _run(args, cancelled, progress):
+    """Run the packaged executable with argv only. It owns the FFmpeg children."""
+    if cancelled():
+        raise Cancelled()
+    with tempfile.TemporaryFile() as log:
+        process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=log, start_new_session=True)
+        offset, pending, last = 0, b'', 0
+        errors = []
+        try:
+            while True:
+                if cancelled():
+                    raise Cancelled()
+                try:
+                    process.wait(timeout=.09)
+                except subprocess.TimeoutExpired:
+                    pass
+                # pread leaves the child's stderr position untouched.
+                chunk = os.pread(log.fileno(), 65536, offset)
+                offset += len(chunk)
+                complete = process.returncode is not None and len(chunk) < 65536
+                *lines, pending = (pending + chunk + (b'\n' if complete else b'')).split(b'\n')
+                for line in lines:
+                    if line.startswith(b'frame=') and line[6:].isdigit():
+                        frame = int(line[6:])
+                        if frame > last:
+                            last = frame
+                            progress(min(frame / FRAMES, .995))
+                    elif line:
+                        errors.append(line.decode(errors='replace').strip())
+                        del errors[:-4]
+                if complete:
+                    break
+            if cancelled():
+                raise Cancelled()
+            if process.returncode:
+                reason = ' '.join(errors)[-520:] or 'Check available disk space, FFmpeg and local media.'
+                raise RuntimeError('Window renderer failed. ' + reason)
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+
+
+def compose(room, view='original', weather='snow', intensity=54, custom='', *,
+            still=False, cancelled=lambda: False, progress=lambda value: None):
+    """Produce a preview QImage or an absolute path to a new 16-second video."""
+    final = None if still else Path(util.fresh('Window', 'mp4'))
+    with tempfile.TemporaryDirectory(prefix='.embercut-window-', dir=None if still else final.parent) as folder:
+        output = Path(folder) / ('preview.png' if still else 'loop.mp4')
+        args = _command(room, view, weather, intensity, custom, output, still)
+        _run(args, cancelled, progress)
+        if cancelled():
+            raise Cancelled()
+        if not output.is_file() or not output.stat().st_size:
+            raise RuntimeError('The window renderer produced no output.')
+        if still:
+            frame = QImage(str(output), 'PNG')
+            if frame.isNull():
+                raise RuntimeError('Could not open the preview. Try a different view.')
+            return frame
+        # Same filesystem and exclusive creation. A cancelled job cannot leave
+        # temporary encoder files or replace an older project's video.
+        os.link(output, final)
+    return str(final)
+
+
+def _thumbnail(path):
+    reader = QImageReader(str(path))
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if max(size.width(), size.height()) > 640:
+        reader.setScaledSize(size.scaled(640, 640, Qt.KeepAspectRatio))
+    return reader.read()
+
+
+def _framing(image, room, tile=False):
+    if tile:
+        left, top, width, height = ((.52, .04, .43, .55) if room == 'cabin' else (.574, .08, .30, .48))
+    else:
+        left, top, width, height = ((.24, 0, .76, .76) if room == 'cabin' else (.36, .01, .64, .64))
+    return QRectF(image.width()*left, image.height()*top, image.width()*width, image.height()*height)
+
+
+class _Preview(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.frame = QImage()
+        self.room = 'room'
+        self.detail = False
+        self.setMinimumSize(310, 205)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setAccessibleName('Window preview')
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.fillRect(self.rect(), QColor('#101115'))
+        if not self.frame.isNull():
+            src = _framing(self.frame, self.room) if self.detail else QRectF(self.frame.rect())
+            scale = min(self.width() / src.width(), self.height() / src.height())
+            target = QRectF(0, 0, src.width() * scale, src.height() * scale)
+            target.moveCenter(QRectF(self.rect()).center())
+            p.drawImage(target, self.frame, src)
+        else:
+            p.setPen(QColor('#a8adb9'))
+            p.drawText(self.rect(), Qt.AlignCenter, 'Preparing the room…')
+        p.end()
+
+
+class _Tile(QAbstractButton):
+    """A focusable, keyboard-selectable landscape thumbnail."""
+    def __init__(self, name):
+        super().__init__()
+        self.setText(name)
+        self.setAccessibleName(name)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setCheckable(True)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.image = QImage()
+        self.room = None
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self.setMinimumHeight(88)
+        self.setMaximumHeight(118)
+
+    def sizeHint(self):
+        return QSize(138, 112)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        border = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        clip = QPainterPath()
+        clip.addRoundedRect(border, 7, 7)
+        p.save()
+        p.setClipPath(clip)
+        p.fillRect(self.rect(), QColor('#202229'))
+        cover = border.adjusted(0, 0, 0, -27)
+        if not self.image.isNull():
+            src = _framing(self.image, self.room, True) if self.room else QRectF(self.image.rect())
+            scale = max(cover.width()/src.width(), cover.height()/src.height())
+            crop = QRectF(0, 0, cover.width()/scale, cover.height()/scale)
+            crop.moveCenter(src.center())
+            p.drawImage(cover, self.image, crop)
+        else:
+            rect = QRectF(0, 0, 24, 24)
+            rect.moveCenter(cover.center())
+            style.icon('import', style.ACCENT, 24).paint(p, rect.toRect())
+        label = border.adjusted(5, border.height()-27, -5, 0)
+        p.setPen(QColor('#ffb487' if self.isChecked() else '#edeef2'))
+        p.drawText(label, Qt.AlignCenter, self.fontMetrics().elidedText(self.text(), Qt.ElideRight, int(label.width())))
+        p.restore()
+        color = style.ACCENT if self.isChecked() else '#bcc1cd' if self.underMouse() or self.hasFocus() else '#343740'
+        p.setPen(QPen(QColor(color), 2 if self.isChecked() else 1))
+        p.drawPath(clip)
+        p.end()
+
+
+_WEATHER_PATHS = {
+    'none': 'M16 8a8 8 0 1 0 8 8 9 9 0 0 1-8-8ZM23 3v6m-3-3h6',
+    'snow': 'M16 3v26M5 9.5l22 13M5 22.5l22-13M12 6l4 4 4-4M12 26l4-4 4 4M5 14l5-2-1-5M23 25l-1-5 5-2M9 25l1-5-5-2M27 14l-5-2 1-5',
+    'fog': 'M4 10h16m4 0h4M7 16h21M3 22h6m5 0h10',
+    'rain': 'M5 17a5 5 0 0 1 3-9 7 7 0 0 1 14 2 4 4 0 0 1 3 8M11 17l-3 7m10-7-4 11m10-7-2 5',
+    'blizzard': 'M3 10h18a3 3 0 1 0-3-3M6 15h19a3 3 0 1 1-3 3M4 20h10a3 3 0 1 1-3 3M24 25h4M26 23v4',
+    'storm': 'M8 19a6 6 0 0 1 1-11 7 7 0 0 1 14 2 5 5 0 0 1 1 10M16 13l-5 8h6l-1 7 7-11h-6l2-4',
+}
+
+
+def _weather_icon(kind):
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+           '<path d="' + _WEATHER_PATHS[kind] + '" fill="none" stroke="#edc7ad" '
+           'stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    pm = QPixmap(56, 56)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    QSvgRenderer(QByteArray(svg.encode())).render(p)
+    p.end()
+    pm.setDevicePixelRatio(2)
+    return QIcon(pm)
+
+
+class WeatherDialog(QDialog):
+    def __init__(self, parent, clip):
+        super().__init__(parent)
+        self.clip = deepcopy(clip)
+        self.room = room_for(clip) or 'room'
+        current = clip.get('window')
+        current = current if isinstance(current, dict) else {}
+        self.view = current.get('view', DEFAULTS['view'])
+        if not isinstance(self.view, str) or self.view not in VIEWS:
+            self.view = DEFAULTS['view']
+        self.weather = current.get('weather', DEFAULTS['weather'])
+        if not isinstance(self.weather, str) or self.weather not in WEATHER:
+            self.weather = DEFAULTS['weather']
+        self.custom = current.get('custom') if isinstance(current.get('custom'), str) else ''
+        initial = current.get('intensity', DEFAULTS['intensity'])
+        self.preview_job = self.job = None
+        self.closed = False
+        self.ticket = 0
+        self.timer = QTimer(self, singleShot=True, interval=180)
+        self.timer.timeout.connect(self.render_preview)
+        self.setWindowTitle('Window view & weather  ·  Embercut')
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint)
+        self.build(initial if type(initial) is int else DEFAULTS['intensity'])
+        area = self.screen().availableGeometry()
+        self.resize(min(1140, area.width()-22), min(704, area.height()-60))
+        self.update_room()
+        self.show_gallery()
+        self.update_custom()
+        self.schedule(now=True)
+
+    def build(self, initial):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
+        header, bar = style.box(True)
+        bar.addWidget(style.label('Window view & weather', 'head'))
+        bar.addStretch()
+        self.rooms = {}
+        self.room_group = QButtonGroup(self)
+        tabs, row = style.box(True, margin=3, gap=3, style='rail')
+        for key, name in ROOMS.items():
+            button = style.button(name, lambda k=key: self.set_room(k), 'tab')
+            button.setCheckable(True)
+            self.room_group.addButton(button)
+            self.rooms[key] = button
+            row.addWidget(button)
+        self.tabs = tabs
+        bar.addWidget(tabs)
+        layout.addWidget(header)
+
+        body, line = style.box(True, gap=11)
+        layout.addWidget(body, 1)
+        self.preview = _Preview()
+        line.addWidget(self.preview, 1)
+        self.panel, stack = style.box(margin=12, gap=8, style='panel')
+        self.panel.setFixedWidth(238)
+        line.addWidget(self.panel)
+        stack.addWidget(style.label('Weather', 'title'))
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(6)
+        self.conditions = {}
+        self.condition_group = QButtonGroup(self)
+        for i, (kind, name) in enumerate(WEATHER.items()):
+            button = QToolButton()
+            button.setText(name)
+            button.setIcon(_weather_icon(kind))
+            button.setIconSize(QSize(26, 26))
+            button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            button.setCheckable(True)
+            button.setStyleSheet('QToolButton{background:#292c33;padding:4px;border:1px solid transparent;}'
+                                 'QToolButton:hover{background:#353941;}'
+                                 'QToolButton:checked{background:#47312a;color:#ffb68a;border-color:#e58c56;}')
+            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            button.setMinimumHeight(53)
+            button.setMaximumHeight(70)
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(lambda checked, k=kind: self.set_weather(k))
+            self.condition_group.addButton(button)
+            self.conditions[kind] = button
+            grid.addWidget(button, i//2, i%2)
+        self.conditions[self.weather].setChecked(True)
+        stack.addLayout(grid, 1)
+        controls, row = style.box(True)
+        row.addWidget(style.label('Intensity'))
+        row.addStretch()
+        self.intensity = QSpinBox()
+        self.intensity.setAccessibleName('Weather intensity percent')
+        self.intensity.setRange(0, 100)
+        self.intensity.setSuffix('%')
+        self.intensity.setButtonSymbols(QSpinBox.NoButtons)
+        self.intensity.setAlignment(Qt.AlignRight)
+        self.intensity.setFixedWidth(76)
+        self.intensity.setKeyboardTracking(False)
+        self.intensity.setValue(initial)
+        row.addWidget(self.intensity)
+        stack.addWidget(controls)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setAccessibleName('Weather intensity')
+        self.slider.setRange(0, 100)
+        self.slider.setValue(self.intensity.value())
+        self.slider.valueChanged.connect(self.intensity.setValue)
+        self.intensity.valueChanged.connect(self.slider.setValue)
+        self.intensity.valueChanged.connect(lambda _: self.schedule())
+        stack.addWidget(self.slider)
+        stack.addWidget(style.line())
+        self.detail = style.button('Window detail', self.zoom, 'flat', 'expand',
+                                   tip='Look closely at the window in the preview')
+        self.detail.setCheckable(True)
+        stack.addWidget(self.detail)
+        titles, row = style.box(True)
+        row.addWidget(style.label('OUTSIDE VIEW', 'section'))
+        self.collection = style.combo(list(GALLERIES))
+        self.collection.setAccessibleName('Outside view collection')
+        self.collection.setToolTip('Choose classic clips, a landscape photo or your own image')
+        self.collection.setFixedWidth(224)
+        self.collection.currentTextChanged.connect(lambda name: self.set_view(GALLERIES[name][0]))
+        row.addWidget(self.collection)
+        self.caption = style.label('', 'muted')
+        self.caption.setTextFormat(Qt.PlainText)
+        self.caption.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        row.addWidget(self.caption, 1)
+        self.restore = style.button('Reset', self.reset, 'flat', 'undo', tip='Restore original view and snow')
+        row.addWidget(self.restore)
+        layout.addWidget(titles)
+        self.gallery, gallery = style.box(True, gap=8)
+        self.tiles = {}
+        self.gallery_group = QButtonGroup(self)
+        for key, name in VIEWS.items():
+            tile = _Tile(name)
+            tile.clicked.connect(lambda checked, k=key: self.set_view(k))
+            self.gallery_group.addButton(tile)
+            self.tiles[key] = tile
+            gallery.addWidget(tile, 1)
+        layout.addWidget(self.gallery)
+        footer, row = style.box(True, gap=8)
+        row.addWidget(style.label('16 s loop', 'badge'))
+        self.status = style.label('', 'hint')
+        self.status.setTextFormat(Qt.PlainText)
+        self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        row.addWidget(self.status, 1)
+        self.progress = QProgressBar()
+        self.progress.setFixedWidth(153)
+        self.progress.setTextVisible(False)
+        self.progress.hide()
+        row.addWidget(self.progress)
+        self.cancel = style.button('Cancel', self.reject, 'flat')
+        self.apply = style.button('Apply view', self.accept, 'accent')
+        row.addWidget(self.cancel)
+        row.addWidget(self.apply)
+        layout.addWidget(footer)
+
+    def note(self, text, error=False):
+        self.status.setToolTip(text)
+        self.status.setStyleSheet('color:#ffaf90;' if error else '')
+        self.status.setText(self.status.fontMetrics().elidedText(text, Qt.ElideRight, max(200, self.status.width())))
+
+    def update_room(self):
+        self.rooms[self.room].setChecked(True)
+        image = _thumbnail(util.LIB / 'props' / f'{self.room}.png')
+        tile = self.tiles['original']
+        tile.room, tile.image = self.room, image
+        tile.update()
+        self.preview.frame, self.preview.room = image, self.room
+        self.preview.update()
+
+    def update_custom(self):
+        tile = self.tiles['custom']
+        tile.image = _thumbnail(self.custom) if self.custom and Path(self.custom).is_file() else QImage()
+        tile.setText('Your image…' if tile.image.isNull() else 'Your image')
+        tile.setToolTip('Choose a local PNG or JPEG. Click the selected image again to replace it.')
+        tile.update()
+
+    def show_gallery(self):
+        """Keep the current choice visible and load thumbnails only as needed."""
+        name = next(name for name, keys in GALLERIES.items() if self.view in keys)
+        self.collection.blockSignals(True)
+        self.collection.setCurrentText(name)
+        self.collection.blockSignals(False)
+        for key, tile in self.tiles.items():
+            visible = key in GALLERIES[name]
+            if visible and tile.image.isNull() and key not in ('original', 'custom'):
+                path = PHOTOS[key].path if key in PHOTOS else util.LIB / 'views' / f'{key}.png'
+                tile.image = _thumbnail(path)
+                tile.setToolTip(VIEWS[key])
+            tile.setVisible(visible)
+        self.tiles[self.view].setChecked(True)
+
+    def set_room(self, key):
+        if self.room == key:
+            return
+        self.room = key
+        self.update_room()
+        self.schedule(now=True)
+
+    def set_view(self, key):
+        if key == 'custom' and (self.view == key or self.tiles[key].image.isNull()):
+            path = QFileDialog.getOpenFileName(self, 'View outside the window', '',
+                                               'Landscape images (*.png *.jpg *.jpeg *.PNG *.JPG *.JPEG)')[0]
+            if not path:
+                self.tiles[self.view].setChecked(True)
+                return
+            try:
+                self.custom = _custom(str(Path(path).resolve()))
+            except ValueError as error:
+                self.tiles[self.view].setChecked(True)
+                self.note(str(error), True)
+                return
+            self.update_custom()
+        self.view = key
+        self.show_gallery()
+        self.schedule(now=True)
+
+    def set_weather(self, key):
+        self.weather = key
+        self.conditions[key].setChecked(True)
+        self.schedule()
+
+    def reset(self):
+        self.view, self.weather = DEFAULTS['view'], DEFAULTS['weather']
+        self.show_gallery()
+        self.conditions[self.weather].setChecked(True)
+        self.intensity.setValue(DEFAULTS['intensity'])
+        self.schedule(now=True)
+
+    def zoom(self):
+        self.preview.detail = self.detail.isChecked()
+        self.preview.update()
+
+    def settings(self):
+        return dict(view=self.view, weather=self.weather, intensity=self.intensity.value(),
+                    custom=self.custom if self.view == 'custom' else '')
+
+    def cancel_preview(self):
+        self.ticket += 1
+        self.timer.stop()
+        if self.preview_job:
+            self.preview_job.cancel = True
+            self.preview_job = None
+
+    def schedule(self, now=False):
+        if self.job or self.closed:
+            return
+        self.cancel_preview()
+        self.slider.setEnabled(self.weather != 'none')
+        self.intensity.setEnabled(self.weather != 'none')
+        label = Path(self.custom).name if self.view == 'custom' else VIEWS[self.view]
+        if self.view == 'custom':
+            label += '   ·   Click the image again to replace it'
+        elif self.view in PHOTOS:
+            label += '   ·   Still photo'
+        self.caption.setText(label)
+        self.caption.setToolTip(label)
+        self.note('Updating preview…')
+        self.apply.setEnabled(True)
+        self.timer.start(0 if now else 180)
+
+    def render_preview(self):
+        ticket, room, settings = self.ticket, self.room, self.settings()
+
+        def done(image):
+            if self.closed or self.ticket != ticket:
+                return
+            self.preview_job = None
+            self.preview.room, self.preview.frame = room, image
+            self.preview.update()
+            self.note('Still preview of the room. Props stay on their own layers.')
+
+        def failed(error):
+            if self.closed or self.ticket != ticket:
+                return
+            self.preview_job = None
+            self.apply.setEnabled(False)
+            self.note(error, True)
+
+        self.preview_job = style.Job(lambda job: compose(room, **settings, still=True,
+                                                        cancelled=lambda: job.cancel)).start(done, failed)
+
+    def busy(self, on):
+        for control in (self.tabs, self.panel, self.collection, self.gallery, self.restore, self.apply):
+            control.setEnabled(not on)
+        self.progress.setVisible(on)
+        self.cancel.setText('Stop render' if on else 'Cancel')
+
+    def accept(self):
+        if self.closed or self.job:
+            return
+        self.cancel_preview()
+        self.busy(True)
+        self.progress.setValue(0)
+        self.note('Rendering window…')
+        room, settings = self.room, self.settings()
+
+        def done(path):
+            if self.job.cancel:
+                Path(path).unlink(missing_ok=True)
+                self.job = None
+                self.reject()
+                return
+            self.job = None
+            self.clip.update(room=room, path=path, window=settings)
+            super(WeatherDialog, self).accept()
+
+        def failed(error):
+            stopped = self.job.cancel
+            self.job = None
+            if stopped:
+                self.reject()
+            else:
+                self.busy(False)
+                self.note(error, True)
+
+        def advance(value):
+            if self.job and not self.job.cancel:
+                self.progress.setValue(int(value*100))
+                self.note(f'Rendering window   ·   {int(value*100)}%')
+
+        self.job = style.Job(lambda job: compose(room, **settings, cancelled=lambda: job.cancel,
+                                                progress=job.events.progress.emit)).start(done, failed, advance)
+
+    def reject(self):
+        if self.job:
+            self.job.cancel = True
+            self.note('Stopping render…')
+            self.cancel.setEnabled(False)
+            return
+        super().reject()
+
+    def done(self, result):
+        self.closed = True
+        self.cancel_preview()
+        super().done(result)

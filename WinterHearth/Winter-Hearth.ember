@@ -1,0 +1,34 @@
+{
+  "title": "Christmas at the Castle",
+  "width": 2560,
+  "height": 1440,
+  "fps": 24,
+  "quality": "High",
+  "clips": [
+    {
+      "name": "Winter Hearth",
+      "path": "studio/Hall.mp4",
+      "start": 0,
+      "duration": 192,
+      "track": "V1"
+    },
+    {
+      "name": "Crackling oak & winter air",
+      "path": "studio/audio/hearth.m4a",
+      "start": 0,
+      "duration": 192,
+      "track": "A1",
+      "bed": true
+    }
+  ],
+  "media": [
+    "studio/Hall.mp4",
+    "studio/audio/hearth.m4a",
+    "../library/Northern Lights.mp4"
+  ],
+  "markers": [],
+  "mix": {},
+  "description": "Settle in beside a crackling log fire in a medieval castle. Watch snow fall on the moonlit village as the candlelight dances on the stone walls. Original animation and stereo ambience, created with AI-assisted artwork.",
+  "tags": "medieval Christmas, fireplace, snowfall, castle ambience, cozy winter, sleep sounds",
+  "prompt": ""
+}

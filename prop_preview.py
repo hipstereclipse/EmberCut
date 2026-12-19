@@ -1,0 +1,377 @@
+"""Silent, isolated layer previews using the timeline's FFmpeg renderer."""
+from copy import deepcopy
+from pathlib import Path
+from queue import Empty
+
+from PySide6.QtCore import QEvent, QObject, QSize, QTemporaryDir, QTimer, Qt
+from PySide6.QtGui import QIcon, QImage, QImageReader
+from PySide6.QtWidgets import (QCheckBox, QDialog, QListWidget, QListWidgetItem, QProgressBar,
+                               QSizePolicy, QVBoxLayout, QWidget)
+
+import behavior
+import firelight
+import flight
+import player
+import props
+import style
+
+
+def _place(clip, zoom):
+    """Fit the artwork and motion into a 480 px preview."""
+    if flight.enabled(clip):
+        # Always show a pass in the gallery, even for a delayed or split visit.
+        key = clip['prop']
+        width, y, travel, duration = {
+            'ufo': (.43, .26, .65, 6.),
+            'meteor': (.40, .27, .68, 1.8),
+            'sky-lantern': (.18, .44, .29, 6.),
+        }[key]
+        clip.update(x=.5, y=y, w=width, fade=0., rotation=0., opacity=1., hidden=False,
+                    offset=0., phase=0., phase_length=duration, duration=duration,
+                    flight=dict(mode='once', travel=travel, duration=duration, fade=.18, reflect=True))
+        return
+    path = Path(clip['path'])
+    poster = path.with_suffix('.png') if path.suffix.lower() == '.mov' else path
+    size = QImageReader(str(poster)).size()
+    aspect = size.width()/size.height() if size.isValid() else 1.
+    sway, lift = 0., 0.
+    for row in behavior.program(clip):
+        strength = row['amount']/100
+        if row['effect'] in ('sway', 'drift'):
+            sway = max(sway, .08*strength)
+        if row['effect'] in ('float', 'lift', 'drift'):
+            lift = max(lift, (.26 if row['effect'] == 'lift' else .07)*strength)
+    width = .95*zoom*min(1/(1+2*sway), .8*aspect/(1+lift))
+    y = .5 + lift*width/(1.6*aspect) - .32*(zoom-1)
+    clip.update(x=.5, y=y, w=width, opacity=1., rotation=0., fade=0., phase=0., hidden=False)
+
+
+class ClipPreview(QWidget):
+    """Loop a disposable copy of an action, animation program or burn excerpt."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.project = self.stream = self.title_dir = self.title = None
+        self.cursor = 0
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(5)
+        self.screen = player.Monitor()
+        self.screen.setMinimumSize(168, 116)
+        self.screen.setAccessibleName('Animation preview')
+        layout.addWidget(self.screen, 1)
+        controls, bar = style.box(True, gap=3)
+        layout.addWidget(controls)
+        self.toggle = style.tool('pause', 'Pause preview', self.pause)
+        self.replay = style.tool('loop', 'Replay from the start', self.restart)
+        self.toggle.setEnabled(False)
+        self.replay.setEnabled(False)
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        self.progress.setRange(0, 1000)
+        self.progress.setValue(0)
+        self.progress.setFixedHeight(4)
+        self.progress.setAccessibleName('Preview progress')
+        self.status = style.label('Preview', 'hint')
+        self.status.setTextFormat(Qt.PlainText)
+        self.status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        bar.addWidget(self.toggle)
+        bar.addWidget(self.replay)
+        bar.addWidget(self.progress, 1)
+        bar.addSpacing(4)
+        bar.addWidget(self.status)
+        self.timer = QTimer(self, interval=42)
+        self.timer.setTimerType(Qt.PreciseTimer)
+        self.timer.timeout.connect(self.tick)
+        # Coalesce slider changes and pointer travel over menu items.
+        self.delay = QTimer(self, interval=95, singleShot=True)
+        self.delay.timeout.connect(self._start)
+
+    def play(self, clip, wind=None, *, offset=0, duration=None, zoom=1):
+        c = deepcopy(clip)
+        speed = c.get('speed', 1)
+        start = max(0, c.get('start', 0) + (offset-c.get('offset', 0))/speed)
+        duration = max(1/24, duration if duration is not None else 6/speed)
+        c.update(start=start, duration=duration, offset=offset, track='T1')
+        c.setdefault('layer', 'prop')
+        if c['layer'] == 'text':
+            # A new title has no file until Apply layers. Only write to a
+            # private temporary directory and never change its saved path.
+            from layers import TEXT_KEYS, text_raster
+            title = tuple(c.get(key) for key in TEXT_KEYS)
+            if self.title != title:
+                self.stop()
+                self.title_dir = QTemporaryDir()
+                if not self.title_dir.isValid() or not text_raster(c, 800).save(self.title_dir.filePath('title.png')):
+                    self._error('Could not render the title.')
+                    return
+                self.title = title
+            c['path'] = self.title_dir.filePath('title.png')
+        elif not c.get('path') and c.get('prop'):
+            c['path'] = str(props.asset(c['prop']))
+        _place(c, zoom)
+        still = (not flight.enabled(c) and not firelight.enabled(c) and not c.get('burn')
+                 and Path(c['path']).suffix.lower() in ('.png', '.jpg', '.jpeg', '.bmp', '.webp')
+                 and all(row['effect'] == 'rest' for row in behavior.program(c)))
+        if still:
+            c['duration'] = 1/24
+        project = dict(width=480, height=384, fps=24, wind=deepcopy(wind), clips=[c])
+        if flight.enabled(c):
+            project['height'] = 270
+            project['clips'].append(dict(track='V1', start=start, duration=c['duration'],
+                                         path=str(style.ROOT/'scenes'/'tarn.png')))
+        if project == self.project:
+            return
+        self.project = project
+        self.screen.draw(QImage())
+        self.restart()
+
+    def _release(self):
+        self.delay.stop()
+        self.timer.stop()
+        if self.stream is not None:
+            self.stream.cancel.set()
+            self.destroyed.disconnect(self.stream.cancel.set)
+            self.stream = None
+
+    def stop(self):
+        self._release()
+        self.project = self.title_dir = self.title = None
+        self.toggle.setEnabled(False)
+        self.replay.setEnabled(False)
+
+    def restart(self):
+        self._release()
+        self.cursor = 0
+        self.status.setText('Loading…')
+        self.status.setToolTip('')
+        self.progress.setValue(0)
+        self.toggle.setEnabled(False)
+        self.replay.setEnabled(bool(self.project))
+        if self.project and self.isVisible():
+            self.delay.start()
+
+    def _start(self):
+        self.cursor = 0
+        clip = self.project['clips'][0]
+        self.stream = player.Stream(self.project, clip['start'])
+        # A parent may be deleted even if its dialog never receives done().
+        self.destroyed.connect(self.stream.cancel.set)
+        self.stream.start()
+        self.timer.start()
+        self._play_icon()
+
+    def _play_icon(self):
+        playing = self.timer.isActive()
+        self.toggle.setIcon(style.icon('pause' if playing else 'play'))
+        name = 'Pause preview' if playing else 'Resume preview'
+        self.toggle.setAccessibleName(name)
+        self.toggle.setToolTip(name)
+
+    def pause(self):
+        if self.timer.isActive():
+            self.timer.stop()
+        elif self.stream:
+            self.timer.start()
+        self._play_icon()
+
+    def _error(self, message):
+        self._release()
+        self.screen.draw(QImage())
+        self.status.setText('Preview unavailable')
+        self.status.setToolTip(message)
+        self.toggle.setEnabled(False)
+
+    def tick(self):
+        s = self.stream
+        if s is None:
+            return
+        s.pcm.clear()
+        if s.error:
+            self._error(s.error)
+            return
+        try:
+            frame = s.frames.get_nowait()
+        except Empty:
+            if s.finished:
+                if self.cursor:
+                    self._release()
+                    self._start()
+                else:
+                    self._error('The renderer did not return any frames.')
+            return
+        self.screen.draw(frame)
+        self.toggle.setEnabled(True)
+        self.cursor += 1
+        duration = self.project['clips'][0]['duration']
+        if duration <= 1/24:
+            self._release()
+            self.toggle.setEnabled(False)
+            self.replay.setEnabled(False)
+            self.status.setText('Still image')
+            return
+        elapsed = min(duration, self.cursor/self.project['fps'])
+        self.progress.setValue(round(elapsed/duration * 1000))
+        if duration < 60:
+            self.status.setText(f'{elapsed:.1f} / {duration:.1f} s')
+        else:
+            self.status.setText(style.stamp(elapsed)+' / '+style.stamp(duration))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.project and not self.stream:
+            self.delay.start()
+
+    def hideEvent(self, event):
+        self._release()
+        super().hideEvent(event)
+
+
+class MenuPreview(QObject):
+    """Temporarily cover a monitor while a candidate menu is open."""
+    def __init__(self, combo, monitor, candidate, wind):
+        super().__init__(combo)
+        self.combo, self.monitor = combo, monitor
+        self.candidate, self.wind = candidate, wind
+        self.preview = None
+        combo.view().installEventFilter(self)
+        combo.view().setMouseTracking(True)
+        combo.highlighted.connect(self.audition)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Hide and self.preview:
+            self.preview.stop()
+            self.preview.hide()
+            self.preview.deleteLater()
+            self.preview = None
+        return super().eventFilter(obj, event)
+
+    def audition(self, index):
+        if index < 0 or not self.combo.view().isVisible():
+            return
+        clip = self.candidate(index)
+        if not clip:
+            return
+        if self.preview is None:
+            self.preview = ClipPreview(self.monitor)
+            self.preview.setGeometry(self.monitor.rect())
+            self.preview.setObjectName('panel')
+            self.preview.setAttribute(Qt.WA_StyledBackground)
+            self.preview.show()
+            self.preview.raise_()
+        offset = clip.get('offset', 0)
+        if clip.get('burn'):
+            burn = clip['burn']
+            offset = burn['ignite'] + .25*burn['blaze']
+        self.preview.play(clip, self.wind(), offset=offset)
+
+
+class PropChooser(QDialog):
+    """Browse props without writing to the scene or its undo history."""
+    def __init__(self, parent, catalog, index=0, wind=None):
+        super().__init__(parent)
+        self.catalog, self.wind = catalog, wind
+        self.index, self.simulated = index, False
+        self.setWindowTitle('Preview props  ·  Embercut')
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 14, 16, 14)
+        root.setSpacing(10)
+        header, bar = style.box(True)
+        root.addWidget(header)
+        bar.addWidget(style.label('Preview props', 'head'))
+        bar.addStretch()
+        sky = next((i for i, p in enumerate(catalog) if p['id'] == 'ufo'), None)
+        if sky is not None:
+            bar.addWidget(style.button('Sky props', lambda: self.jump_to_sky(sky), 'ai', 'spark',
+                                       tip='Jump to the UFO, meteor and sky lantern'))
+        root.addWidget(style.label('Hover over a prop or use the arrow keys to see it before adding it.', 'muted'))
+        area, columns = style.box(True, gap=10)
+        root.addWidget(area, 1)
+        left, v = style.box(margin=6, style='panel')
+        columns.addWidget(left, 1)
+        self.list = QListWidget()
+        self.list.setAccessibleName('Available props')
+        self.list.setMinimumWidth(236)
+        self.list.setIconSize(QSize(52, 42))
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.setVerticalScrollMode(QListWidget.ScrollPerPixel)
+        self.list.setMouseTracking(True)
+        self.list.setCursor(Qt.PointingHandCursor)
+        v.addWidget(self.list)
+        for prop in catalog:
+            item = QListWidgetItem(QIcon(prop['preview']), prop['name'])
+            item.setSizeHint(QSize(215, 50))
+            self.list.addItem(item)
+        right, v = style.box(margin=12, style='panel')
+        columns.addWidget(right, 2)
+        header, bar = style.box(True)
+        v.addWidget(header)
+        self.name = style.label('', 'title')
+        self.name.setTextFormat(Qt.PlainText)
+        self.name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        bar.addWidget(self.name, 1)
+        self.group = style.label('', 'badge')
+        bar.addWidget(self.group)
+        self.preview = ClipPreview()
+        v.addWidget(self.preview, 1)
+        self.simulation = QCheckBox('Firelight simulation')
+        self.simulation.setChecked(True)
+        self.simulation.setToolTip('Use animated light, smoke particles and scene wind. Edit in Firelight after adding.')
+        self.simulation.toggled.connect(lambda: self.select(self.list.currentRow()))
+        v.addWidget(self.simulation)
+        footer, bar = style.box(True)
+        root.addWidget(footer)
+        self.hint = style.label('', 'hint')
+        bar.addWidget(self.hint)
+        bar.addStretch()
+        bar.addWidget(style.button('Cancel', self.reject, 'flat'))
+        self.apply = style.button('Add prop', self.accept, 'accent', 'plus')
+        self.apply.setEnabled(bool(catalog))
+        bar.addWidget(self.apply)
+        self.hover = QTimer(self, interval=150, singleShot=True)
+        self.hover.timeout.connect(lambda: self.list.setCurrentRow(self.hovered))
+        self.list.viewport().installEventFilter(self)
+        self.list.itemEntered.connect(self.browse)
+        self.list.currentRowChanged.connect(self.select)
+        self.list.setCurrentRow(max(0, min(index, len(catalog)-1)))
+        self.resize(810, 585)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Leave:
+            self.hover.stop()
+        return super().eventFilter(obj, event)
+
+    def browse(self, item):
+        self.hovered = self.list.row(item)
+        self.hover.start()
+
+    def jump_to_sky(self, index):
+        self.hover.stop()
+        self.list.setCurrentRow(index)
+        self.list.scrollToItem(self.list.item(index), QListWidget.PositionAtTop)
+        self.list.setFocus()
+
+    def select(self, i):
+        self.hover.stop()
+        if i < 0:
+            return
+        prop = self.catalog[i]
+        self.name.setText(prop['name'])
+        self.group.setText(prop['group'])
+        eligible = prop['id'] in firelight.SOURCES
+        self.simulation.setVisible(eligible)
+        self.simulated = eligible and self.simulation.isChecked()
+        animated = prop['path'].lower().endswith('.mov')
+        self.hint.setText('Animation loops silently.' if animated else 'Still prop. Add motion in Animation sequence.')
+        if prop['id'] in flight.MOTIONS:
+            self.hint.setText('After adding, use Flight & timing to set a path and schedule visits.')
+        clip = dict(prop=prop['id'], path=prop['path'], program=props.default_actions(prop['id']))
+        if self.simulated:
+            clip['firelight'] = {'enabled': True}
+        self.preview.play(clip, self.wind)
+
+    def done(self, result):
+        self.hover.stop()
+        self.preview.stop()
+        if result == QDialog.Accepted:
+            self.index = self.list.currentRow()
+        super().done(result)

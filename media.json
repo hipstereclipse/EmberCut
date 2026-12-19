@@ -1,0 +1,1671 @@
+{
+  "tag": "media-v1",
+  "packs": {
+    "rooms": {
+      "bytes": 1720989582,
+      "sha256": "f5bf575fd3fa87ea04316f47db2f81257c69e4c22bb8adface7f3f38db3c5f34",
+      "files": {
+        "library/props/beeswax.mov": {
+          "bytes": 37515176,
+          "sha256": "861108578e7157e1a55d374df7cc3da596487affe55cb5931c875467524963da"
+        },
+        "library/props/beeswax.png": {
+          "bytes": 191182,
+          "sha256": "0593cb832c6faf89b15ff6108a092afbd0e56ed732dff383c6afe3b7a7e8681b"
+        },
+        "library/props/birch-burn.mov": {
+          "bytes": 78526767,
+          "sha256": "9fc86b8633dabf90ddd48268e266c899ee5f8e594746db70dca2b439ad8a6d70"
+        },
+        "library/props/birch-burn.png": {
+          "bytes": 122317,
+          "sha256": "5d94b2cb250f39adebb71b0a944dfd09e523e99de61ecc04e33cb54215e89f33"
+        },
+        "library/props/birch-light.mov": {
+          "bytes": 29470893,
+          "sha256": "d4fd34f1cf033b044cc0418f55f0f5b458738efed7d07fd0ba792e88bd64a6d9"
+        },
+        "library/props/birch-light.png": {
+          "bytes": 111650,
+          "sha256": "3b65546db82102f654266436fd81f6710cd1c1e80d2d6f4e4a342491c319e823"
+        },
+        "library/props/birch.mov": {
+          "bytes": 62528381,
+          "sha256": "321d16982cae2f599e5e10c311cab6409e6614be0a28795f1ef720d1f193b768"
+        },
+        "library/props/birch.png": {
+          "bytes": 229865,
+          "sha256": "5c323de0a8504f9081a00c2efd6a5aef314e358671942da9246f518497681898"
+        },
+        "library/props/cabin-preview.jpg": {
+          "bytes": 659185,
+          "sha256": "0c01fd0acebd28d51bfb993de9401635b31bd8cca1e501b5b5724427e50e4387"
+        },
+        "library/props/cabin.mp4": {
+          "bytes": 16640043,
+          "sha256": "39e7b9302a2f2f2271513e5ca45fb8bbecc6519f68a3ef0f18d3a20ff0b24277"
+        },
+        "library/props/cabin.png": {
+          "bytes": 2869844,
+          "sha256": "9d05e07f4c2b23ea7cbaa2c99ab422fdb72b11c81e13be240eb5aa5d29034d5e"
+        },
+        "library/props/candlestick.mov": {
+          "bytes": 37418398,
+          "sha256": "29fde29eb6f3b4c8dca2a3ed186c458ea75473411d5c9cc9b5f2d9d1b556f3f9"
+        },
+        "library/props/candlestick.png": {
+          "bytes": 164795,
+          "sha256": "adf254e57267070dab242f4df0d4e18ca0215fd2ec89c130f1825f63b73e81c7"
+        },
+        "library/props/embers.mov": {
+          "bytes": 32460658,
+          "sha256": "aa36dec95c48afff302ccdb0f62e5569e4b64b9b780e7a793d2b00c40843e9b0"
+        },
+        "library/props/embers.png": {
+          "bytes": 141360,
+          "sha256": "631dfaf42735978fb85abe0472f7ad11430d74c36dd61d46754441ba228b8619"
+        },
+        "library/props/gothic-empty.png": {
+          "bytes": 1011516,
+          "sha256": "3a5ed9b3a80088e464c2ac73df1099e72887694c6cd8424715d248355ed9c88a"
+        },
+        "library/props/gothic.mov": {
+          "bytes": 112951917,
+          "sha256": "cd7b188e57ede77ad6d0921e452ff430715983142148b8a68ab5aa064f1ac1bc"
+        },
+        "library/props/gothic.png": {
+          "bytes": 1234307,
+          "sha256": "82db4753889f8108c82469eb6de1c50e810c155456269b4c859f0a257d9be549"
+        },
+        "library/props/lodge-empty.png": {
+          "bytes": 1037572,
+          "sha256": "3b70a25401019b8008077b2e06846810e41e234d7542f920bc79e3a3b98cfe24"
+        },
+        "library/props/lodge.mov": {
+          "bytes": 132263145,
+          "sha256": "324cc68379cd8ae9f336cf13d11c311b5585df669f6a26400c408505fd795174"
+        },
+        "library/props/lodge.png": {
+          "bytes": 1300580,
+          "sha256": "7862c1545a89210be5c20f8b9c2d00f8f0ddf296e3973f91336343c2c15366d0"
+        },
+        "library/props/oak-burn.mov": {
+          "bytes": 71776146,
+          "sha256": "1c68c294f5e0cbef240846a46a173ef3fd9fa6e49972c02cc383213ff0e80f74"
+        },
+        "library/props/oak-burn.png": {
+          "bytes": 121099,
+          "sha256": "4f33df6f878379341b59a23bff1189cab0b354aa9417bd95fc1d2e61cb635db0"
+        },
+        "library/props/oak-light.mov": {
+          "bytes": 26253207,
+          "sha256": "01731975b0e71821551c01893ea0135a6768d9b4414a18fdf8e2fc13291b7e30"
+        },
+        "library/props/oak-light.png": {
+          "bytes": 98899,
+          "sha256": "822f470adbde95df2347664860ac1c9ef853152631c933d75830fc07b9520830"
+        },
+        "library/props/oak.mov": {
+          "bytes": 69995833,
+          "sha256": "40dd9081699347147edcad0da9f9dbb456eeea12b3a407ba943fa0cb92521ab9"
+        },
+        "library/props/oak.png": {
+          "bytes": 242597,
+          "sha256": "c2d78f379461aec8a49bb0272cb372a6dd72d73c5953dbb94007b13b9e974276"
+        },
+        "library/props/pine-burn.mov": {
+          "bytes": 67951530,
+          "sha256": "ae02ac23e7eda605dba0c3da2705529f075b061332197743d641d3ca521a3a93"
+        },
+        "library/props/pine-burn.png": {
+          "bytes": 111775,
+          "sha256": "30267cd38255b46dc4fbc714bcae369f66cb4e703e741ec4d416a1e90dac1d72"
+        },
+        "library/props/pine-light.mov": {
+          "bytes": 38710255,
+          "sha256": "b7cc31286df6466837eb88b95d7cb78f5498a67394ef5872a7d597f154969c0c"
+        },
+        "library/props/pine-light.png": {
+          "bytes": 132465,
+          "sha256": "102ec74b8f5a4050d108c3e4e79705591b4891092f01bf1502dc1b7653a1d5cd"
+        },
+        "library/props/pine.mov": {
+          "bytes": 79400500,
+          "sha256": "e630cb1ec6b1ad006f9666c2d9670a0ed34276e1ecfe062f6522dc5eb1bdf51f"
+        },
+        "library/props/pine.png": {
+          "bytes": 263746,
+          "sha256": "0ff1396f50031cef8141597a63735b097104c73806c023af862bc63204664c28"
+        },
+        "library/props/room-preview.jpg": {
+          "bytes": 839346,
+          "sha256": "9cc09af81eb2be1318065b65bef25f3f0f7e3358ee54327d4336f0f760e79a65"
+        },
+        "library/props/room.mp4": {
+          "bytes": 14773089,
+          "sha256": "95d17809136fb4440cfdbc6c55c613734966be56a30c9306cb31c45bc38274fd"
+        },
+        "library/props/room.png": {
+          "bytes": 3010206,
+          "sha256": "bd2a15d03c878ec2d869428baeb1860952490cf083bb69f645942d5ab767e7ec"
+        },
+        "library/props/source/beeswax.png": {
+          "bytes": 1307083,
+          "sha256": "d28f2131081c1c9e9c7a96397a309411e1845b0cb1e59a60644796e78c9e173c"
+        },
+        "library/props/source/birch.png": {
+          "bytes": 2586344,
+          "sha256": "f444efa94776765e1a7722d0fa0d539ff9f1ab59720d8423646dcb481ebc70ab"
+        },
+        "library/props/source/books.png": {
+          "bytes": 3033718,
+          "sha256": "9351702ecc1d1ae9ab38e5bd9366f7f5c7f345d28c850607e740fbaa208eb865"
+        },
+        "library/props/source/candlestick.png": {
+          "bytes": 1692014,
+          "sha256": "9ababe5435465024553136f257b6f3592fd57f816eb4f7611465ae3535ba38a9"
+        },
+        "library/props/source/cat.png": {
+          "bytes": 2755255,
+          "sha256": "f459791943e02afb9c33434512320fc6706c5dcc2562554c0072e4755f264fb9"
+        },
+        "library/props/source/cloth.png": {
+          "bytes": 2811975,
+          "sha256": "fd5a7b9ee4675d233285e3dd5ac1a2da67841c042b9358c6bc6e041886d79dc7"
+        },
+        "library/props/source/curtain.png": {
+          "bytes": 2647360,
+          "sha256": "bbcd54e1659d4b67461c41c806d1b0ba9c9fa67de25d61077ae4f3f8c1ccb09e"
+        },
+        "library/props/source/embers.png": {
+          "bytes": 1528746,
+          "sha256": "1accccea5c15ebf0c74499ab183d5d0e65c38114386a5e2b86d4dbf6be7ab3f4"
+        },
+        "library/props/source/evergreen.png": {
+          "bytes": 2514848,
+          "sha256": "9dba3cb8e1f1ca4c39233f45c8149d7d0c6e54d5e45d6f86e9705e4f302688ac"
+        },
+        "library/props/source/flowers.png": {
+          "bytes": 2115881,
+          "sha256": "b9fd5f0a40b0c70123e71a818f364915887fdae390315dbfb04b33b5538bac3f"
+        },
+        "library/props/source/gifts.png": {
+          "bytes": 2406930,
+          "sha256": "cf96ed32cb860c11f379abe1f82ca923ae7788ae0f0e999f989efb3bf9b4dcaa"
+        },
+        "library/props/source/gothic.png": {
+          "bytes": 2922532,
+          "sha256": "f570102880dfbe947d17b7021610fc759f421f6403622e32400d2b8d149fb17d"
+        },
+        "library/props/source/kettle.png": {
+          "bytes": 1507818,
+          "sha256": "d2abd8f8be8646c410d8e65605b532b4646c0d69b6e97f8cc3b0baa6e590071d"
+        },
+        "library/props/source/lantern.png": {
+          "bytes": 1006840,
+          "sha256": "4c5298e7f276f721139caca563779d6968e7fcb2fb3064367fc96fbd8991325d"
+        },
+        "library/props/source/lodge.png": {
+          "bytes": 3179500,
+          "sha256": "4f29241ba89ca84518a331e2f2e0c131c5ee45bf0a521e229b56dd951fd9d2d6"
+        },
+        "library/props/source/logs.png": {
+          "bytes": 2819622,
+          "sha256": "e84f48d930815e5b842e0620c6d3538208c024f65b7e06c577acc8bdc9083a7a"
+        },
+        "library/props/source/oak.png": {
+          "bytes": 2520003,
+          "sha256": "4968ddc25fd972e6339bd2108b0f10e71222b213ac2a115f336e274ecb1271da"
+        },
+        "library/props/source/pine.png": {
+          "bytes": 2504914,
+          "sha256": "7c155b2c35df6676330965eb2b925fb15231e8e9bf11b7be5bb83e1c72b4ddf4"
+        },
+        "library/props/source/stone.png": {
+          "bytes": 3241615,
+          "sha256": "646b32f815c904dbf355bf016bdde03553934c9326cbd627d6e8cac63b14e6f0"
+        },
+        "library/props/stages/birch-0.png": {
+          "bytes": 80254,
+          "sha256": "1f14c773243ac46797c57bb779f15da7ba8591e42cf2fd4ea7316f654f6e5225"
+        },
+        "library/props/stages/birch-100.png": {
+          "bytes": 84493,
+          "sha256": "9f557db744a474ff6910144485882148f7f80c70543405eb90b5db516f45e910"
+        },
+        "library/props/stages/birch-110.png": {
+          "bytes": 82886,
+          "sha256": "2db48fd011f65cac898c32d28af330d1c230b01f2cfc1eb7934cd6b9d2eb74fe"
+        },
+        "library/props/stages/birch-120.png": {
+          "bytes": 83451,
+          "sha256": "4c6680278eb279f6735e4802e10e0ab4295bb98b2bc17af17c4abd4a27432746"
+        },
+        "library/props/stages/birch-130.png": {
+          "bytes": 83112,
+          "sha256": "c86b6457fd489bcba37287feb54a0738a6b1ca51ee699e3279d086f41ceefc35"
+        },
+        "library/props/stages/birch-137.png": {
+          "bytes": 83202,
+          "sha256": "30f08d67a1d17de9dc874df3ac877f27bf1ca8896ce764303feefc475bf5106d"
+        },
+        "library/props/stages/birch-143.png": {
+          "bytes": 79661,
+          "sha256": "c90c8f6a0f1db427dbf36e9cfea591000a75aea9a34bab38dba5d060f46ef9d4"
+        },
+        "library/props/stages/birch-17.png": {
+          "bytes": 114292,
+          "sha256": "6dd56e6f180cd3512660258a781d3f8f54b5132da4bcfdc265477952e037f080"
+        },
+        "library/props/stages/birch-32.png": {
+          "bytes": 114078,
+          "sha256": "3f99bb571a0fb2ee27a01ae45e9790a3d602c8e5857a9b4be7f21742a7594129"
+        },
+        "library/props/stages/birch-50.png": {
+          "bytes": 115860,
+          "sha256": "2d097b57bd6bbc1744a07e84ba49298360eb0e53467801a2de888b9fd3e71130"
+        },
+        "library/props/stages/birch-60.png": {
+          "bytes": 113513,
+          "sha256": "6e759c71a3732add6d7502a9f726b82cd7c75ee8a5df60016f3e7f62f280fbdb"
+        },
+        "library/props/stages/birch-70.png": {
+          "bytes": 110353,
+          "sha256": "817ea145a1ea70320481cf233ac9962421c20d094f4e5ca9f9d91657d28f480b"
+        },
+        "library/props/stages/birch-8.png": {
+          "bytes": 104079,
+          "sha256": "e70e02b1b45ab469c0d642c3cce0952c08a106e65fce411791c0362cecec7a63"
+        },
+        "library/props/stages/birch-80.png": {
+          "bytes": 102578,
+          "sha256": "ec5417f475b3ddf6109d2badac40b710dcfedb58cd576fd0706cc656ce1169bb"
+        },
+        "library/props/stages/birch-90.png": {
+          "bytes": 92208,
+          "sha256": "b7a90fd855af6f970191c76731a01d1aecfd5a424953d6c02576e0f3111352cc"
+        },
+        "library/props/stages/oak-0.png": {
+          "bytes": 76224,
+          "sha256": "92be256ad8b4d01e8a10a27ba9d314b04a3088c6b9cb507ed41bb746fe1ca007"
+        },
+        "library/props/stages/oak-100.png": {
+          "bytes": 84379,
+          "sha256": "9141ead72f466437beb38f60ff9452525120321cd61a977c5e8b4b1e2c946c85"
+        },
+        "library/props/stages/oak-110.png": {
+          "bytes": 83082,
+          "sha256": "2d0731350ef60152e5e8cec36a991dcce1050151f030b644f83bc2eae247e4a4"
+        },
+        "library/props/stages/oak-120.png": {
+          "bytes": 83601,
+          "sha256": "999bd962a8aa1bfeaa4f007e0d0ce18fddd51418f0d5e387a4598631ea6cd92b"
+        },
+        "library/props/stages/oak-130.png": {
+          "bytes": 83102,
+          "sha256": "b7184299065738a087b756cc8adb79c816f6255983f1a3e85f6958d520f1cfdc"
+        },
+        "library/props/stages/oak-137.png": {
+          "bytes": 83205,
+          "sha256": "bf2a754dfba24dd532fe43c862c3e70a230b6010779441c4beeb4d573155384a"
+        },
+        "library/props/stages/oak-143.png": {
+          "bytes": 79661,
+          "sha256": "c90c8f6a0f1db427dbf36e9cfea591000a75aea9a34bab38dba5d060f46ef9d4"
+        },
+        "library/props/stages/oak-17.png": {
+          "bytes": 114625,
+          "sha256": "0daa7f9a3258f7c56f8465239832018056f73f6ae3c6ba109d9a53cb8286a22d"
+        },
+        "library/props/stages/oak-32.png": {
+          "bytes": 113895,
+          "sha256": "74f14502dd73b46bff334cd0e597de27a858a0acb5d92fe56d8d4dd0fb325943"
+        },
+        "library/props/stages/oak-50.png": {
+          "bytes": 113756,
+          "sha256": "b4831ef9aac5c2980033b417e8c48058cf63b5905da827dbbc2b3b6dc6852901"
+        },
+        "library/props/stages/oak-60.png": {
+          "bytes": 111635,
+          "sha256": "c00d27f0b91467223c8febf3d09ca72caae7c97065e86d238d0d1a52f749f507"
+        },
+        "library/props/stages/oak-70.png": {
+          "bytes": 108541,
+          "sha256": "eed145c3569983168ccfedbf90ed712c50bd113005947c9d63bb2e280a57023f"
+        },
+        "library/props/stages/oak-8.png": {
+          "bytes": 102549,
+          "sha256": "3c56d52b6e710d0e7c4579a65144bee1b3a13f5b822a39c707a34d4802371550"
+        },
+        "library/props/stages/oak-80.png": {
+          "bytes": 100775,
+          "sha256": "1156b98de4d1334983951807269398618b07b61722dfbce38a0aa8855ea20686"
+        },
+        "library/props/stages/oak-90.png": {
+          "bytes": 91457,
+          "sha256": "4dbe91f21e011123db28ce0d6b64fa3d86174b62b03865101c39acd3e2051167"
+        },
+        "library/props/stages/pine-0.png": {
+          "bytes": 71701,
+          "sha256": "5b32e42a4a07c4c7d2aec2466bf7658fb643b6b9e5b46f38f43bf5e82c741139"
+        },
+        "library/props/stages/pine-100.png": {
+          "bytes": 82240,
+          "sha256": "b9effdd3aedcf974a3b34a41a550de2a32a7ac3e9b10362f944d656e3a193d8c"
+        },
+        "library/props/stages/pine-110.png": {
+          "bytes": 83422,
+          "sha256": "8d2607db1c2e44e94b86ecf562448ca35319a77ae8bf1793737b94768e600485"
+        },
+        "library/props/stages/pine-120.png": {
+          "bytes": 83975,
+          "sha256": "1cca3b324362a4dcd16883c415edd5653a3981d422de2f07c6fbb1b7c369b285"
+        },
+        "library/props/stages/pine-130.png": {
+          "bytes": 83151,
+          "sha256": "25b8e12e72a5511e7c10d1ae2ba2b12199e2850099d677dc6e46ef40b6723219"
+        },
+        "library/props/stages/pine-137.png": {
+          "bytes": 83206,
+          "sha256": "2ec56ffe7bc74f65b15cbfa17a00fb0b7ea227d1b05ccf21da47172685ad176a"
+        },
+        "library/props/stages/pine-143.png": {
+          "bytes": 79661,
+          "sha256": "c90c8f6a0f1db427dbf36e9cfea591000a75aea9a34bab38dba5d060f46ef9d4"
+        },
+        "library/props/stages/pine-17.png": {
+          "bytes": 106235,
+          "sha256": "2eb695af83647d621bf02cdadc8d48dc9cfb538b9dfa72601a84332576841b2c"
+        },
+        "library/props/stages/pine-32.png": {
+          "bytes": 104985,
+          "sha256": "2c1ac402044fb779542e499773dd33b660a675c153b95ff9739ce6cc80fb7a15"
+        },
+        "library/props/stages/pine-50.png": {
+          "bytes": 105495,
+          "sha256": "f5241610cdfdcb154695587440a3fe429a7211019dd6b3ce4ad9bfc69ea4e12b"
+        },
+        "library/props/stages/pine-60.png": {
+          "bytes": 102180,
+          "sha256": "5115cfe2b244530dca76d56b26c5d419080cb629d45e366d41a11a8fea2f0e3d"
+        },
+        "library/props/stages/pine-70.png": {
+          "bytes": 99387,
+          "sha256": "2be6cc1055c429735a00739a87cf78492c3575ab3be9dd030867f1a2c5b277d2"
+        },
+        "library/props/stages/pine-8.png": {
+          "bytes": 95195,
+          "sha256": "870206d7d8ff0755ac9e77e573fb28ad6d0177776107365c91fa5c2798e92e6e"
+        },
+        "library/props/stages/pine-80.png": {
+          "bytes": 92641,
+          "sha256": "bf42219c602bd1eb80485a4103eefdb8a7793f24efda94efd1065a313d93bd6f"
+        },
+        "library/props/stages/pine-90.png": {
+          "bytes": 85106,
+          "sha256": "44cbc53f770bc0b8db85b0668a9955cb7d7529e2487a6a2341048244dbedd680"
+        },
+        "library/props/stone-empty.png": {
+          "bytes": 1110046,
+          "sha256": "3b4b8476a2a24e04b3aace9634f2a603eac2f5ed19477bc01284d98edc8226a0"
+        },
+        "library/props/stone.mov": {
+          "bytes": 124803283,
+          "sha256": "56e7f3a1b83e5e31d87ae01626a3d84350fc0eb89ac459a675dcac53f6b483b5"
+        },
+        "library/props/stone.png": {
+          "bytes": 1328605,
+          "sha256": "535ad661efad8f5925ed8507c4f4c4583cfcd7ad86791d489282e489d6689149"
+        },
+        "library/props/tavern.mov": {
+          "bytes": 70434693,
+          "sha256": "3758e4828e563774f7d831d8ad32780ce3adc2c882544a522b47e55f637f2e58"
+        },
+        "library/props/tavern.png": {
+          "bytes": 211350,
+          "sha256": "a7d8209d95aa04837794f84a9261d41a88241fffe70370666ccb06dbb655d38f"
+        },
+        "library/recordings/aachen-fireside.flac": {
+          "bytes": 62473642,
+          "sha256": "9df33019b2b2642d64eac9ecfd2300239c4de492cda4d0fa1d40eb462dcef4bd"
+        },
+        "library/recordings/brick-hearth.flac": {
+          "bytes": 38382298,
+          "sha256": "e0dca4ba967eb9822565288fcaac9630a6bfa75aaac5d98f6bbdf80f85b0613b"
+        },
+        "library/recordings/cabin-embers.flac": {
+          "bytes": 63752934,
+          "sha256": "e4031edd225f0a8150443eee92370d2e74a6dafbe4e3a86d63ed1b3d713a0c70"
+        },
+        "library/recordings/carolina-pine.flac": {
+          "bytes": 45791247,
+          "sha256": "4b0d8814abe295c83e16509b0ae1a270573c4595623947c1957e360807aeae77"
+        },
+        "library/recordings/cast-iron-woodstove.flac": {
+          "bytes": 33074586,
+          "sha256": "be1da4b49bfc9129f0b56e86645175d5a983ada02f88d68d1c17d5b551082a0b"
+        },
+        "library/recordings/close-to-the-fire.flac": {
+          "bytes": 56935535,
+          "sha256": "4f89bae87129cbb20bd4259b275c35f95bd12d8e6c0b0c737251e301459c9368"
+        },
+        "library/recordings/fire-on-the-grate.flac": {
+          "bytes": 36511625,
+          "sha256": "6fb9acdd5102a2784cd616c36c6926971696197d397c8081e37e6e09ec72fc3d"
+        },
+        "library/recordings/log-cabin-fire.flac": {
+          "bytes": 35684080,
+          "sha256": "4c7f3472e65a8c1d27bd8f15dcc9bbf10c67e30fa34c14335b8fabb22d86e917"
+        },
+        "library/recordings/quiet-hearth.flac": {
+          "bytes": 107393468,
+          "sha256": "6ecd6bc635ed08e7a820714f9babf1c4e63cebef65cd1383ac5182ba38c65241"
+        },
+        "library/recordings/rolling-flame.flac": {
+          "bytes": 71220167,
+          "sha256": "ef362c60c9db73d34404327318bd88ea76fd863bf749ba3bc614aad11a4effd3"
+        }
+      }
+    },
+    "motion": {
+      "bytes": 1217763794,
+      "sha256": "69619b120f69283362dab2c492a15e635587d4324301310719fccace450d38a9",
+      "files": {
+        "library/Northern Lights.mp4": {
+          "bytes": 16715543,
+          "sha256": "c7ebaea8092414787456bbb8900bcbf2dea8ef0fe69af4e49a7d9c709035027e"
+        },
+        "library/animals/breathing.mov": {
+          "bytes": 45692249,
+          "sha256": "9247752af2fdd896b4dcc14308b6d8de0cd9b5f103247935d47566ed52dc50d5"
+        },
+        "library/animals/breathing.png": {
+          "bytes": 317089,
+          "sha256": "ba3c071f5ad628df18973cb6e31dfe44118d762a5586f4d26b140aaa84d1a135"
+        },
+        "library/animals/ear-flick.mov": {
+          "bytes": 45889464,
+          "sha256": "735e5c1d453a2c2b76e9ee6beddc934e524cee837fe64572596343e449b27f2e"
+        },
+        "library/animals/ear-flick.png": {
+          "bytes": 315017,
+          "sha256": "5a0ce5ca2725e61798a9fb79ecb1ee11861c3b4b5bb179592e8feb8a206094cb"
+        },
+        "library/animals/nestle.mov": {
+          "bytes": 52016923,
+          "sha256": "8b596a94ac7bf3b95f3287831ff44158c16a957bfccef67126c38fa8c51b25a5"
+        },
+        "library/animals/nestle.png": {
+          "bytes": 314557,
+          "sha256": "cad340118c5815ebae778d4771931261f8e6c12964a1bae7360a207bbf885110"
+        },
+        "library/animals/tail-flick.mov": {
+          "bytes": 50111210,
+          "sha256": "24b16779bd9d3ff9e50c3a3831c59ce510c5846f507f37c504654cdcf79a14cb"
+        },
+        "library/animals/tail-flick.png": {
+          "bytes": 309103,
+          "sha256": "b2986b5399baccec8d3b8bd623d3cb0a8f59da35e9e6354ca9e3eb96c65f2f0e"
+        },
+        "library/breeze/cloth-calm.mov": {
+          "bytes": 33143594,
+          "sha256": "25e85bfdd31b1cfad1fee11a1bff1f4a2e378501b049a932949a31b99eec0845"
+        },
+        "library/breeze/cloth-calm.png": {
+          "bytes": 153942,
+          "sha256": "f7b70b2f3c01807b836d097dcc3043be937237983af1576d9f8dc2c0ab29fe34"
+        },
+        "library/breeze/cloth-gust.mov": {
+          "bytes": 39617650,
+          "sha256": "9c28dc56cc38467ca619a15be33d4f5c0a20f0218f951f89180543431aaef1dc"
+        },
+        "library/breeze/cloth-gust.png": {
+          "bytes": 153942,
+          "sha256": "f7b70b2f3c01807b836d097dcc3043be937237983af1576d9f8dc2c0ab29fe34"
+        },
+        "library/breeze/curtain-calm.mov": {
+          "bytes": 31170861,
+          "sha256": "fbefa449bf6d7868c166baea006971547502a471f0db9487cee0ff3731cabb6f"
+        },
+        "library/breeze/curtain-calm.png": {
+          "bytes": 159217,
+          "sha256": "85aa4be8eec7e62d70b0ee5e501829279ae505ff9d31f26a008f22a533827a2a"
+        },
+        "library/breeze/curtain-gust.mov": {
+          "bytes": 38087538,
+          "sha256": "b41de211d87fcc0e1e0fa5ee62e502e85994c9e81b7647958153df8b211a8878"
+        },
+        "library/breeze/curtain-gust.png": {
+          "bytes": 159217,
+          "sha256": "85aa4be8eec7e62d70b0ee5e501829279ae505ff9d31f26a008f22a533827a2a"
+        },
+        "library/breeze/evergreen-calm.mov": {
+          "bytes": 35903676,
+          "sha256": "4796910ced42f33b1d29685d28544e38962244f899ba39c58336b7af6d2b1fae"
+        },
+        "library/breeze/evergreen-calm.png": {
+          "bytes": 270175,
+          "sha256": "de5b523071480637f29b18ed99065b0f2e5813b86ce4fedada63c6910f98e249"
+        },
+        "library/breeze/evergreen-gust.mov": {
+          "bytes": 41157496,
+          "sha256": "5a520328bcdaac2ce98307ad841745d01a90f87e1e88985e4f7c3f2053382505"
+        },
+        "library/breeze/evergreen-gust.png": {
+          "bytes": 270175,
+          "sha256": "de5b523071480637f29b18ed99065b0f2e5813b86ce4fedada63c6910f98e249"
+        },
+        "library/breeze/flowers-calm.mov": {
+          "bytes": 41328544,
+          "sha256": "486516fca30b7b32d494058de8c9b755dd4de98e6c8432f32f600cdaafce57d6"
+        },
+        "library/breeze/flowers-calm.png": {
+          "bytes": 392959,
+          "sha256": "9d19a7a3ac7b05f8a39403d72b03daede52313807bd202fbdd36db46169d6e28"
+        },
+        "library/breeze/flowers-gust.mov": {
+          "bytes": 48659869,
+          "sha256": "1628cf6b28e7848f323ddf566ef3173d3601fd538679ca5ea50acc5e364098c5"
+        },
+        "library/breeze/flowers-gust.png": {
+          "bytes": 392959,
+          "sha256": "9d19a7a3ac7b05f8a39403d72b03daede52313807bd202fbdd36db46169d6e28"
+        },
+        "library/effects/a-little-thanks.flac": {
+          "bytes": 287546,
+          "sha256": "774d126598a24aa676ce3edb46472fdbfa4265b19c25e57305bbd2b76aecc1e2"
+        },
+        "library/effects/air-swipe.flac": {
+          "bytes": 130266,
+          "sha256": "4379c30799829c4034515f77b8f1350cbfc5d76e6a7559dcb40100bcdeca3722"
+        },
+        "library/effects/all-clear.flac": {
+          "bytes": 74368,
+          "sha256": "eaa064670de81c18df68a81431a6f20175e554b90a75f93a926f98dd045e99ab"
+        },
+        "library/effects/behind-the-door.flac": {
+          "bytes": 238769,
+          "sha256": "f461bb6510c57b8000d3be86215f732828caf0bfd5d4930d90dd5c8ceb35beb2"
+        },
+        "library/effects/blade-arc.flac": {
+          "bytes": 291268,
+          "sha256": "c46b27e06a79dca50c990101fa0c5bca0a838d330a556ddacf174b732b660352"
+        },
+        "library/effects/boot-sequence.flac": {
+          "bytes": 260302,
+          "sha256": "84e96ae568a686eec8f6a8efaedc5022485863e573e232a8ed719d243846bf36"
+        },
+        "library/effects/bubble-cascade.flac": {
+          "bytes": 257418,
+          "sha256": "d21db3559dea3f050034c87570820f2061ff2d0ec2e5bd25f2f8bec11c4c2636"
+        },
+        "library/effects/card-shuffle.flac": {
+          "bytes": 296088,
+          "sha256": "1f199511a42c56f428477524260417ccc800f85fc7977ac9837cf6226beb30cd"
+        },
+        "library/effects/crystal-rim.flac": {
+          "bytes": 295670,
+          "sha256": "b35bfd5fc78fdc4f92d3d492e50bfdb698a39ffc06c56000da00049645f72e60"
+        },
+        "library/effects/curtain-call.flac": {
+          "bytes": 716697,
+          "sha256": "b3ab3acd1aae1476106bb05e60c8094b5416c84dfe5eb4e0404796c9f797399c"
+        },
+        "library/effects/descending-stars.flac": {
+          "bytes": 258030,
+          "sha256": "04314fb287dcf5276a9fb3edd13128413c1ba151a2c667ee43957f5715c88366"
+        },
+        "library/effects/export-finished.flac": {
+          "bytes": 146959,
+          "sha256": "df177ff6b7b004a9fec35554987583e024ad4e507cdb66883f6bc75445270bea"
+        },
+        "library/effects/focus-lock.flac": {
+          "bytes": 61576,
+          "sha256": "0d177453c6da971875f7f3d5679521cee20d331ecb0416cdf5d84181f1b3fd53"
+        },
+        "library/effects/forge-hammer.flac": {
+          "bytes": 305181,
+          "sha256": "977d66c83e94fa06fd8eae43490f04a630a99e569e381e7838f00beff8d400f0"
+        },
+        "library/effects/frost-bloom.flac": {
+          "bytes": 253412,
+          "sha256": "e481835119d357f8d412ce669b782d50358d30261c83ecd63a9e02ad459ba81e"
+        },
+        "library/effects/gentle-reminder.flac": {
+          "bytes": 150229,
+          "sha256": "25437f9165442588ee0e8ef93c7f6e3e931c78da3c34b5d1cf525ec1e0a4e2ac"
+        },
+        "library/effects/graphite-sketch.flac": {
+          "bytes": 406043,
+          "sha256": "4c7306d68ec0fcd0d27143af6ca479c5c2a7c9070568cafdf7f0d5dfe60daccb"
+        },
+        "library/effects/gravity-drop.flac": {
+          "bytes": 150985,
+          "sha256": "03d72cf5d5eb61f541394c2a29e0d3536a37a5093e5e9c9f829a64aa5951e1fe"
+        },
+        "library/effects/hallway-steps.flac": {
+          "bytes": 477984,
+          "sha256": "a7e090ec39e3d9fd56a236ff08438b675dd38ab06f1d0567bb0133269e72f577"
+        },
+        "library/effects/heavy-canvas.flac": {
+          "bytes": 100318,
+          "sha256": "4cb0a44fa5b8d6674b149315c85c1050e088b45a25cb6bca44ef774231c5ab0f"
+        },
+        "library/effects/into-the-pool.flac": {
+          "bytes": 104921,
+          "sha256": "21ae84321a705257d29cd12577ff426553da328044cd0bdd67fea92467c245b6"
+        },
+        "library/effects/keys-on-the-desk.flac": {
+          "bytes": 209482,
+          "sha256": "9757628c852f8d4ad5414aac2dd5cd7225a540be8a1da33a035288b4b8f0e507"
+        },
+        "library/effects/latch-and-bolt.flac": {
+          "bytes": 302990,
+          "sha256": "a0dae5a6733b7d27b10d9788d4df5b592fd9d612cf7be5562b0df864a01f3364"
+        },
+        "library/effects/launch-window.flac": {
+          "bytes": 649792,
+          "sha256": "f7a13443aa93edfc835c47065a725862f1357d5d7cb2f3fe4b7b879b8dbb0814"
+        },
+        "library/effects/light-switch.flac": {
+          "bytes": 73161,
+          "sha256": "9ce547f2206e0bb1a95f1cf406246f9e1379252bcf994588f71449894c806408"
+        },
+        "library/effects/low-flyby.flac": {
+          "bytes": 462136,
+          "sha256": "def74ab219c5b6f54f35869a819cd6d48b3f5404f943b1d0f37b0cfa47b0602e"
+        },
+        "library/effects/menu-back.flac": {
+          "bytes": 44723,
+          "sha256": "b659053e2b9d28fa22bbb6621f8ab136b738df066683c6dbb6ba8f9279ea8ca1"
+        },
+        "library/effects/new-message.flac": {
+          "bytes": 91553,
+          "sha256": "d0a689a8adfe578b89304bbd44f3cfd9a4d607d345c2d1db82aa8ddeb161ff92"
+        },
+        "library/effects/oak-block.flac": {
+          "bytes": 72005,
+          "sha256": "0000836c6eb4fe421883df8e7f7a97f4133296dce925ba1ee12b6218b322776b"
+        },
+        "library/effects/pixel-scatter.flac": {
+          "bytes": 151092,
+          "sha256": "1cfe5d741ae951fee6b3175bbb4650c885fdb286b2886920453f968baff9b810"
+        },
+        "library/effects/pressure-gauge.flac": {
+          "bytes": 863315,
+          "sha256": "d265e3f999bb0d59f945c84a50b39eae9ef9a8ccb98352eec2a5f2e80fb26a97"
+        },
+        "library/effects/reverse-pull.flac": {
+          "bytes": 226632,
+          "sha256": "54c8e35e91c7b5652e5b3d7e4106e488ab23bf613fff8d2b7c7b27ae19fe206e"
+        },
+        "library/effects/scissor-snips.flac": {
+          "bytes": 160810,
+          "sha256": "3898e6b1144cc5b632e684810675f4ec19a87395cece1d358b44acc6615e0cf5"
+        },
+        "library/effects/score-counter.flac": {
+          "bytes": 210955,
+          "sha256": "c33ea2e6590004fd12436e61c960161ea78a03bc8a53784a521bce635e7766e9"
+        },
+        "library/effects/shutter-release.flac": {
+          "bytes": 109036,
+          "sha256": "cc9c437b2939d15f929db9c1f37a6f3d13ad2e622de4132f9af852150ee423fb"
+        },
+        "library/effects/silk-through-air.flac": {
+          "bytes": 396734,
+          "sha256": "4a9990782cb89c74852123a633f2458733d521c6f7d6d6ba5e8b6d0661785408"
+        },
+        "library/effects/slate-clap.flac": {
+          "bytes": 104298,
+          "sha256": "eb6fc6d2651082cadb5932fd2fe866d7711e4a238913f3b6a02f9ce8ed5fd4e3"
+        },
+        "library/effects/sleigh-bells.flac": {
+          "bytes": 424702,
+          "sha256": "d6d92678fcdac4276ab84933491bcb093bd895c4a38fccac6bbb028c825f2712"
+        },
+        "library/effects/soft-landing.flac": {
+          "bytes": 79456,
+          "sha256": "cfc265b987228d19d5ea11d951d30e3f0ed7deafffcddd54f47eb229ba1dd3f7"
+        },
+        "library/effects/split-screen.flac": {
+          "bytes": 166245,
+          "sha256": "2fcc48c6e301a58e9432fc13fb7bf52452822b0ab2d89472dadde245b6df921b"
+        },
+        "library/effects/stadium-roll.flac": {
+          "bytes": 858567,
+          "sha256": "8219f14c2ee19b3243b7f2e052efadfefc9a4a246b13bdd21415608070ae9296"
+        },
+        "library/effects/strike-a-match.flac": {
+          "bytes": 367210,
+          "sha256": "dd30232bb2c132e4c89ebe81a8f74f901938a03a64a6d7063c4de4c55a2e3a94"
+        },
+        "library/effects/sunrise-ident.flac": {
+          "bytes": 480536,
+          "sha256": "69e718fac1afd0f54d407366a12faece6187f894c3687fcf629d9c4f81613d41"
+        },
+        "library/effects/switch-on.flac": {
+          "bytes": 56188,
+          "sha256": "7f5d9d4de11f655ce4ce4c8dc835254a5c462e4749b2ce4d030be6054530579a"
+        },
+        "library/effects/tap-to-select.flac": {
+          "bytes": 33993,
+          "sha256": "6c590b5419792e21712e43d164165304069550e4880aaaf9709d1755586e4e05"
+        },
+        "library/effects/tape-spool.flac": {
+          "bytes": 402382,
+          "sha256": "46868bae5b0b0317b4536ada74ac814aff9cf8f6967d232ae1580b8d571ec40d"
+        },
+        "library/effects/temple-bronze.flac": {
+          "bytes": 497964,
+          "sha256": "3d83dcff13604aac1952c12f8e905f8e1c304ac1e44c241fc33e7662d28bd34b"
+        },
+        "library/effects/three-to-go.flac": {
+          "bytes": 234169,
+          "sha256": "6b3497d5b3f129e3f99e45c9d62ccffe1d00198d3f86a6cf903c63a890b0d504"
+        },
+        "library/effects/try-again.flac": {
+          "bytes": 54273,
+          "sha256": "000469dfbf11a053cf5c51e281c1f2fb02f8666b0c670547d75918a96b992214"
+        },
+        "library/effects/turn-the-page.flac": {
+          "bytes": 169440,
+          "sha256": "2e05063c1453224f9ca79f08f4770b8c278b42826ff32a2c5db5c3693a5cf8d8"
+        },
+        "library/effects/vinyl-brake.flac": {
+          "bytes": 290072,
+          "sha256": "574e798be0f17efb1ab4e6dc50ae1a63354c098a25b62969f696aad17f399b41"
+        },
+        "library/effects/weightless.flac": {
+          "bytes": 842173,
+          "sha256": "79190e0427ef40b22958ef0b061dfec527d377012e70482bd62e2c08f8f7f573"
+        },
+        "library/effects/whip-pan.flac": {
+          "bytes": 119427,
+          "sha256": "fbb301a0692a4c5fbe4c6f1eac737dce29256af279503ff385b35b4075f5ad59"
+        },
+        "library/effects/zip-the-case.flac": {
+          "bytes": 172842,
+          "sha256": "c22913722707c261477e8f5378071b5c20ff4d7845bf7b3e0d5dce6d7e4d75d9"
+        },
+        "library/smoke/billow.mov": {
+          "bytes": 5199303,
+          "sha256": "52d792abf18cd28720c5d18d9d09d24701cec785489e42b534fd136555fd9c0d"
+        },
+        "library/smoke/billow.png": {
+          "bytes": 12177,
+          "sha256": "c611d885898bcd87fb6f1e48b077649e80d41707b7a58eb8d57bf06a435c959a"
+        },
+        "library/smoke/draft.mov": {
+          "bytes": 2915497,
+          "sha256": "61da794bdea1fa48ef57c54284e3e935a83c897680612377ac139d04f2db78bb"
+        },
+        "library/smoke/draft.png": {
+          "bytes": 9136,
+          "sha256": "60b37a38e11698ec89ba7e54729d95a406add0c3fea4d9545ffd9bb8960ea7ec"
+        },
+        "library/smoke/smoulder.mov": {
+          "bytes": 7019599,
+          "sha256": "829878fe7a96d63504d61041e40bd8d1344c0a244951d6e5b3b0f560633a987e"
+        },
+        "library/smoke/smoulder.png": {
+          "bytes": 12445,
+          "sha256": "0b94820b570159b5d6adb71ad5ddc5577f7837a2aebbb561c0c0671a4a08c184"
+        },
+        "library/smoke/updraft.mov": {
+          "bytes": 4534390,
+          "sha256": "cfa8b183e942f7b0eebc769f01490e16e580d77309053377dd295f265c2805fd"
+        },
+        "library/smoke/updraft.png": {
+          "bytes": 10876,
+          "sha256": "21636f230556f112f638275019a8c1ce9aace539ef9ad74db87151715047e11f"
+        },
+        "library/smoke/wisp.mov": {
+          "bytes": 2437171,
+          "sha256": "1545cec204432dd1883131d4a56a0a42814375be876b1ca76e446b07527ae4cf"
+        },
+        "library/smoke/wisp.png": {
+          "bytes": 8926,
+          "sha256": "36e25669fdec98360104e4ddb73cff8298449b8b6f5fbf51b778b8f3315deb65"
+        },
+        "library/soundscapes/a-late-visitor.flac": {
+          "bytes": 219663,
+          "sha256": "d078ac8a3fd5d0a1196e0923d3b40f39da748957338c986534c30fe2b7fb94cb"
+        },
+        "library/soundscapes/barn-at-dusk.flac": {
+          "bytes": 271692,
+          "sha256": "a026c8b78f9a2ba19b125997936b3f663150772829a8e3f9437da0338c3fae20"
+        },
+        "library/soundscapes/below-decks.flac": {
+          "bytes": 8835318,
+          "sha256": "bb49e3a1e95dd2fc68106b91caa6e9b7cd3f8a10751c089b57c54ba285c78970"
+        },
+        "library/soundscapes/castle-kitchen.flac": {
+          "bytes": 13697097,
+          "sha256": "327cdf19b77a7304eeaa27dc282009ced2801a1c5c080ed708996b045275c6bc"
+        },
+        "library/soundscapes/fill-the-tankard.flac": {
+          "bytes": 638796,
+          "sha256": "d4fa3209feac4ec56fdcb99bd488a9781ab1206184bd3b136f3f37044d27fc7b"
+        },
+        "library/soundscapes/ginger-cat.flac": {
+          "bytes": 9984727,
+          "sha256": "12d7ecaca78d890f61de4a955444446601d07f93fadfe02b5f1dcf12798e135a"
+        },
+        "library/soundscapes/log-collapse.flac": {
+          "bytes": 534022,
+          "sha256": "310984afd9ec590b8a5d67434a9e64ed84f7cc7cd4ec83745212f4227753c0f8"
+        },
+        "library/soundscapes/mill-race.flac": {
+          "bytes": 13801200,
+          "sha256": "86631e7f42a32bc939f9dafd9d6b7242652780c64e2be0cbbae06304027c661b"
+        },
+        "library/soundscapes/night-watch.flac": {
+          "bytes": 13272539,
+          "sha256": "f49c30dfd29cd184c51816be746e7054c4780882aac8ae6c10054744e349f0b5"
+        },
+        "library/soundscapes/over-the-keep.flac": {
+          "bytes": 453914,
+          "sha256": "c98023bb9ccf9529f46c6d523fe22edb8343bebd5cab0f3841e66d814a97c500"
+        },
+        "library/soundscapes/tea-for-two.flac": {
+          "bytes": 210318,
+          "sha256": "00c2798cae4c1870cf535c67478fcb4a2a8e0c583dc4713d4658166321fba152"
+        },
+        "library/soundscapes/through-the-gate.flac": {
+          "bytes": 842859,
+          "sha256": "0ccb6402060f9a412010900e533849d7e7681416d8e4c6f12a8f4ac38ee5336c"
+        },
+        "library/views/aurora.mp4": {
+          "bytes": 7531236,
+          "sha256": "43be20d55aedc35fb89f17a23101651a6563e0d17a00b1e9a12269000f3a28e8"
+        },
+        "library/views/aurora.png": {
+          "bytes": 2675907,
+          "sha256": "91ebad3d9e65ab08c199ee15a7b406954ed93658858fc00978e8968df5089fbe"
+        },
+        "library/views/dawn.mp4": {
+          "bytes": 7406794,
+          "sha256": "404d93a9334d49a9763cac2d3c2418c84446e8d743714982b076a77563b26f55"
+        },
+        "library/views/dawn.png": {
+          "bytes": 2404731,
+          "sha256": "1382da91d7b7a3b962b85012b01c2bb057fb5d3c5eccbd5a62b40103298df167"
+        },
+        "library/views/peaks.mp4": {
+          "bytes": 15643971,
+          "sha256": "f961fded673ce59da8e6383d716d6611b138f0a06c30fc6c52a58b091da51eec"
+        },
+        "library/views/peaks.png": {
+          "bytes": 2612386,
+          "sha256": "3c7ee50ac4275e479a2e282c2ab0308601bebe783635ec36fcb27d85ad3a2e1f"
+        },
+        "library/views/rose.mp4": {
+          "bytes": 13544913,
+          "sha256": "040a81e730a6b8de44858f727ec2a026f80d3ef501a698f21318ca07dfe06f23"
+        },
+        "library/views/rose.png": {
+          "bytes": 2454342,
+          "sha256": "cd9bc4d37bdb2aca90d0587bc90b604e982cfba221823b467ae99404ebc916c2"
+        },
+        "library/wind/eaves-at-midnight.flac": {
+          "bytes": 8538068,
+          "sha256": "ba773445ad06eddaddcb51f2e7fc244a35952ed8eea85dfcf60738e34328ad42"
+        },
+        "library/wind/path-on-the-ridge.flac": {
+          "bytes": 10585091,
+          "sha256": "8cef356dbf3a945a222f2f6614369bb8f9481f8d8733a18008c5f409aa61a3c1"
+        },
+        "library/wind/pines-under-snow.flac": {
+          "bytes": 11335728,
+          "sha256": "34f1537f358aaee548bcca50cb3b57c85ec1a7845079ea23843ccdb7b7f923f9"
+        },
+        "library/wind/sea-grass.flac": {
+          "bytes": 11873678,
+          "sha256": "0b10fff305808ff5cec022e484119fc6ddc695de67e5f36cd2df7d2e10b9011f"
+        },
+        "library/wind/snowdrift.flac": {
+          "bytes": 8464974,
+          "sha256": "90023aff843d5a30ba83063ae7a6a85bf9e0e12ee59052235849b5d6c7ac0c20"
+        },
+        "library/wind/the-open-moor.flac": {
+          "bytes": 10000729,
+          "sha256": "a582ce46f669b09d39238f93c4772e639db6f0f4f5c79d37eb2a25d4a74ec7dc"
+        },
+        "library/wind/through-the-shutters.flac": {
+          "bytes": 6923550,
+          "sha256": "8ac17127921448085d5cdd867437d3b90b7d33caec69819e168cdb6d02cf300e"
+        },
+        "library/wind/willow-leaves.flac": {
+          "bytes": 12546841,
+          "sha256": "d349ed3bbba4ee15cbfbfe3fab0e3e6854917c76749826aff76f13d232792c58"
+        },
+        "WinterHearth/studio/Hall.mp4": {
+          "bytes": 50030913,
+          "sha256": "f7c751cee5f56a5a6982678c8cb7ae0e8e217d202b842ed3dced47fd07c25f11"
+        },
+        "WinterHearth/studio/audio/hearth.m4a": {
+          "bytes": 8112964,
+          "sha256": "8a6789a5b3203ee2b9e624739e733af4e165b1e1abfb499223454a90e04a9148"
+        },
+        "WinterHearth/studio/audio/hearth.wav": {
+          "bytes": 55296044,
+          "sha256": "43581cf0fadf857f1df70eecbc70316871526316c92ee65c8cd2dc28af98989c"
+        },
+        "WinterHearth/studio/flame_alt/samples.jpg": {
+          "bytes": 552598,
+          "sha256": "41006a640769ce197faac1a8c0dbeb877739758ac129b1b62fcfedfbce44f7cd"
+        },
+        "WinterHearth/studio/hall.png": {
+          "bytes": 3215289,
+          "sha256": "3dcae54203a08a5bbc537c9b1f43e43fc6ea90e7fa6093a47825515586a36bde"
+        },
+        "library/proxies/animals/breathing.mov": {
+          "bytes": 5419669,
+          "sha256": "f21d5d2e98d8235e7c0c3991d195e2f4725d55f9682649e288aedce5593fa23f"
+        },
+        "library/proxies/animals/ear-flick.mov": {
+          "bytes": 5458740,
+          "sha256": "51db055a39b4774b3ab984c02f2c76345656099c08484d5cd47aa8d064efb297"
+        },
+        "library/proxies/animals/nestle.mov": {
+          "bytes": 6354990,
+          "sha256": "5e3b7c2f43f8ca69bdff568e2f6e820298aac8ef05454291f564e30f8f6c91eb"
+        },
+        "library/proxies/animals/tail-flick.mov": {
+          "bytes": 6047289,
+          "sha256": "7b887feea716d940cf81c20f30491d66b6075e4d235b4dcf2a1f537bf1537102"
+        },
+        "library/proxies/breeze/evergreen-calm.mov": {
+          "bytes": 10022184,
+          "sha256": "86c6b41ead3c74c211450f8bc52ede76e5379b1875b4e51aa2c05cfcfb2be62a"
+        },
+        "library/proxies/breeze/evergreen-gust.mov": {
+          "bytes": 11771256,
+          "sha256": "ef3babc64ddec9a08ab322d8f90d4c4b1001090553bbfd5bc000615c4b616327"
+        },
+        "library/proxies/breeze/flowers-calm.mov": {
+          "bytes": 5352240,
+          "sha256": "367e0d6a617cc858d7815c48da5b814fabba477106e94057bc77dfef13c00cbc"
+        },
+        "library/proxies/breeze/flowers-gust.mov": {
+          "bytes": 6438627,
+          "sha256": "ab293b7f56470d2f93af3e10e8d93d5c625f137f9d9bee13acdaf13c4ece4c64"
+        },
+        "library/proxies/props/beeswax.mov": {
+          "bytes": 3066651,
+          "sha256": "8725f86f0f4d0bb537c8b37c5add2cf1ac2340ef447f227a153d5d3e2d3862c5"
+        },
+        "library/proxies/props/birch-light.mov": {
+          "bytes": 4563824,
+          "sha256": "56403623dfc1fc59842f194681bc293fde329c6a5f74b6807b7079dca132ed60"
+        },
+        "library/proxies/props/birch.mov": {
+          "bytes": 11702117,
+          "sha256": "c0db8ac154c6fd46c99e608a030d8c71bd6f56d0bc39837253f8b7d19ed500c1"
+        },
+        "library/proxies/props/cabin.mp4": {
+          "bytes": 18011829,
+          "sha256": "362a12ec288875a9ee749e63e967ae9b6eaacdc83e915b8628a6803ec846845e"
+        },
+        "library/proxies/props/candlestick.mov": {
+          "bytes": 3370458,
+          "sha256": "52d3a966acf7ff630d1746e982240980f7892742608d82248f19602da923a0ac"
+        },
+        "library/proxies/props/embers.mov": {
+          "bytes": 6517984,
+          "sha256": "aaf2f67566942b9d6fb37ebff55d3756fa54e370559a72511880faf822e351c7"
+        },
+        "library/proxies/props/gothic.mov": {
+          "bytes": 20314872,
+          "sha256": "5826a2c7bd38ee9ccbc81f6e1d2822add359d824752b197e25af62b4a246bf3e"
+        },
+        "library/proxies/props/lodge.mov": {
+          "bytes": 23156615,
+          "sha256": "16f0adc984f70c5389efec90b0575b93e64d48b0d55bd8b728ecb88234902255"
+        },
+        "library/proxies/props/oak-light.mov": {
+          "bytes": 4082892,
+          "sha256": "7a4b9ed11b05ff1dfa1db521f10dd2e7739bd9d1b40ce3efaebd8770937f19f0"
+        },
+        "library/proxies/props/oak.mov": {
+          "bytes": 28378591,
+          "sha256": "bf080d34963bdb979d8cbee98e061a9c770c4229fce347665f8c0b2371983a07"
+        },
+        "library/proxies/props/pine-light.mov": {
+          "bytes": 6048515,
+          "sha256": "cc4cf10393cfceea6e2a7891c38f2c0c69ca72daf7ef08902cf10ca99be36131"
+        },
+        "library/proxies/props/pine.mov": {
+          "bytes": 31520953,
+          "sha256": "c0a26744ecb34ae26b548f28a46597e9dbbda0d76849c05273574a01fbce763c"
+        },
+        "library/proxies/props/room.mp4": {
+          "bytes": 16762457,
+          "sha256": "0c00950d5375944c72087f1da28db509c08c76910be9575283ddb7d94d2e9dd5"
+        },
+        "library/proxies/props/stone.mov": {
+          "bytes": 22048737,
+          "sha256": "c7423ef056dcf3f56830ecb9005c60d558ca80e46c8149685e16cd7aca0edb86"
+        },
+        "library/proxies/props/tavern.mov": {
+          "bytes": 12060966,
+          "sha256": "32db606f1a60f8b00b764f798c9674fd180715fb950ab8b4011b0bb4bcc72e5c"
+        },
+        "library/proxies/smoke/billow.mov": {
+          "bytes": 7867138,
+          "sha256": "d9c6894b579270921a7d64b141cac236f67f4d7d10be9be4442c426b4ccb4ab6"
+        },
+        "library/proxies/smoke/draft.mov": {
+          "bytes": 4439386,
+          "sha256": "9cb1ea824b8088964582491759cee143c44fba86af8f44699c6369b01297a196"
+        },
+        "library/proxies/smoke/smoulder.mov": {
+          "bytes": 10887827,
+          "sha256": "409af6da840706b9b9ce64fc38fd0330767febd216d8c351901ff05eadbcb9fc"
+        },
+        "library/proxies/smoke/updraft.mov": {
+          "bytes": 6840823,
+          "sha256": "92bb1ee756cc5de61d9f623265d6ac9adad9420b4060ad03f6d49dc893a61bbe"
+        },
+        "library/proxies/smoke/wisp.mov": {
+          "bytes": 3741429,
+          "sha256": "16788a64bc60207bca70700f349e44f3103900afc28964eca6e296eb2f830df7"
+        },
+        "WinterHearth/studio/Preview.mp4": {
+          "bytes": 41475827,
+          "sha256": "39e631c9b77572bd5a8986ccc354d36cb6d819f5bf3b3af70c14345765584ae3"
+        }
+      }
+    },
+    "acoustic": {
+      "bytes": 1251988047,
+      "sha256": "b7a14be0fbafd673b3a181ae0e3d50f2ae63aded534139e93f5b4213a7552db4",
+      "files": {
+        "library/ambience/a-tin-roof-in-spring.flac": {
+          "bytes": 14945635,
+          "sha256": "67e1ddc9e95fc7eaf8425ba185e4ba8c7bbc0c7914d1fe3e5f032ad849ea68d8"
+        },
+        "library/ambience/above-the-clouds.flac": {
+          "bytes": 11922498,
+          "sha256": "2b90eb533388f6820bb21e34825380b0ad7ebdd1dde9da3744c403ac9121ff15"
+        },
+        "library/ambience/across-the-harbor.flac": {
+          "bytes": 13686261,
+          "sha256": "a116545fe828a3ec4283951b0b24aad29224acf2b490c878d05f01f74fca1575"
+        },
+        "library/ambience/below-the-falls.flac": {
+          "bytes": 15022182,
+          "sha256": "aa2e88b1d5c9aa5aed50637ab1f3b30624d5e8b0e87ac3197660c17a42f5e725"
+        },
+        "library/ambience/beneath-the-canopy.flac": {
+          "bytes": 14856740,
+          "sha256": "4fc999ed246fbc5f8ec5d14eab796f6436001ad6d7085d930031bd92b86470fe"
+        },
+        "library/ambience/between-showers.flac": {
+          "bytes": 14492045,
+          "sha256": "d3f0ce857ada86601ea5b1be9522c7515ba1c3b5db742a8391888b9ae91ab9ee"
+        },
+        "library/ambience/beyond-the-thunder.flac": {
+          "bytes": 14857466,
+          "sha256": "9eaa94f24b951d1febcb9c299ca4f85d1b6709d2a7cfd0e35c9f7c4e7b8ecfdc"
+        },
+        "library/ambience/blue-noise.flac": {
+          "bytes": 15367714,
+          "sha256": "ef32a626df910285ef24dbf56f3160688b0f7c9e58cc539c57ae1edd4f88c194"
+        },
+        "library/ambience/brown-noise.flac": {
+          "bytes": 13511750,
+          "sha256": "5e08bd531a021b8d87ae663397b86319a7dcd11c2fef55f86b5a3d77d7b0766a"
+        },
+        "library/ambience/distant-beacon.flac": {
+          "bytes": 10599444,
+          "sha256": "7fc83a73291f4dd4c70013899815e1f33b9086ec1e81c9dc8d748f4d6cf51b83"
+        },
+        "library/ambience/drops-on-the-window.flac": {
+          "bytes": 14888251,
+          "sha256": "54638d478079de4fdc4a0077840b135a05ec7423465bffe2095555dc863f7064"
+        },
+        "library/ambience/fountain-court.flac": {
+          "bytes": 14474697,
+          "sha256": "2c7934822cc4503bdd20db3b0cbbb73a54517236fc577189784552cf6b477c92"
+        },
+        "library/ambience/frogs-by-the-mill.flac": {
+          "bytes": 13382372,
+          "sha256": "d38ad056a63e74b47162812308288b1738c21ff8f49deb29cdceb5d952766a87"
+        },
+        "library/ambience/green-noise.flac": {
+          "bytes": 9168560,
+          "sha256": "0259ecad40f66eec9ab7a55ce2f7e509eb7ee28f47baa6bb30526f5aabae7061"
+        },
+        "library/ambience/hollow-tree.flac": {
+          "bytes": 13442679,
+          "sha256": "4c301f41dbaa298b3ea4b2ff0e8a70b1df8f77402bcdbf025734d04e35b7d1c5"
+        },
+        "library/ambience/lanterns-in-the-mist.flac": {
+          "bytes": 14714863,
+          "sha256": "a2b5a970cca76d5bd940b3b7a28a30a39cacc1579fca18f22b78edb24f012841"
+        },
+        "library/ambience/late-train-home.flac": {
+          "bytes": 11682157,
+          "sha256": "1dd8f4c84eac9e98ac71c1cf8047d0a8979a8ab7902a884f21b23a47671fa428"
+        },
+        "library/ambience/limestone-cavern.flac": {
+          "bytes": 12937510,
+          "sha256": "663822449445d46686c7d4ebf28e92bb3d9d353196cf5ca4a3eb174fd1ce4a5d"
+        },
+        "library/ambience/long-beach.flac": {
+          "bytes": 13787980,
+          "sha256": "f9e540defc9181330ae08832aecdda31ef1fb3cedbcf3f3500c3450708a9b42c"
+        },
+        "library/ambience/marsh-at-daybreak.flac": {
+          "bytes": 13264652,
+          "sha256": "90a9d0cc553150386274a690984d054f0ed8f1d3ae91416d16e5befaeb1192e0"
+        },
+        "library/ambience/monsoon-afternoon.flac": {
+          "bytes": 14925658,
+          "sha256": "f34c74a4f2f72a62b55e5790624a298b28c5ca9a6654772b930af58c04ca3009"
+        },
+        "library/ambience/night-shift.flac": {
+          "bytes": 10784842,
+          "sha256": "51897dec96d57eb9a756cbb3aac57c6ea31c6cb9394dd186a0595d332dc40443"
+        },
+        "library/ambience/orchard-at-dusk.flac": {
+          "bytes": 13471905,
+          "sha256": "ec508280cbf0e3a1bf10e88256a2019564e7b3ad156b3bd26568b5ef893235e7"
+        },
+        "library/ambience/paper-and-ink.flac": {
+          "bytes": 10184302,
+          "sha256": "e003e20eb7035c73cfd32816dab1243e796f8058a7b12c0749b9cf3ac78ce6d6"
+        },
+        "library/ambience/pink-noise.flac": {
+          "bytes": 15084867,
+          "sha256": "3d489a6a75b334dd5c3410c939e7cdabcd6198072102d381c356b43c10b481a7"
+        },
+        "library/ambience/porch-in-june.flac": {
+          "bytes": 13174919,
+          "sha256": "62e95212dc0ff0b64ff636d5345dc5e62ac62bd53d4e5ea317b41aba675dc7a0"
+        },
+        "library/ambience/quiet-study.flac": {
+          "bytes": 10012041,
+          "sha256": "a4d9ca068e3110ca9799f30f2ffbe5328828ae49ad133440f94fc4591a20a64e"
+        },
+        "library/ambience/river-stones.flac": {
+          "bytes": 14550480,
+          "sha256": "0662fad271be91282990111b9a6ef1323060cbe5ea0c101e8e22532630e26436"
+        },
+        "library/ambience/sheltered-bay.flac": {
+          "bytes": 13678683,
+          "sha256": "e0c81cef9e176eaf8b6b23ca5512050f8eccf3dee5bc6f97451f240258b685b0"
+        },
+        "library/ambience/snowmelt.flac": {
+          "bytes": 14434484,
+          "sha256": "f2adfcdbb4dcf39be7b2619328a4d62a5aeb87b6a9e79887f29d9cd9d58c9895"
+        },
+        "library/ambience/summer-cicadas.flac": {
+          "bytes": 13461061,
+          "sha256": "a27d9c533a78de9715f03caa4c2ef269f7ef9192171ef9f3d77804dfa917da8c"
+        },
+        "library/ambience/temple-courtyard.flac": {
+          "bytes": 13368280,
+          "sha256": "b9b68d8f9935db4c7e4eebb478c6643f45e3b8c747003a3ed90036313b74c64f"
+        },
+        "library/ambience/the-letter-desk.flac": {
+          "bytes": 10378348,
+          "sha256": "0898fc03cf7843061fe9d757d3688cecf6adebc42b7c913d60b0e672c46d68d0"
+        },
+        "library/ambience/traffic-below.flac": {
+          "bytes": 11856727,
+          "sha256": "b92a3ed7136c2e1a7191dd95eb7490f9273d2699a1132567e6dcfba19e21286f"
+        },
+        "library/ambience/white-noise.flac": {
+          "bytes": 15459396,
+          "sha256": "742ee401cbbd7958081f525c0e17bb833bac40a78bba2bf7ec3e4c96d03d5d48"
+        },
+        "library/ambience/workshop-fan.flac": {
+          "bytes": 11889977,
+          "sha256": "dea57b307a17874f7b666965054fb02a0937db1bfdf925cb3a247e208f3cd9ca"
+        },
+        "library/ballads/after-closing-time.flac": {
+          "bytes": 59207442,
+          "sha256": "69224376a85a4c48ee8cd5328d1ac6b63449a12f80911a73519d1b4ce38c7c54"
+        },
+        "library/ballads/harbor-lights.flac": {
+          "bytes": 64538919,
+          "sha256": "a2e8b6ed892e390ea11b921e4fd157195bf2a9bb2c8d0ce25d02ef6b29b20b0f"
+        },
+        "library/ballads/northern-signal.flac": {
+          "bytes": 68432555,
+          "sha256": "f45d456bfaba5485253a0b62df27e13298e4f16d0be0462f2ad5007fe6bbcb7b"
+        },
+        "library/ballads/snow-under-the-eaves.flac": {
+          "bytes": 44218682,
+          "sha256": "fe891a857d737f2bb40e7b8b8ed499fa91c3fa290a37c5f03ce13618ac0cc504"
+        },
+        "library/ballads/the-last-ferry.flac": {
+          "bytes": 54399386,
+          "sha256": "ee020716f273317deb4100cb6d4f0876f598357abf0aa7ea3d5a75d20530adfa"
+        },
+        "library/ballads/the-solstice-fair.flac": {
+          "bytes": 55974705,
+          "sha256": "dd90e87792126c9bb8a4bb98fa6c1fb9071a981a6906c5cb494baa26bd0d3e27"
+        },
+        "library/fire/banked-coals.flac": {
+          "bytes": 10496556,
+          "sha256": "7a1e58e69c8179fce1f90d6d488523e0f7e5f8ea4e480349ca7b5c9167f305d2"
+        },
+        "library/fire/birch-kindling.flac": {
+          "bytes": 12040067,
+          "sha256": "e3797b86c1047c23d5e81d9bfe63e127a871fcd61b0f745c1822b1c529d9960e"
+        },
+        "library/fire/cast-iron-stove.flac": {
+          "bytes": 9914345,
+          "sha256": "95118832b4364531c35277021fff1e8c53764d480777e79cce5b3534bfaab852"
+        },
+        "library/fire/close-to-the-grate.flac": {
+          "bytes": 11641401,
+          "sha256": "13259422442999789460ffbd262a61606c0ab18122a6d47ee2c95eab3fb8f421"
+        },
+        "library/fire/embers-at-dawn.flac": {
+          "bytes": 11221957,
+          "sha256": "6205af4192d17f95ffd24c623fe7c3db9c6a3e0a8503c0e605bb1b4a7ee1ee6c"
+        },
+        "library/fire/hearth-in-a-snowstorm.flac": {
+          "bytes": 11027432,
+          "sha256": "52f05e457735ddcfd746476e9f05592522e061f7727d8015c76da40eb7c6cc49"
+        },
+        "library/fire/kitchen-hearth.flac": {
+          "bytes": 11505259,
+          "sha256": "149785a9a32e356db4b2c08176f77afc1e7f3013fcebc0e9701e4aca638ba705"
+        },
+        "library/fire/oak-in-the-great-hall.flac": {
+          "bytes": 11467505,
+          "sha256": "b219442edc89bdc06a122f7ad1661128cb3c6d0d93d3488d3e6dbb3fff45186b"
+        },
+        "library/fire/pine-knots.flac": {
+          "bytes": 12087198,
+          "sha256": "5dabb73be40986cab1f2bec366a069bfd691744790cc71a0b6671f3f6187a5b8"
+        },
+        "library/fire/the-yule-log.flac": {
+          "bytes": 11325360,
+          "sha256": "7c2495e8cc29983c807d785410420e5dfbf76ea4f7713c2e0277bfcc42b5e199"
+        },
+        "library/music/a-quiet-star.flac": {
+          "bytes": 8102050,
+          "sha256": "1d57c246579406153d51a8f134b405f7344437b90847014ca6d60b0a9f27504e"
+        },
+        "library/music/after-the-monorail.flac": {
+          "bytes": 12110733,
+          "sha256": "7970a571213dd880d088b84fd4166ca6cc737e2b647cd69d51636932371bc6bf"
+        },
+        "library/music/alpenglow.flac": {
+          "bytes": 13953303,
+          "sha256": "765ece64857dc3c8e175b2d277315a7efc8e34f820b389c4b91eb47261f2333f"
+        },
+        "library/music/baubles-by-candlelight.flac": {
+          "bytes": 8295616,
+          "sha256": "30ae206b1efa4501e49258688875cbab34e7c8d0e4b4e61ebf7acf4f6e71edb6"
+        },
+        "library/music/blue-room.flac": {
+          "bytes": 8293332,
+          "sha256": "68a38ec94f77a4ea260cd83473cdeeb9c10a008ab74a3880878f5a9c2f5a007f"
+        },
+        "library/music/clockwork-birds.flac": {
+          "bytes": 7983754,
+          "sha256": "beb82488529559163577a9016a6bacdd8461487d7b72b3546453709f19655e87"
+        },
+        "library/music/cloud-archive.flac": {
+          "bytes": 8365647,
+          "sha256": "351514ac2fc66f56d6c43b7ba60e7b0d091fd27b94a9d352547fb4402382c242"
+        },
+        "library/music/copper-lantern.flac": {
+          "bytes": 7552951,
+          "sha256": "4ec5947358e236f6490b4eec24eb033ebb39f5c6e783c723afb332689e07cb1a"
+        },
+        "library/music/coral-cay.flac": {
+          "bytes": 7964972,
+          "sha256": "7177600799b4587cf42c20334d37e29f988884d011345350b47c44a56dff2049"
+        },
+        "library/music/empty-cathedral.flac": {
+          "bytes": 6748667,
+          "sha256": "b258e614794523dee067d24b1a7aec3ce55c857a34a8b4de920c969960d920e7"
+        },
+        "library/music/end-of-the-ice.flac": {
+          "bytes": 10582425,
+          "sha256": "b871227fa29e8de47c304012cc9e8bd8671783709f219bf1e865042c0ee28146"
+        },
+        "library/music/fifth-watch.flac": {
+          "bytes": 8191892,
+          "sha256": "e4c4fac86155cf1466dcac7636e7f3057f587f0a6c6df276a027966c0efa5898"
+        },
+        "library/music/glass-machines.flac": {
+          "bytes": 11469766,
+          "sha256": "cf56efd18da5078b1530047a3cbf2722181ce8400065c12c5036039f0d09d4db"
+        },
+        "library/music/gold-on-the-battlements.flac": {
+          "bytes": 7583791,
+          "sha256": "3f5abb489592b2d29e11de59ffcc156ce4b2fbac78ad2c7ade20ed54254b3b7d"
+        },
+        "library/music/hearthside-reel.flac": {
+          "bytes": 6972545,
+          "sha256": "2b5b88bc164ba73e7c2821be182649c1330a8d9ada817721c9ee7dd0073719dd"
+        },
+        "library/music/high-water-mark.flac": {
+          "bytes": 11653611,
+          "sha256": "b087c94169c947657b371a05c3b797d79ea9ba125448b8cdfddb4e67ff689ddb"
+        },
+        "library/music/letters-unsent.flac": {
+          "bytes": 8647336,
+          "sha256": "b30221ce88fd224b4273b77183dc647fd08df980bb6ce3d1ad0760435442d058"
+        },
+        "library/music/lighthouse-road.flac": {
+          "bytes": 12339771,
+          "sha256": "db82f659d6894229055d3bbebec8ee47b924383e20fbb514779835ed3a0fe4c9"
+        },
+        "library/music/never-look-down.flac": {
+          "bytes": 11358203,
+          "sha256": "afeddac0384151b1b517eda53a3e0f275afe20f2b1e0cd67266d88a86b437169"
+        },
+        "library/music/night-courier.flac": {
+          "bytes": 10362989,
+          "sha256": "b2977e3aed53f8e3d98d7f9f2fbf3c9e81444263c5217449bbde607d49ab3fb8"
+        },
+        "library/music/night-garden.flac": {
+          "bytes": 10377864,
+          "sha256": "67656283c75ecbb93b3c7038c8890948b52e1cd729470bb6235e9a7eb32a9714"
+        },
+        "library/music/orchard-after-rain.flac": {
+          "bytes": 6872632,
+          "sha256": "c4a271d336e43d453984d60a23ec0d42b3fc2bd9a73422ce6c16d8911d332d22"
+        },
+        "library/music/painted-pixels.flac": {
+          "bytes": 10630815,
+          "sha256": "cbbee48cf51ab789b941bf85983a5f1386815b061eafa25ef86a65f03c34da15"
+        },
+        "library/music/paper-lanterns.flac": {
+          "bytes": 11292411,
+          "sha256": "7dd9b28e58b3059f4948ab7c4077626f4538101774e0192f4f4e0d2e52f45bf3"
+        },
+        "library/music/peach-market.flac": {
+          "bytes": 13829981,
+          "sha256": "774bd44c056d3f6021e5d97da3d17a060d2eaa37dbf5e4f548fc46288bede757"
+        },
+        "library/music/satin-rain.flac": {
+          "bytes": 9247933,
+          "sha256": "bb99e74a7c23c548076e6bb04b1d7d45bbf64a8ea7a5c3a976bd9d5dbe6d90af"
+        },
+        "library/music/skyline-arcade.flac": {
+          "bytes": 13047566,
+          "sha256": "2954f638dd0bb715e9a2c2ef9506df153c737bfaf86213d94d5852b5f8571218"
+        },
+        "library/music/small-hours.flac": {
+          "bytes": 12691776,
+          "sha256": "b96d8d8c01adcf8a62a726557f140c5a13361eb01c1174be906e26281fa7df2a"
+        },
+        "library/music/sun-in-the-courtyard.flac": {
+          "bytes": 7253142,
+          "sha256": "d90ddd121197e832399c1fd59870631275cebcda5875997852aef97656e6b054"
+        },
+        "library/music/the-cartographer.flac": {
+          "bytes": 8260658,
+          "sha256": "5d2bf6a6e1a37ea24ef1a576690ea0c6f86b0c4961c7261f39e6ad58186c90da"
+        },
+        "library/music/the-conservatory.flac": {
+          "bytes": 10732654,
+          "sha256": "3506307edd1e5369643b10136577a22ca717da755cf7c6e87f3db41455fd537a"
+        },
+        "library/music/watercolor-skyline.flac": {
+          "bytes": 11984816,
+          "sha256": "20e0db926bfd30af7727c0dd7851c5f37b11d6516c579016e4d8be6ad72da0cb"
+        }
+      }
+    },
+    "journeys": {
+      "bytes": 677350186,
+      "sha256": "33ea0119d69f8bda6d2085aef48900980e94ea4f3ee841710b6a3ce1f2f52291",
+      "files": {
+        "library/journeys/a-christmas-adventure.mp3": {
+          "bytes": 26797452,
+          "sha256": "a7a9c149ca770ed496cd99341d50d67099c6ecdcacbb542ffff09274a29f0af5"
+        },
+        "library/journeys/a-song-from-the-past.mp3": {
+          "bytes": 20789866,
+          "sha256": "107ccb4719fcee0a92455d80431c2bb0b91da03d3578e5cae8340be82009995b"
+        },
+        "library/journeys/across-the-border.mp3": {
+          "bytes": 12536674,
+          "sha256": "dd52ba24445db81073d70c01a11faf5be3383fd42c2063e72eb654c84e43335f"
+        },
+        "library/journeys/adventures-with-paddy.mp3": {
+          "bytes": 21021245,
+          "sha256": "22cb7eb61281788f7e7aaef4360c1c8a81cf5153c28c2f64b51bc3a4c1a76917"
+        },
+        "library/journeys/fading-road.mp3": {
+          "bytes": 27268690,
+          "sha256": "5aa72b83dbbbf3b5bd192c7a1ca37e96140f56e6941310ffca30e1f8897ac400"
+        },
+        "library/journeys/holdin.mp3": {
+          "bytes": 12239146,
+          "sha256": "315a630c069ee476a8e4420205b403377f2b45e7c28bc922fff4da1d4b48b3d2"
+        },
+        "library/journeys/into-the-sunset.mp3": {
+          "bytes": 13785327,
+          "sha256": "60fb4d35104b9ff095ab61bc25395cdba6f58e8e00063b5d69d05d52d626fe1c"
+        },
+        "library/journeys/inversions-part-1.mp3": {
+          "bytes": 47454029,
+          "sha256": "d4eac72aab80146ba4bd4a78b6c64f45f5c98fb214a349b61851faf069401b85"
+        },
+        "library/journeys/inversions-part-2.mp3": {
+          "bytes": 49382910,
+          "sha256": "8e6f0ea07c507c34c41f0fdaa6ad13c39a2bdcb6f24471fbe0f2efd7790fd546"
+        },
+        "library/journeys/king-numpty-and-his-knights-part-1.mp3": {
+          "bytes": 43641196,
+          "sha256": "298ceea4f44a70950481935aaab0afb3c503fc71ca9ad33c15d286c4faaea1ba"
+        },
+        "library/journeys/king-numpty-and-his-knights-part-2.mp3": {
+          "bytes": 41921294,
+          "sha256": "a608fe21e7515031e256bf205a559e23c577d4cf916c9f51b55d9777fce44f55"
+        },
+        "library/journeys/knot.mp3": {
+          "bytes": 32642714,
+          "sha256": "85a215caf4a590cdbdc4fdd568eb7b331d6a4ce888f10fc740f607b5bebe5848"
+        },
+        "library/journeys/pantomime-town.mp3": {
+          "bytes": 42831400,
+          "sha256": "a7e340fdbe67c188312b3f8ee8c181bd92f3c78a08643be0e096f746fcdb5067"
+        },
+        "library/journeys/santa-s-journey.mp3": {
+          "bytes": 12830290,
+          "sha256": "63ec127062e772388a29ee10e4f9039c674a7e6e0e48f58e92d53976514ccadb"
+        },
+        "library/journeys/sur-tout-le-retour.mp3": {
+          "bytes": 34731790,
+          "sha256": "43b528520e147e93240ff172c5ce151c0cde00de61ae1f5bd50d2d75fb706792"
+        },
+        "library/journeys/sur-tout-le-trajet.mp3": {
+          "bytes": 37721243,
+          "sha256": "4e78450f337b1e0f7d49d6481c59e506c4ccb33eeafe90ee0ed733706683291e"
+        },
+        "library/journeys/swan-ride.mp3": {
+          "bytes": 40982976,
+          "sha256": "767a6520f7fc9c13788c206976c7d62a9c39fffd1dbe1df8a12aa838d2adab2d"
+        },
+        "library/journeys/the-silver-bus.mp3": {
+          "bytes": 43556559,
+          "sha256": "f75f01b8dd6c6804b87b1cb249448a3cb1a4013311b748e5fd466c81039382ba"
+        },
+        "library/journeys/turbochaser.mp3": {
+          "bytes": 41376913,
+          "sha256": "779561538dace1c87a45ade79a40c391114795dce4502b4bd72ae8c549fa67c5"
+        },
+        "library/journeys/unraveling-chords.mp3": {
+          "bytes": 73835424,
+          "sha256": "60581267a62ff62ab54a39fe2b3ac21054227ccaa3ad911b56b5dd38660037d6"
+        }
+      }
+    },
+    "concert": {
+      "bytes": 1101136577,
+      "sha256": "d5e2126e4ce203d3f21de74da61eb719763073028e1128c57799aaa80a2393d5",
+      "files": {
+        "library/concert/bach-goldberg-25.flac": {
+          "bytes": 60602577,
+          "sha256": "e73e4daee07a8ff0acab75823dd80330ea1be263789908912046825f1455fe25"
+        },
+        "library/concert/beethoven-eroica.flac": {
+          "bytes": 151155005,
+          "sha256": "5aafc529027f654db2cbdf04ab1e570f571315f1876c37a2f3f47af2eb12755e"
+        },
+        "library/concert/beethoven-quartet-6.flac": {
+          "bytes": 59084379,
+          "sha256": "65317e9917ff8f186e2f20ba9c0287647359a28a13dbd74736509165230a21a6"
+        },
+        "library/concert/borodin-central-asia.flac": {
+          "bytes": 73793330,
+          "sha256": "d3f228e8c9d6367a948a2d938f47d746ac9613109b98d0501470ae882be14aba"
+        },
+        "library/concert/borodin-nocturne.flac": {
+          "bytes": 89509029,
+          "sha256": "d038f99673037dbcdb74ac92a70fa524b03934f0cfa1e228780ef3e307bf4862"
+        },
+        "library/concert/brahms-poco-allegretto.flac": {
+          "bytes": 48312527,
+          "sha256": "d14c0fe3f786a839dc25f759d546816e23a45d782db7597461abd3fa1cb1033a"
+        },
+        "library/concert/brahms-symphony-2.flac": {
+          "bytes": 73644956,
+          "sha256": "4d515a5e9f881bd117abfda01fede8eb8e4f8260943a738d10215b10c3daa782"
+        },
+        "library/concert/dvorak-american-lento.flac": {
+          "bytes": 68047751,
+          "sha256": "d0a2bbde6b7cf9942b7aede15655fb44f20be5e874077e508d43ff4aa93fbe91"
+        },
+        "library/concert/mendelssohn-scottish-adagio.flac": {
+          "bytes": 72239116,
+          "sha256": "265f2bb25d7f457db38d0c880b2bb36cb0784571f1e2b752c53cf4fb4399d9aa"
+        },
+        "library/concert/mozart-andante-cantabile.flac": {
+          "bytes": 64762184,
+          "sha256": "ff3cd2115e9d840d4506c89212cc08cebfcae0956365d3842792d24de6456c4b"
+        },
+        "library/concert/mozart-symphony-40.flac": {
+          "bytes": 75019354,
+          "sha256": "06cbe8cc789e96b7330e328dcbf3a1e08d9f8ccc269e02a225a80e44a9378c75"
+        },
+        "library/concert/schubert-adagio-958.flac": {
+          "bytes": 69449276,
+          "sha256": "c2fe51fa5041e0983b5dab5381b11620d03c520f4a13b12f56d67c417b9c78a7"
+        },
+        "library/concert/schubert-andante-845.flac": {
+          "bytes": 115217706,
+          "sha256": "4f7c7ed0c752ec3c6b94e4a8e1f48a4fbd2aea4c3dd5876f3ab7d7c4eef8b268"
+        },
+        "library/concert/tchaikovsky-pathetique.flac": {
+          "bytes": 80297159,
+          "sha256": "850bc7c15cf1ee3d468c6ab702defe0b6549bfa9a90704924cc7b3836bac26e9"
+        }
+      }
+    },
+    "sets": {
+      "bytes": 945924097,
+      "sha256": "f30b0f9404bff4d44c39edd46897da5071799d7a8c74cd1b0438040b4a2dcfcf",
+      "files": {
+        "library/sets/autumn.flac": {
+          "bytes": 168261203,
+          "sha256": "ca84fb5d6a80a9cd57d15b9bb5e7a847946a5fa2a44597a1ebba5883bb701482"
+        },
+        "library/sets/coffee.flac": {
+          "bytes": 133194394,
+          "sha256": "5e441f6ffd5886a4f0221fb6f1e0b91ddf85dc9eb92a7e35414c6ee9c4775bdc"
+        },
+        "library/sets/glen.flac": {
+          "bytes": 51769881,
+          "sha256": "5ba0810e84d8ead360fea18b567da2601d76fae72c9e28ed7163b468935e392b"
+        },
+        "library/sets/neon-carols.flac": {
+          "bytes": 211353032,
+          "sha256": "8ba12ee5ec26e093051138d97ae54b21ebf73a52896858093b41e2cbca38cba9"
+        },
+        "library/sets/night.flac": {
+          "bytes": 164421658,
+          "sha256": "93c09c2028c0d9001155d1f94d800e931a1c46ab42fa4f922b50a9977b2beb84"
+        },
+        "library/sets/winter-carols.flac": {
+          "bytes": 216923145,
+          "sha256": "1d0f7bf4f62e8265fa4397f32b8497fad115f4f458685b56743875acd0800b41"
+        }
+      }
+    },
+    "atmospheres": {
+      "bytes": 841113616,
+      "sha256": "81c894bd9cfab2450ee69b4caa5b37749a85e19eb443f7f3b7a2787c74f0146d",
+      "files": {
+        "library/atmospheres/20-minute-meditation-1.mp3": {
+          "bytes": 51199885,
+          "sha256": "f0dcdd8058815cf31dee84996d666e81e595841ed874539fbf920f91e77ff50f"
+        },
+        "library/atmospheres/20-minute-meditation-10.mp3": {
+          "bytes": 50400205,
+          "sha256": "f67f96ab040bae13f2a1f088f4171a29ae8c5d485fae13dcedf788e2226bf032"
+        },
+        "library/atmospheres/20-minute-meditation-11.mp3": {
+          "bytes": 48000205,
+          "sha256": "2d6ebbe66e4c95574325c7e60d040b0c04531d76d9e3436f6b368c8438b7a8cc"
+        },
+        "library/atmospheres/20-minute-meditation-12.mp3": {
+          "bytes": 53760205,
+          "sha256": "841f707bc0179b61c705f4b5d96ba6536e4b96c2bc359f6e24cb04dbb79b7502"
+        },
+        "library/atmospheres/20-minute-meditation-2.mp3": {
+          "bytes": 48120205,
+          "sha256": "b6692915a19d26481462f88ecdb8f2577c43b7855d62d736c194744139dc85f9"
+        },
+        "library/atmospheres/20-minute-meditation-3.mp3": {
+          "bytes": 48000205,
+          "sha256": "0551c1677efcf8f87dce70d0188fad18b10d4a274bbff1c899ee52f11ac7fa93"
+        },
+        "library/atmospheres/20-minute-meditation-4.mp3": {
+          "bytes": 48000205,
+          "sha256": "0af1fb4f2b4564909757f8b921b976c3518b9e9b1941bbdbfee60699896594bc"
+        },
+        "library/atmospheres/20-minute-meditation-5.mp3": {
+          "bytes": 48000205,
+          "sha256": "e521201d5aaa79de3fd40073d8d5aed72779df6581fc728b976836bcf5e1c093"
+        },
+        "library/atmospheres/20-minute-meditation-6.mp3": {
+          "bytes": 48000205,
+          "sha256": "acab89f85f8f9f5f7e98d0236f796cd043c1fc822c661989008646d4cba479d6"
+        },
+        "library/atmospheres/20-minute-meditation-7.mp3": {
+          "bytes": 48000205,
+          "sha256": "db7fa5cac0194011fdebaa81754e432fa9bbf1f4fe32a52222221444ceb8e958"
+        },
+        "library/atmospheres/20-minute-meditation-8.mp3": {
+          "bytes": 48480205,
+          "sha256": "928ff8b6aaf90e77563e4022e746aa60f1014d6b9cd59382f848c296aaee6ed4"
+        },
+        "library/atmospheres/20-minute-meditation-9.mp3": {
+          "bytes": 47520205,
+          "sha256": "84413fc2130cb82c8f97cdc0052eaaa7c792665e042eb7fb43d836dc27a00500"
+        },
+        "library/atmospheres/cosmic-waves.mp3": {
+          "bytes": 79383565,
+          "sha256": "36b605312a3bf5cd746b0ccfdd700dd96d611401ee8455c0334dea245b26d884"
+        },
+        "library/atmospheres/dreamscape.mp3": {
+          "bytes": 52800205,
+          "sha256": "77d7ef473cbed4164af43d1a7c8db871be83dfaa819e345517e9a61decb871dc"
+        },
+        "library/atmospheres/rain-sleep-meditation.mp3": {
+          "bytes": 35040205,
+          "sha256": "52e2f60e4d9113e5af95798ac15e945f606921bdd6237fd74ceba103d66fd615"
+        },
+        "library/atmospheres/too-brief-a-time-to-be-anything.mp3": {
+          "bytes": 86404813,
+          "sha256": "161daca3df08017953dbe013bcdf5e59025900a055591b6d1e0a49c71703cd4f"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,982 @@
+[
+  {
+    "name": "Oak in the Great Hall",
+    "kind": "Fire",
+    "genre": "Broad stone hearth",
+    "file": "fire/oak-in-the-great-hall.flac",
+    "duration": 64
+  },
+  {
+    "name": "Pine Knots",
+    "kind": "Fire",
+    "genre": "Bright crackle",
+    "file": "fire/pine-knots.flac",
+    "duration": 64
+  },
+  {
+    "name": "Banked Coals",
+    "kind": "Fire",
+    "genre": "Soft embers",
+    "file": "fire/banked-coals.flac",
+    "duration": 64
+  },
+  {
+    "name": "Birch Kindling",
+    "kind": "Fire",
+    "genre": "Fine sparks",
+    "file": "fire/birch-kindling.flac",
+    "duration": 64
+  },
+  {
+    "name": "Close to the Grate",
+    "kind": "Fire",
+    "genre": "Dry wood",
+    "file": "fire/close-to-the-grate.flac",
+    "duration": 64
+  },
+  {
+    "name": "Hearth in a Snowstorm",
+    "kind": "Fire",
+    "genre": "Fire and wind",
+    "file": "fire/hearth-in-a-snowstorm.flac",
+    "duration": 64
+  },
+  {
+    "name": "Cast Iron Stove",
+    "kind": "Fire",
+    "genre": "Muffled fire",
+    "file": "fire/cast-iron-stove.flac",
+    "duration": 64
+  },
+  {
+    "name": "Kitchen Hearth",
+    "kind": "Fire",
+    "genre": "Small fire",
+    "file": "fire/kitchen-hearth.flac",
+    "duration": 64
+  },
+  {
+    "name": "The Yule Log",
+    "kind": "Fire",
+    "genre": "Deep blaze",
+    "file": "fire/the-yule-log.flac",
+    "duration": 64
+  },
+  {
+    "name": "Embers at Dawn",
+    "kind": "Fire",
+    "genre": "Quiet sizzle",
+    "file": "fire/embers-at-dawn.flac",
+    "duration": 64
+  },
+  {
+    "name": "Pines Under Snow",
+    "kind": "Wind",
+    "genre": "Soft forest",
+    "file": "wind/pines-under-snow.flac",
+    "duration": 64
+  },
+  {
+    "name": "Eaves at Midnight",
+    "kind": "Wind",
+    "genre": "Distant gusts",
+    "file": "wind/eaves-at-midnight.flac",
+    "duration": 64
+  },
+  {
+    "name": "Through the Shutters",
+    "kind": "Wind",
+    "genre": "Indoors",
+    "file": "wind/through-the-shutters.flac",
+    "duration": 64
+  },
+  {
+    "name": "The Open Moor",
+    "kind": "Wind",
+    "genre": "Wide landscape",
+    "file": "wind/the-open-moor.flac",
+    "duration": 64
+  },
+  {
+    "name": "Willow Leaves",
+    "kind": "Wind",
+    "genre": "Leaf rustle",
+    "file": "wind/willow-leaves.flac",
+    "duration": 64
+  },
+  {
+    "name": "Snowdrift",
+    "kind": "Wind",
+    "genre": "Gentle winter",
+    "file": "wind/snowdrift.flac",
+    "duration": 64
+  },
+  {
+    "name": "Path on the Ridge",
+    "kind": "Wind",
+    "genre": "Highland breeze",
+    "file": "wind/path-on-the-ridge.flac",
+    "duration": 64
+  },
+  {
+    "name": "Sea Grass",
+    "kind": "Wind",
+    "genre": "Soft swells",
+    "file": "wind/sea-grass.flac",
+    "duration": 64
+  },
+  {
+    "name": "Baubles by Candlelight",
+    "kind": "Music",
+    "genre": "Christmas waltz",
+    "file": "music/baubles-by-candlelight.flac",
+    "duration": 48
+  },
+  {
+    "name": "A Quiet Star",
+    "kind": "Music",
+    "genre": "Winter carillon",
+    "file": "music/a-quiet-star.flac",
+    "duration": 64
+  },
+  {
+    "name": "The Cartographer",
+    "kind": "Music",
+    "genre": "Celtic folk",
+    "file": "music/the-cartographer.flac",
+    "duration": 48
+  },
+  {
+    "name": "Gold on the Battlements",
+    "kind": "Music",
+    "genre": "Medieval march",
+    "file": "music/gold-on-the-battlements.flac",
+    "duration": 48
+  },
+  {
+    "name": "Satin Rain",
+    "kind": "Music",
+    "genre": "Lounge jazz",
+    "file": "music/satin-rain.flac",
+    "duration": 48
+  },
+  {
+    "name": "Letters Unsent",
+    "kind": "Music",
+    "genre": "Solo piano",
+    "file": "music/letters-unsent.flac",
+    "duration": 64
+  },
+  {
+    "name": "Blue Room",
+    "kind": "Music",
+    "genre": "Meditation",
+    "file": "music/blue-room.flac",
+    "duration": 80
+  },
+  {
+    "name": "Orchard After Rain",
+    "kind": "Music",
+    "genre": "Acoustic folk",
+    "file": "music/orchard-after-rain.flac",
+    "duration": 48
+  },
+  {
+    "name": "Lighthouse Road",
+    "kind": "Music",
+    "genre": "Indie pop",
+    "file": "music/lighthouse-road.flac",
+    "duration": 64
+  },
+  {
+    "name": "Never Look Down",
+    "kind": "Music",
+    "genre": "Garage rock",
+    "file": "music/never-look-down.flac",
+    "duration": 56
+  },
+  {
+    "name": "Cloud Archive",
+    "kind": "Music",
+    "genre": "Lo-fi beats",
+    "file": "music/cloud-archive.flac",
+    "duration": 48
+  },
+  {
+    "name": "Skyline Arcade",
+    "kind": "Music",
+    "genre": "Synthwave",
+    "file": "music/skyline-arcade.flac",
+    "duration": 64
+  },
+  {
+    "name": "After the Monorail",
+    "kind": "Music",
+    "genre": "Deep house",
+    "file": "music/after-the-monorail.flac",
+    "duration": 64
+  },
+  {
+    "name": "Glass Machines",
+    "kind": "Music",
+    "genre": "Techno",
+    "file": "music/glass-machines.flac",
+    "duration": 56
+  },
+  {
+    "name": "End of the Ice",
+    "kind": "Music",
+    "genre": "Cinematic",
+    "file": "music/end-of-the-ice.flac",
+    "duration": 64
+  },
+  {
+    "name": "Fifth Watch",
+    "kind": "Music",
+    "genre": "Suspense",
+    "file": "music/fifth-watch.flac",
+    "duration": 48
+  },
+  {
+    "name": "Night Courier",
+    "kind": "Music",
+    "genre": "Action score",
+    "file": "music/night-courier.flac",
+    "duration": 56
+  },
+  {
+    "name": "The Conservatory",
+    "kind": "Music",
+    "genre": "Baroque",
+    "file": "music/the-conservatory.flac",
+    "duration": 64
+  },
+  {
+    "name": "Coral Cay",
+    "kind": "Music",
+    "genre": "Bossa nova",
+    "file": "music/coral-cay.flac",
+    "duration": 48
+  },
+  {
+    "name": "Paper Lanterns",
+    "kind": "Music",
+    "genre": "Pentatonic folk",
+    "file": "music/paper-lanterns.flac",
+    "duration": 72
+  },
+  {
+    "name": "Peach Market",
+    "kind": "Music",
+    "genre": "Funk",
+    "file": "music/peach-market.flac",
+    "duration": 72
+  },
+  {
+    "name": "Painted Pixels",
+    "kind": "Music",
+    "genre": "Chiptune",
+    "file": "music/painted-pixels.flac",
+    "duration": 56
+  },
+  {
+    "name": "Small Hours",
+    "kind": "Music",
+    "genre": "Slow blues",
+    "file": "music/small-hours.flac",
+    "duration": 64
+  },
+  {
+    "name": "Alpenglow",
+    "kind": "Music",
+    "genre": "Ambient drone",
+    "file": "music/alpenglow.flac",
+    "duration": 96
+  },
+  {
+    "name": "Watercolor Skyline",
+    "kind": "Music",
+    "genre": "Dream pop",
+    "file": "music/watercolor-skyline.flac",
+    "duration": 64
+  },
+  {
+    "name": "Night Garden",
+    "kind": "Music",
+    "genre": "Downtempo",
+    "file": "music/night-garden.flac",
+    "duration": 56
+  },
+  {
+    "name": "Hearthside Reel",
+    "kind": "Music",
+    "genre": "Folk dance",
+    "file": "music/hearthside-reel.flac",
+    "duration": 40
+  },
+  {
+    "name": "Empty Cathedral",
+    "kind": "Music",
+    "genre": "Sacred organ",
+    "file": "music/empty-cathedral.flac",
+    "duration": 72
+  },
+  {
+    "name": "Sun in the Courtyard",
+    "kind": "Music",
+    "genre": "Latin guitar",
+    "file": "music/sun-in-the-courtyard.flac",
+    "duration": 48
+  },
+  {
+    "name": "Copper Lantern",
+    "kind": "Music",
+    "genre": "Desert folk",
+    "file": "music/copper-lantern.flac",
+    "duration": 48
+  },
+  {
+    "name": "Clockwork Birds",
+    "kind": "Music",
+    "genre": "Music box",
+    "file": "music/clockwork-birds.flac",
+    "duration": 64
+  },
+  {
+    "name": "High Water Mark",
+    "kind": "Music",
+    "genre": "Post-rock",
+    "file": "music/high-water-mark.flac",
+    "duration": 64
+  },
+  {
+    "name": "Drops on the Window",
+    "kind": "Ambience",
+    "genre": "Window rain",
+    "file": "ambience/drops-on-the-window.flac",
+    "duration": 64
+  },
+  {
+    "name": "A Tin Roof in Spring",
+    "kind": "Ambience",
+    "genre": "Roof rain",
+    "file": "ambience/a-tin-roof-in-spring.flac",
+    "duration": 64
+  },
+  {
+    "name": "Lanterns in the Mist",
+    "kind": "Ambience",
+    "genre": "Fine drizzle",
+    "file": "ambience/lanterns-in-the-mist.flac",
+    "duration": 64
+  },
+  {
+    "name": "Beyond the Thunder",
+    "kind": "Ambience",
+    "genre": "Thunderstorm",
+    "file": "ambience/beyond-the-thunder.flac",
+    "duration": 64
+  },
+  {
+    "name": "Beneath the Canopy",
+    "kind": "Ambience",
+    "genre": "Forest rain",
+    "file": "ambience/beneath-the-canopy.flac",
+    "duration": 64
+  },
+  {
+    "name": "Monsoon Afternoon",
+    "kind": "Ambience",
+    "genre": "Heavy rain",
+    "file": "ambience/monsoon-afternoon.flac",
+    "duration": 64
+  },
+  {
+    "name": "Between Showers",
+    "kind": "Ambience",
+    "genre": "Gutter drops",
+    "file": "ambience/between-showers.flac",
+    "duration": 64
+  },
+  {
+    "name": "Snowmelt",
+    "kind": "Ambience",
+    "genre": "Shallow stream",
+    "file": "ambience/snowmelt.flac",
+    "duration": 64
+  },
+  {
+    "name": "River Stones",
+    "kind": "Ambience",
+    "genre": "Rocky brook",
+    "file": "ambience/river-stones.flac",
+    "duration": 64
+  },
+  {
+    "name": "Limestone Cavern",
+    "kind": "Ambience",
+    "genre": "Cave drips",
+    "file": "ambience/limestone-cavern.flac",
+    "duration": 64
+  },
+  {
+    "name": "Fountain Court",
+    "kind": "Ambience",
+    "genre": "Water fountain",
+    "file": "ambience/fountain-court.flac",
+    "duration": 64
+  },
+  {
+    "name": "Long Beach",
+    "kind": "Ambience",
+    "genre": "Ocean surf",
+    "file": "ambience/long-beach.flac",
+    "duration": 64
+  },
+  {
+    "name": "Sheltered Bay",
+    "kind": "Ambience",
+    "genre": "Lake ripples",
+    "file": "ambience/sheltered-bay.flac",
+    "duration": 64
+  },
+  {
+    "name": "Below the Falls",
+    "kind": "Ambience",
+    "genre": "Waterfall",
+    "file": "ambience/below-the-falls.flac",
+    "duration": 64
+  },
+  {
+    "name": "Marsh at Daybreak",
+    "kind": "Ambience",
+    "genre": "Birdsong",
+    "file": "ambience/marsh-at-daybreak.flac",
+    "duration": 64
+  },
+  {
+    "name": "Orchard at Dusk",
+    "kind": "Ambience",
+    "genre": "Crickets",
+    "file": "ambience/orchard-at-dusk.flac",
+    "duration": 64
+  },
+  {
+    "name": "Summer Cicadas",
+    "kind": "Ambience",
+    "genre": "Insects",
+    "file": "ambience/summer-cicadas.flac",
+    "duration": 64
+  },
+  {
+    "name": "Frogs by the Mill",
+    "kind": "Ambience",
+    "genre": "Frog chorus",
+    "file": "ambience/frogs-by-the-mill.flac",
+    "duration": 64
+  },
+  {
+    "name": "Hollow Tree",
+    "kind": "Ambience",
+    "genre": "Woodland",
+    "file": "ambience/hollow-tree.flac",
+    "duration": 64
+  },
+  {
+    "name": "Porch in June",
+    "kind": "Ambience",
+    "genre": "Wind chimes",
+    "file": "ambience/porch-in-june.flac",
+    "duration": 64
+  },
+  {
+    "name": "Quiet Study",
+    "kind": "Ambience",
+    "genre": "Mantel clock",
+    "file": "ambience/quiet-study.flac",
+    "duration": 64
+  },
+  {
+    "name": "The Letter Desk",
+    "kind": "Ambience",
+    "genre": "Typing",
+    "file": "ambience/the-letter-desk.flac",
+    "duration": 64
+  },
+  {
+    "name": "Paper and Ink",
+    "kind": "Ambience",
+    "genre": "Pages turning",
+    "file": "ambience/paper-and-ink.flac",
+    "duration": 64
+  },
+  {
+    "name": "Late Train Home",
+    "kind": "Ambience",
+    "genre": "Rail carriage",
+    "file": "ambience/late-train-home.flac",
+    "duration": 64
+  },
+  {
+    "name": "Across the Harbor",
+    "kind": "Ambience",
+    "genre": "Harbor",
+    "file": "ambience/across-the-harbor.flac",
+    "duration": 64
+  },
+  {
+    "name": "Traffic Below",
+    "kind": "Ambience",
+    "genre": "City traffic",
+    "file": "ambience/traffic-below.flac",
+    "duration": 64
+  },
+  {
+    "name": "Above the Clouds",
+    "kind": "Ambience",
+    "genre": "Airplane cabin",
+    "file": "ambience/above-the-clouds.flac",
+    "duration": 64
+  },
+  {
+    "name": "Night Shift",
+    "kind": "Ambience",
+    "genre": "Ventilation",
+    "file": "ambience/night-shift.flac",
+    "duration": 64
+  },
+  {
+    "name": "White Noise",
+    "kind": "Ambience",
+    "genre": "Flat spectrum",
+    "file": "ambience/white-noise.flac",
+    "duration": 64
+  },
+  {
+    "name": "Pink Noise",
+    "kind": "Ambience",
+    "genre": "Equal octaves",
+    "file": "ambience/pink-noise.flac",
+    "duration": 64
+  },
+  {
+    "name": "Brown Noise",
+    "kind": "Ambience",
+    "genre": "Deep rumble",
+    "file": "ambience/brown-noise.flac",
+    "duration": 64
+  },
+  {
+    "name": "Blue Noise",
+    "kind": "Ambience",
+    "genre": "Bright noise",
+    "file": "ambience/blue-noise.flac",
+    "duration": 64
+  },
+  {
+    "name": "Green Noise",
+    "kind": "Ambience",
+    "genre": "Midrange noise",
+    "file": "ambience/green-noise.flac",
+    "duration": 64
+  },
+  {
+    "name": "Distant Beacon",
+    "kind": "Ambience",
+    "genre": "Spaceship",
+    "file": "ambience/distant-beacon.flac",
+    "duration": 64
+  },
+  {
+    "name": "Workshop Fan",
+    "kind": "Ambience",
+    "genre": "Rotating fan",
+    "file": "ambience/workshop-fan.flac",
+    "duration": 64
+  },
+  {
+    "name": "Temple Courtyard",
+    "kind": "Ambience",
+    "genre": "Bells and birds",
+    "file": "ambience/temple-courtyard.flac",
+    "duration": 64
+  },
+  {
+    "name": "Air Swipe",
+    "kind": "Effects",
+    "genre": "Short whoosh",
+    "file": "effects/air-swipe.flac",
+    "duration": 1
+  },
+  {
+    "name": "Silk Through Air",
+    "kind": "Effects",
+    "genre": "Soft whoosh",
+    "file": "effects/silk-through-air.flac",
+    "duration": 2
+  },
+  {
+    "name": "Split Screen",
+    "kind": "Effects",
+    "genre": "Double sweep",
+    "file": "effects/split-screen.flac",
+    "duration": 1
+  },
+  {
+    "name": "Blade Arc",
+    "kind": "Effects",
+    "genre": "Metallic whoosh",
+    "file": "effects/blade-arc.flac",
+    "duration": 2
+  },
+  {
+    "name": "Reverse Pull",
+    "kind": "Effects",
+    "genre": "Reverse whoosh",
+    "file": "effects/reverse-pull.flac",
+    "duration": 2
+  },
+  {
+    "name": "Whip Pan",
+    "kind": "Effects",
+    "genre": "Snap transition",
+    "file": "effects/whip-pan.flac",
+    "duration": 1
+  },
+  {
+    "name": "Low Flyby",
+    "kind": "Effects",
+    "genre": "Doppler pass",
+    "file": "effects/low-flyby.flac",
+    "duration": 3
+  },
+  {
+    "name": "Pixel Scatter",
+    "kind": "Effects",
+    "genre": "Glitch transition",
+    "file": "effects/pixel-scatter.flac",
+    "duration": 1
+  },
+  {
+    "name": "Vinyl Brake",
+    "kind": "Effects",
+    "genre": "Record stop",
+    "file": "effects/vinyl-brake.flac",
+    "duration": 2
+  },
+  {
+    "name": "Tape Spool",
+    "kind": "Effects",
+    "genre": "Rewind",
+    "file": "effects/tape-spool.flac",
+    "duration": 2
+  },
+  {
+    "name": "Weightless",
+    "kind": "Effects",
+    "genre": "Shimmer riser",
+    "file": "effects/weightless.flac",
+    "duration": 4
+  },
+  {
+    "name": "Pressure Gauge",
+    "kind": "Effects",
+    "genre": "Tension riser",
+    "file": "effects/pressure-gauge.flac",
+    "duration": 6
+  },
+  {
+    "name": "Frost Bloom",
+    "kind": "Effects",
+    "genre": "Reverse bell",
+    "file": "effects/frost-bloom.flac",
+    "duration": 3
+  },
+  {
+    "name": "Stadium Roll",
+    "kind": "Effects",
+    "genre": "Drum build",
+    "file": "effects/stadium-roll.flac",
+    "duration": 4
+  },
+  {
+    "name": "Three to Go",
+    "kind": "Effects",
+    "genre": "Countdown",
+    "file": "effects/three-to-go.flac",
+    "duration": 4
+  },
+  {
+    "name": "Launch Window",
+    "kind": "Effects",
+    "genre": "Cinematic rise",
+    "file": "effects/launch-window.flac",
+    "duration": 5
+  },
+  {
+    "name": "Gravity Drop",
+    "kind": "Effects",
+    "genre": "Sub bass hit",
+    "file": "effects/gravity-drop.flac",
+    "duration": 3
+  },
+  {
+    "name": "Soft Landing",
+    "kind": "Effects",
+    "genre": "Soft impact",
+    "file": "effects/soft-landing.flac",
+    "duration": 1
+  },
+  {
+    "name": "Heavy Canvas",
+    "kind": "Effects",
+    "genre": "Punch impact",
+    "file": "effects/heavy-canvas.flac",
+    "duration": 1
+  },
+  {
+    "name": "Forge Hammer",
+    "kind": "Effects",
+    "genre": "Metal impact",
+    "file": "effects/forge-hammer.flac",
+    "duration": 3
+  },
+  {
+    "name": "Oak Block",
+    "kind": "Effects",
+    "genre": "Wood hit",
+    "file": "effects/oak-block.flac",
+    "duration": 1
+  },
+  {
+    "name": "Temple Bronze",
+    "kind": "Effects",
+    "genre": "Gong strike",
+    "file": "effects/temple-bronze.flac",
+    "duration": 6
+  },
+  {
+    "name": "Crystal Rim",
+    "kind": "Effects",
+    "genre": "Glass chime",
+    "file": "effects/crystal-rim.flac",
+    "duration": 3
+  },
+  {
+    "name": "Sleigh Bells",
+    "kind": "Effects",
+    "genre": "Holiday bells",
+    "file": "effects/sleigh-bells.flac",
+    "duration": 2
+  },
+  {
+    "name": "Tap to Select",
+    "kind": "Effects",
+    "genre": "UI tap",
+    "file": "effects/tap-to-select.flac",
+    "duration": 1
+  },
+  {
+    "name": "Switch On",
+    "kind": "Effects",
+    "genre": "UI toggle",
+    "file": "effects/switch-on.flac",
+    "duration": 1
+  },
+  {
+    "name": "New Message",
+    "kind": "Effects",
+    "genre": "UI notification",
+    "file": "effects/new-message.flac",
+    "duration": 1
+  },
+  {
+    "name": "Gentle Reminder",
+    "kind": "Effects",
+    "genre": "UI alert",
+    "file": "effects/gentle-reminder.flac",
+    "duration": 2
+  },
+  {
+    "name": "All Clear",
+    "kind": "Effects",
+    "genre": "UI success",
+    "file": "effects/all-clear.flac",
+    "duration": 1
+  },
+  {
+    "name": "Try Again",
+    "kind": "Effects",
+    "genre": "UI error",
+    "file": "effects/try-again.flac",
+    "duration": 1
+  },
+  {
+    "name": "Export Finished",
+    "kind": "Effects",
+    "genre": "UI completion",
+    "file": "effects/export-finished.flac",
+    "duration": 2
+  },
+  {
+    "name": "Score Counter",
+    "kind": "Effects",
+    "genre": "Arcade coins",
+    "file": "effects/score-counter.flac",
+    "duration": 2
+  },
+  {
+    "name": "Menu Back",
+    "kind": "Effects",
+    "genre": "UI return",
+    "file": "effects/menu-back.flac",
+    "duration": 1
+  },
+  {
+    "name": "Focus Lock",
+    "kind": "Effects",
+    "genre": "UI confirmation",
+    "file": "effects/focus-lock.flac",
+    "duration": 1
+  },
+  {
+    "name": "Shutter Release",
+    "kind": "Effects",
+    "genre": "Camera shutter",
+    "file": "effects/shutter-release.flac",
+    "duration": 1
+  },
+  {
+    "name": "Turn the Page",
+    "kind": "Effects",
+    "genre": "Paper foley",
+    "file": "effects/turn-the-page.flac",
+    "duration": 1
+  },
+  {
+    "name": "Graphite Sketch",
+    "kind": "Effects",
+    "genre": "Pencil foley",
+    "file": "effects/graphite-sketch.flac",
+    "duration": 2
+  },
+  {
+    "name": "Zip the Case",
+    "kind": "Effects",
+    "genre": "Zipper foley",
+    "file": "effects/zip-the-case.flac",
+    "duration": 1
+  },
+  {
+    "name": "Slate Clap",
+    "kind": "Effects",
+    "genre": "Clapperboard",
+    "file": "effects/slate-clap.flac",
+    "duration": 1
+  },
+  {
+    "name": "Latch and Bolt",
+    "kind": "Effects",
+    "genre": "Door foley",
+    "file": "effects/latch-and-bolt.flac",
+    "duration": 2
+  },
+  {
+    "name": "Hallway Steps",
+    "kind": "Effects",
+    "genre": "Footsteps",
+    "file": "effects/hallway-steps.flac",
+    "duration": 3
+  },
+  {
+    "name": "Keys on the Desk",
+    "kind": "Effects",
+    "genre": "Key jingle",
+    "file": "effects/keys-on-the-desk.flac",
+    "duration": 2
+  },
+  {
+    "name": "Strike a Match",
+    "kind": "Effects",
+    "genre": "Match foley",
+    "file": "effects/strike-a-match.flac",
+    "duration": 2
+  },
+  {
+    "name": "Into the Pool",
+    "kind": "Effects",
+    "genre": "Water drop",
+    "file": "effects/into-the-pool.flac",
+    "duration": 1
+  },
+  {
+    "name": "Bubble Cascade",
+    "kind": "Effects",
+    "genre": "Water bubbles",
+    "file": "effects/bubble-cascade.flac",
+    "duration": 2
+  },
+  {
+    "name": "Scissor Snips",
+    "kind": "Effects",
+    "genre": "Scissors foley",
+    "file": "effects/scissor-snips.flac",
+    "duration": 1
+  },
+  {
+    "name": "Card Shuffle",
+    "kind": "Effects",
+    "genre": "Card foley",
+    "file": "effects/card-shuffle.flac",
+    "duration": 2
+  },
+  {
+    "name": "Light Switch",
+    "kind": "Effects",
+    "genre": "Mechanical click",
+    "file": "effects/light-switch.flac",
+    "duration": 1
+  },
+  {
+    "name": "Sunrise Ident",
+    "kind": "Effects",
+    "genre": "Opening sting",
+    "file": "effects/sunrise-ident.flac",
+    "duration": 4
+  },
+  {
+    "name": "Behind the Door",
+    "kind": "Effects",
+    "genre": "Suspense sting",
+    "file": "effects/behind-the-door.flac",
+    "duration": 4
+  },
+  {
+    "name": "A Little Thanks",
+    "kind": "Effects",
+    "genre": "Piano outro",
+    "file": "effects/a-little-thanks.flac",
+    "duration": 4
+  },
+  {
+    "name": "Descending Stars",
+    "kind": "Effects",
+    "genre": "Harp flourish",
+    "file": "effects/descending-stars.flac",
+    "duration": 3
+  },
+  {
+    "name": "Boot Sequence",
+    "kind": "Effects",
+    "genre": "Electronic logo",
+    "file": "effects/boot-sequence.flac",
+    "duration": 3
+  },
+  {
+    "name": "Curtain Call",
+    "kind": "Effects",
+    "genre": "Closing sting",
+    "file": "effects/curtain-call.flac",
+    "duration": 4
+  }
+]

@@ -1,0 +1,75 @@
+Embercut Originals
+Royalty-free audio license
+
+This permission covers the music, environmental loops and one-shot effects listed
+in originals.json, ballads/index.json and soundscapes/index.json, together
+with the synthesis code and scores in source/, ballads/ and soundscapes/.
+
+To the extent the project owner holds rights in these materials, you have
+worldwide, perpetual, nonexclusive, royalty-free permission to use, copy,
+modify, loop, mix, synchronize, publish, distribute and perform them for
+personal and commercial purposes. You may include the materials in monetized
+videos, livestreams, client work, games, podcasts and other productions.
+No attribution or royalty payments are required.
+
+This permission applies to the original materials in this collection only.
+It does not cover imported media, external programs or dependencies.
+No exclusive rights, platform acceptance or freedom from automated claims
+are promised. The materials are provided as is, without warranty.
+
+
+Other audio in the release catalog
+
+The searchable index.json also includes outside recordings. Their source
+designations are listed below. The Embercut Originals grant above does not
+apply to these recordings or to visual assets. README.md and the individual
+collection manifests provide artist credits, source links and processing notes.
+
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+  recordings/index.json
+  Freesound recordings by visionear, yfjesse, uniuniversal, kkswinso,
+  petebuchwald and courter.
+  https://freesound.org/people/visionear/sounds/501417/
+
+  recordings/remasters.json
+  Quiet Hearth, Cabin Embers and Rolling Flame use the recordings by
+  visionear, yfjesse and kkswinso respectively. Each entry retains the
+  original source URL and describes the processing.
+
+  recordings/close-up.json
+  Close to the Fire combines two recordings by Joseph Sardin from
+  La Sonothèque, Feu de cheminée #4 and #3.
+  https://lasonotheque.org/feu-de-cheminee-4-s2856.html
+  https://lasonotheque.org/feu-de-cheminee-3-s2855.html
+
+  sets/index.json
+  Free Music Archive selections by HoliznaCC0 and Maarten Schellekens.
+  Each set lists the individual pieces and their original sources.
+  https://freemusicarchive.org/music/holiznacc0/
+  https://freemusicarchive.org/music/maarten-schellekens/
+
+  journeys/index.json
+  Free Music Archive recordings by TRG Banks, G. H. Everetts and Monplaisir,
+  distributed by SoundSafari. Each track has its own license and source links.
+  https://freemusicarchive.org/music/TRG_Banks/
+  https://freemusicarchive.org/music/g-h-everetts/in-kroea/
+  https://freemusicarchive.org/music/Monplaisir/
+  https://huggingface.co/datasets/SoundSafari/Public-Domain-Music
+
+  atmospheres/index.json
+  Space – Sleep – Meditation by HoliznaCC0, distributed by SoundSafari.
+  https://freemusicarchive.org/music/holiznacc0/space-sleep-meditation/
+  https://huggingface.co/datasets/SoundSafari/Public-Domain-Music
+
+Public Domain Mark 1.0
+https://creativecommons.org/publicdomain/mark/1.0/
+
+  concert/index.json
+  Musopen recordings by the Czech National Symphony Orchestra, Musopen
+  String Quartet, Shelley Katz and Paul Pitman. See concert/README.md for
+  specific performer credits. The mark identifies works reported free of
+  known copyright restrictions. Their status may vary by jurisdiction.
+  https://musopen.org/blog/musopen-kickstarter-project-1-complete/
+  https://archive.org/details/musopen-lossless-dvd

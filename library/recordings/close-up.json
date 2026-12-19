@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Close to the Fire",
+    "kind": "Fire",
+    "genre": "Stereo wood crackle",
+    "file": "recordings/close-to-the-fire.flac",
+    "duration": 240,
+    "artist": "Joseph Sardin",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://lasonotheque.org/feu-de-cheminee-4-s2856.html",
+    "original_title": "Feu de cheminée #4 and #3",
+    "notes": "Two indoor fires from LaSonotheque, recorded with Neumann KM184 microphones. From the original 24-bit WAVs. Overloaded snaps removed, brief peaks softened in stereo and the takes joined with six-second crossfades. Second source https://lasonotheque.org/feu-de-cheminee-3-s2855.html",
+    "sources": [
+      {
+        "source": "https://lasonotheque.org/feu-de-cheminee-4-s2856.html",
+        "sha256": "9ac70d55d2a5d135aea3cb055fb2857f6664110b4df4044ca494192697e0a4ee"
+      },
+      {
+        "source": "https://lasonotheque.org/feu-de-cheminee-3-s2855.html",
+        "sha256": "7380e7dd9942acf261e5a28d66be8c95f4ad5641b6066a97772d8f9a3e65c51f"
+      }
+    ],
+    "loudness_lufs": -22.0,
+    "true_peak_dbtp": -4.0,
+    "sample_rate": 48000,
+    "channels": 2
+  }
+]
