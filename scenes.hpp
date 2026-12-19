@@ -95,7 +95,7 @@ class SceneMotion {
     // are integral multiples of the loop frequency.
     void water(const Pixel* src, Pixel* dst,float t,float amount,float glints) const {
         using namespace air;
-        float level=id==2?.60f:id==3?.636f:.522f;
+        float level=id==2?.60f:id==3?.636f:id==53?.72f:id==54?.636f:.522f;
         float zoom=w/1280.f;
         for(int y=int(h*level);y<h;++y) {
             float v=float(y)/h, d=(v-level)/(1-level);
@@ -122,7 +122,7 @@ class SceneMotion {
                     float cover=depth*ease((u-shore)*33);
                     if(id==3) cover*=ease((.78f+.22f*u-v)*32);
                     float dx=mix(last.x,next.x,p),dy=mix(last.y,next.y,p);
-                    float amp=cover*amount*zoom*(id==12?3.6f:2.7f);
+                    float amp=cover*amount*zoom*(id==12?3.6f:id==53?4.6f:id==54?2.f:2.7f);
                     float sx=std::clamp(x+amp*dx,0.f,float(w-1));
                     float sy=std::clamp(y+amp*dy,0.f,float(h-1));
                     int i=std::min(w-2,int(sx)),j=std::min(h-2,int(sy));
@@ -137,6 +137,17 @@ class SceneMotion {
                 last=next;
             }
         }
+    }
+
+    void beacon(Pixel* dst,float t,float amount) const {
+        // Four revolutions in a loop. A brief yellow-white core and a much
+        // broader veil of light scattered in the sea air as the lens passes.
+        float angle=air::tau*(4*t-.26f), falloff=1-std::cos(angle);
+        float x=w*(844.5f/1672)-.5f, y=h*(448.f/941)-.5f;
+        float pulse=amount*std::exp(-10*falloff);
+        glow(dst,x,y,w*.018f,w*.012f,.32f*pulse,255,185,85);
+        glow(dst,x,y,w*.004f,w*.004f,1.12f*pulse,255,246,207);
+        glow(dst,x,y,w*.062f,w*.0009f,.17f*pulse,255,235,189);
     }
 
     void pond(Pixel* dst,float t,float strength) const {
@@ -161,26 +172,33 @@ class SceneMotion {
 public:
     SceneMotion(const Pixel* src,int width,int height,int scene,int seed)
         :w(width), h(height), id(scene), airspace(src,w,h,id,seed) {
-        if(id<=7 || id==16) lights.emplace(src,w,h,id,seed);
+        if(id<=7 || id==16 || id==49 || id==50) lights.emplace(src,w,h,id,seed);
         if(id==8 || id==9) canopy.emplace(src,w,h,id,seed);
     }
 
+    Aperture aperture() const { return airspace.aperture(); }
+    const std::vector<uint8_t>& glassMask() const { return airspace.mask(); }
+
     void render(const Pixel* src,Pixel* dst,double seconds,float main,float atmosphere,
-                int mode,int weather,float intensity) const {
+                int mode,int weather,float intensity,int aurora=0,float brightness=0) const {
         std::memcpy(dst,src,size_t(w)*h*sizeof(Pixel));
         float t=float(seconds/16);
+        if(aurora && brightness>0) airspace.northernLights(dst,t,aurora,brightness);
         if(lights && main) lights->draw(dst,seconds,main,mode);
         if(canopy && main) canopy->draw(src,dst,seconds,main);
         if(id==1 && atmosphere) meteors(dst,t,atmosphere);
         if(id==3 && atmosphere) northern(dst,t,atmosphere);
         if((id==2 || id==3) && atmosphere) water(src,dst,t,atmosphere,0);
         if(id==8 || id==11) airspace.mist(dst,t,atmosphere,true);
-        if(id==10 || id==14) airspace.mist(dst,t,main,true);
+        if(id==10 || id==14 || id==51 || id==52) airspace.mist(dst,t,main,true);
         if(id==9 || id==10 || id==14) particles(dst,t,atmosphere);
         if(id==11) particles(dst,t,main);
-        if(id==12 && (main || atmosphere)) water(src,dst,t,main,atmosphere);
+        if((id==12 || id==54) && (main || atmosphere)) water(src,dst,t,main,atmosphere);
+        if(id==53 && main) water(src,dst,t,main,0);
+        if(id==53 && atmosphere) beacon(dst,t,atmosphere);
         if(id==13 && main) pond(dst,t,main);
         airspace.draw(dst,t,weather,intensity);
+        if((weather && intensity>0) || (aurora && brightness>0)) airspace.softenEdges(src,dst);
     }
 };
 } // namespace scenery

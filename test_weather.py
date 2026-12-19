@@ -74,7 +74,7 @@ class WindowTests(unittest.TestCase):
         with patch('weather._run', run):
             self.assertEqual(weather.compose('room', still=True).size(), self.frame.size())
             self.assertEqual(calls[0][2:5], ['-', 'snow', '54'])
-            self.assertEqual(calls[0][-1], '--still')
+            self.assertEqual(calls[0][6:], ['--still'])
             self.assertFalse(Path(calls[0][5]).exists())
             dest = weather.compose('cabin', 'custom', 'rain', 70, str(path))
             self.assertEqual(calls[1][2:5], [str(path), 'rain', '70'])
@@ -82,10 +82,18 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(list(self.data.iterdir()), [Path(dest)])
             weather.compose('room', 'rose', 'storm', 100)
             self.assertEqual(calls[2][2], str(self.root / 'views' / 'rose.mp4'))
+            weather.compose('cabin', weather='none', still=True, aurora=1)
+            self.assertEqual(calls[3][6:], ['--aurora', '1', '72', '--still'])
+            weather.compose('room', 'custom', 'snow', 32, str(path), aurora=3, aurora_strength=85)
+            self.assertEqual(calls[4][2:5], [str(path), 'snow', '32'])
+            self.assertEqual(calls[4][6:], ['--aurora', '3', '85'])
 
     def test_validation_before_process_launch(self):
         with patch('weather._run') as run:
             for kw in [dict(room='../other'), dict(room='room', intensity=101),
+                       dict(room='room', aurora=4), dict(room='cabin', aurora=-1),
+                       dict(room='cabin', aurora=True), dict(room='room', aurora_strength=-1),
+                       dict(room='cabin', aurora_strength=101), dict(room='room', aurora_strength='70'),
                        dict(room='room', view='custom', custom='https://example.com/a.jpg'),
                        dict(room='cabin', weather='random')]:
                 with self.assertRaises(ValueError):
@@ -183,6 +191,45 @@ class WindowTests(unittest.TestCase):
         d2.reset()
         self.assertEqual(d2.settings(), weather.DEFAULTS)
         d2.reject()
+
+    def test_aurora_preview_apply_reopen_and_reset(self):
+        d = self.editor()
+        self.assertFalse(d.aurora_slider.isEnabled())
+        self.assertFalse(d.aurora_strength.isEnabled())
+        d.aurora.setCurrentText('Violet')
+        d.conditions['none'].click()
+        d.tiles['peaks'].click()
+        self.assertFalse(d.slider.isEnabled())
+        self.assertTrue(d.aurora_slider.isEnabled())
+        d.aurora_slider.setValue(46)
+        self.assertEqual(d.aurora_strength.value(), 46)
+        d.timer.stop()
+        with patch('weather.compose', return_value=self.frame) as preview:
+            d.render_preview()
+            self.finish()
+            self.assertTrue(preview.call_args.kwargs['still'])
+            self.assertEqual(preview.call_args.kwargs['aurora'], 2)
+            self.assertEqual(preview.call_args.kwargs['aurora_strength'], 46)
+        d.conditions['rain'].click()
+        d.slider.setValue(22)
+        with patch('weather.compose', return_value='/tmp/aurora-test.mp4') as render:
+            d.accept()
+            self.finish()
+            self.assertEqual(render.call_args.kwargs['aurora_strength'], 46)
+        self.assertEqual(d.clip['window'], dict(view='peaks', weather='rain', intensity=22,
+                                                custom='', aurora=2, aurora_strength=46))
+        again = self.editor(d.clip)
+        self.assertEqual(again.aurora.currentText(), 'Violet')
+        self.assertEqual(again.aurora_slider.value(), 46)
+        again.aurora.setCurrentIndex(0)
+        self.assertNotIn('aurora', again.settings())
+        self.assertNotIn('aurora_strength', again.settings())
+        self.assertTrue(again.slider.isEnabled())
+        again.aurora.setCurrentText('Ice blue')
+        again.reset()
+        self.assertEqual(again.settings(), weather.DEFAULTS)
+        self.assertEqual(again.aurora_slider.value(), 72)
+        self.assertFalse(again.aurora_strength.isEnabled())
 
     def test_custom_file_cancel_and_clear(self):
         d = self.editor()

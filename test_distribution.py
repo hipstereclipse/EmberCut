@@ -23,11 +23,11 @@ class DistributionTests(unittest.TestCase):
         self.assertTrue(paths.intersection(self.core))
 
     def test_examples_use_core_assets(self):
-        import firelight, flight, props
+        import firelight, flight, props, scenery
         projects = [props.winter_scene(), props.winter_scene(cabin=True),
-                    util.demo(), firelight.example(), flight.example()]
+                    util.demo(), firelight.example(), flight.example(), scenery.sampler()]
         examples = list(util.EXAMPLE.glob('*.ember'))
-        self.assertGreaterEqual(len(examples), 5)
+        self.assertGreaterEqual(len(examples), 12)
         projects.extend(util.loadproject(path) for path in examples)
         for p in projects:
             with self.subTest(project=p['title']):
@@ -39,7 +39,26 @@ class DistributionTests(unittest.TestCase):
                         self.assertTrue(Path(path).is_file(), relative)
 
     def test_bundled_project_rejects_escaping_paths(self):
-        bad = {'clips': [], 'media': ['../../unrelated.mp4']}
-        with patch.object(Path, 'read_text', return_value=json.dumps(bad)):
-            with self.assertRaises(ValueError):
-                util.loadproject(util.EXAMPLE / 'invalid.ember')
+        for path in ('../../unrelated.mp4', '../hearth/unknown.png',
+                     '../scenes/unknown.png', '../scenes/../util.py'):
+            bad = {'clips': [], 'media': [path]}
+            with patch.object(Path, 'read_text', return_value=json.dumps(bad)):
+                with self.assertRaises(ValueError):
+                    util.loadproject(util.EXAMPLE / 'invalid.ember')
+
+    def test_scene_and_transition_examples(self):
+        import engine, transitions, transition_fx
+        sampler = util.loadproject(util.EXAMPLE / 'Embercut-by-Firelight.ember')
+        self.assertEqual(engine.length(sampler), 48)
+        self.assertEqual(sum(c['track'] == 'V1' for c in sampler['clips']), 12)
+        reel = util.loadproject(util.EXAMPLE / 'Twelve-Transitions.ember')
+        self.assertEqual(engine.length(reel), 26)
+        joins = transitions.joins(reel)
+        self.assertEqual(len(joins), 12)
+        self.assertEqual({join.settings['kind'] for join in joins.values()}, set(transition_fx.STYLES))
+
+    def test_bundled_mantels_are_portable(self):
+        media = [f'../hearth/{key}.png' for key in ('timber', 'marble', 'walnut')]
+        with patch.object(Path, 'read_text', return_value=json.dumps(dict(clips=[], media=media))):
+            project = util.loadproject(util.EXAMPLE / 'mantels.ember')
+        self.assertEqual(project['media'], [str((util.EXAMPLE / name).resolve()) for name in media])

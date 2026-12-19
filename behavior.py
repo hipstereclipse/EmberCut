@@ -3,14 +3,37 @@ from pathlib import Path
 import math
 from collections import defaultdict
 
-LIB=Path(__file__).resolve().parent/'library'
+ROOT=Path(__file__).resolve().parent
+LIB=ROOT/'library'
 ART=LIB/'props'
-HEARTHS=('stone','gothic','lodge','inset')
+MANTELS={'timber':'hickory','marble':'cherry','walnut':'cedar'}
+HEARTHS=('stone','gothic','lodge','inset',*MANTELS)
 INSET_WOOD='tavern'
+# New textures share the geometry, fracture positions and fallback movies of
+# a matching stack. Each still needs its own material slot in firelight.cpp.
+LOG_SHAPES=('oak','birch','pine')
+PHOTO_WOODS={'hickory':'oak','cherry':'birch','cedar':'pine'}
+FIREWOOD=(*LOG_SHAPES,*PHOTO_WOODS)
+FUEL=(*LOG_SHAPES,'embers',*PHOTO_WOODS)
 WOOD={'default':'Original fire','birch':'White birch','oak':'Split oak','pine':'Pine kindling',
+      'hickory':'Shagbark hickory','cherry':'Black cherry','cedar':'Red cedar',
       'embers':'Glowing embers','tavern':'Iron grate · filmed','empty':'Unlit hearth'}
 SMOKE={'none':'Off','wisp':'Fine wisps','draft':'Side draft','billow':'Rolling smoke',
        'updraft':'Hot updraft','smoulder':'Low smoulder'}
+# Outer flame and hot inner sheet. Use the same swatches in the editor and
+# renderer. Natural leaves the native fire's radiance curve untouched.
+FLAMES={
+    'natural': ('Natural amber', '#ff610e', '#ffda54'),
+    'blue': ('Blue', '#344fe3', '#56b3ff'),
+    'green': ('Green', '#0e9980', '#9df951'),
+    'violet': ('Violet', '#6046c6', '#c080eb'),
+    'crimson': ('Crimson', '#c52527', '#ff7650'),
+    'aurora': ('Aurora', '#6046c6', '#39d6ae'),
+}
+
+def flame_color(c):
+    key=(c.get('burn') or c).get('flame_color',c.get('flame_color'))
+    return key if isinstance(key,str) and key in FLAMES else 'natural'
 CAT={'breathing':'Sleeping','ear-flick':'Ear twitch','tail-flick':'Tail flick','nestle':'Nestle'}
 WIND={'calm':'Gentle air','gust':'Gust'}
 BOTANICAL=('flowers','evergreen','curtain','cloth')
@@ -28,10 +51,21 @@ def initial(c):
     return c.get('wood') if c.get('wood') in choices else next(iter(choices))
 
 def fire_state(c,state):
-    """Resolve an insert's original fire without changing its saved action."""
-    if c.get('prop')=='inset' and state=='default' and not c.get('burn'):
-        return INSET_WOOD
+    """Resolve the original fire without changing the saved action."""
+    if state=='default' and not c.get('burn'):
+        key=c.get('prop')
+        return INSET_WOOD if key=='inset' else MANTELS.get(key,state)
     return state
+
+def surround(key):
+    return ROOT/'hearth'/(key+'.png') if key in MANTELS else ART/(key+'-empty.png')
+
+def texture_path(wood):
+    folder=ROOT/'hearth' if wood in PHOTO_WOODS else ART/'source'
+    return folder/(wood+'.png')
+
+def log_shape(wood):
+    return PHOTO_WOODS.get(wood,wood)
 
 def select_file(key,state):
     if key=='cat' and state in CAT:return LIB/'animals'/(state+'.mov')
@@ -60,19 +94,47 @@ def action_at(c,seconds):
     return rows[0]
 
 def burn_times(burn):
+    """Boundaries on the source clock. Keep both durations for reversible starts."""
     times=[0.]
     for key in ('ignite','blaze','collapse','coals','cool'):
         t=float(burn[key])
         if not math.isfinite(t) or not 0<t<=43200:raise ValueError('Invalid burn schedule')
         times.append(times[-1]+t)
+    if burn.get('skip_ignite') is True:
+        times[1]=0.  # Full blaze absorbs ignition without moving any later boundaries.
     return times
+
+def smolder_time(burn):
+    """Optional flameless part of ignition. Older scores rise immediately."""
+    if burn.get('skip_ignite') is True:
+        return 0.
+    try:
+        seconds=float(burn.get('smolder',0))
+    except (TypeError,ValueError,OverflowError):
+        return 0.
+    ignite=float(burn['ignite'])
+    return seconds if math.isfinite(seconds) and 0<seconds<ignite else 0.
+
+# Each pair is a fraction of the collapse interval and an impact strength.
+# Positions correspond to the numbered pieces of each wood texture in hearth.hpp.
+_IMPACTS={
+    'oak':   ((.16,.59),(.37,.68),(.28,.78),(.56,1.),(.72,.87)),
+    'birch': ((.17,.58),(.34,.67),(.68,.89),(.50,.94)),
+    'pine':  ((.54,.80),(.72,.69),(.39,.91),(.16,.60),(.28,.48)),
+}
+
+def break_events(burn):
+    """One common clock for the moving log pieces and their stereo impacts."""
+    start,stop=burn_times(burn)[2:4]
+    return sorted((start+(stop-start)*fraction,piece,force)
+                  for piece,(fraction,force) in enumerate(_IMPACTS[log_shape(burn['wood'])],1))
 
 def burn_stage(c,seconds):
     t=time_in(c,seconds)
     b=c['burn']
     return next((index for index,end in enumerate(burn_times(b)[1:]) if t<end),5)
 
-def files(c,action=None):
+def files(c,action=None,*,native=False):
     """Yield locally known assets with optional timing instructions."""
     key=c.get('prop')
     if key not in HEARTHS:
@@ -86,30 +148,35 @@ def files(c,action=None):
     # An insert uses the existing firebox in the room photograph. All fuel,
     # light and smoke plates still share the same 960-square coordinates.
     if key!='inset' and (burn or wood!='default'):
-        yield str(ART/(key+'-empty.png')),{}
+        yield str(surround(key)),{}
+    # The native fire pass supplies its own fuel and smoke. Retain original
+    # surround footage, empty hearths and the filmed grate in mixed programs.
+    if native and (burn or wood in FUEL):
+        return
     if burn:
-        wood=burn['wood']
-        if wood not in ('oak','pine','birch'):raise ValueError('Choose a type of firewood')
+        if burn['wood'] not in FIREWOOD:raise ValueError('Choose a type of firewood')
+        wood=log_shape(burn['wood'])
         _,a,b,d,e,f=burn_times(burn)
         cold=burn.get('end')=='cold'
         intensity=max(.1,min(1.5,float(burn.get('intensity',1))))
         # A slow, one-way change in the solids plus independently timed light.
         yield str(ART/(wood+'-burn.mov')),{'retime':(a,b,d,e),'dim':(e,f) if cold else None}
-        yield str(ART/(wood+'-light.mov')),{'ramp':(0,a,b,d),'gain':min(1,intensity*.88),'flux':1}
+        smolder=smolder_time(burn)
+        yield str(ART/(wood+'-light.mov')),{'ramp':(smolder,a,b,d),'gain':min(1,intensity*.88),'flux':1}
         if intensity>.52:
-            yield str(ART/(wood+'-light.mov')),{'ramp':(a*.31,a+(b-a)*.4,b,d-(d-b)*.48),
+            yield str(ART/(wood+'-light.mov')),{'ramp':(smolder+(a-smolder)*.31,a+(b-a)*.4,b,d-(d-b)*.48),
                     'gain':(intensity-.52)*.45,'secondary':True,'flux':2}
         yield str(ART/'embers.mov'),{'ramp':(b,d,e,f) if cold else (b,d,None,None),'gain':.86}
     elif wood=='default':yield c['path'],{}
-    elif wood!='empty':yield str(ART/(wood+'.mov')),{}
+    elif wood!='empty':yield str(ART/(log_shape(wood)+'.mov')),{}
     obj=burn or c
     smoke=obj.get('smoke')
-    if smoke in SMOKE and smoke!='none':
+    if not native and smoke in SMOKE and smoke!='none':
         args={'gain':max(0,min(1,float(obj.get('density',.55))))}
         if burn:args['ramp']=(0,min(4,a),d,e)
         if args['gain']:yield str(LIB/'smoke'/(smoke+'.mov')),args
 
-def instances(c):
+def instances(c,*,native=False):
     """Combine repeated cues so each distinct stream only needs one decoder."""
     rows=program(c)
     total=6*sum(row['cycles'] for row in rows)
@@ -121,7 +188,7 @@ def instances(c):
         periods[key].append((cursor,end))
         cursor=end
     for (state,effect,amount),ranges in periods.items():
-        for path,instructions in files(c,dict(state=state)):
+        for path,instructions in files(c,dict(state=state),native=native):
             options=dict(instructions,effect=effect,strength=amount/100)
             if len(periods)>1:options.update(period=total,ranges=ranges)
             yield dict(c,path=path),options

@@ -11,6 +11,7 @@ import equalizer
 import flight
 import engine
 import scenery
+import transitions
 
 def row(layout,title,ctrl):
     w,b=box(True)
@@ -220,6 +221,8 @@ class Inspector(QWidget):
                     l.addWidget(pick)
         if title and c.get('layer'):
             l.addWidget(button('Edit scene layers',lambda:self.command.emit('layers'),'ai','layers'))
+            if c.get('scene_id'):
+                l.addWidget(button('Window, weather && décor',lambda:self.command.emit('weather'),'','Wind'))
             if c['layer']=='prop':
                 from props import catalog
                 choices=catalog()
@@ -271,7 +274,7 @@ class Inspector(QWidget):
             from weather import room_for
             scene = scenery.spec_for(c)
             if scene:
-                text = 'Window && holiday décor' if scene.fireplace else 'Motion && weather'
+                text = 'Window, weather && décor' if scene.fireplace else 'Motion && weather'
                 l.addWidget(button(text,lambda:self.command.emit('scene'),'ai','Wind',
                                    tip='Adjust the scene, outside view and weather'))
             if room_for(c):l.addWidget(button('Window && weather',lambda:self.command.emit('weather'),'ai','Wind'))
@@ -287,6 +290,13 @@ class Inspector(QWidget):
             choice('track','Track',[a for a in TRACKS if a[0]==k[0]],k)
         l.addWidget(button('Loop to end',lambda:self.command.emit('fill'),'','loop'))
         if video:
+            l.addWidget(button('Extend to X hours…',lambda:self.command.emit('extend_scene'),'','expand',
+                               tip='Grow this scene and move later clips together'))
+            joins=transitions.joins(self.p)
+            if self.idx in joins:
+                l.addWidget(button('Transition to next…',lambda:self.command.emit('transition'),'ai','spark'))
+            if any(j.right==self.idx for j in joins.values()):
+                l.addWidget(button('Transition from previous…',lambda:self.command.emit('previous_transition'),'ai','spark'))
             l.addWidget(line())
             self.section(l,'Motion & effects')
             choice('motion','Camera',['None','Push in','Pull out','Drift'],'None')

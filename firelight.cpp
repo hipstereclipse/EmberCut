@@ -2,10 +2,12 @@
 // evaluated from presentation time, so a seek never needs a warm-up render.
 #include "frame.hpp"
 #include "flame.hpp"
+#include "hearth.hpp"
 #include "smoke.hpp"
 #include "flight.hpp"
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <sys/stat.h>
 
@@ -142,6 +144,7 @@ struct Light {
         const float reach=f.size*radius*(f.candle?1.83f:1.07f);
         const float strength=light*f.heat*f.opacity;
         if (strength<.001f || reach<1) return;
+        const auto tint=f.palette.bounce(.47f,.12f);
         int left=std::max(0,int(lamp.x-reach)), top=std::max(0,int(lamp.y-reach));
         int end=std::min(f.h,int(lamp.y+reach)+1), right=std::min(f.w,int(lamp.x+reach)+1);
         const float inv=1/reach;
@@ -191,13 +194,13 @@ struct Light {
                         float ds=(c.shadow+(d.shadow-c.shadow)*h-s)/step;
                         auto p=f.pixels+(y+j)*f.w+x;
                         for(int i=0;i<std::min(step,right-x);++i,++p,k+=dk,s+=ds) {
-                            // Material-dependent warm reflection with a soft
+                            // Material-dependent reflection with a soft
                             // shoulder: preserve highlights and local detail.
                             float e=std::min(1.7f,k)*(.074f+.00158f*p->r);
                             float shade=1-.66f*s;
-                            p->r=uint8_t((p->r+(255-p->r)*e)*shade+.5f);
-                            p->g=uint8_t((p->g+(255-p->g)*e*.47f)*shade+.5f);
-                            p->b=uint8_t((p->b+(255-p->b)*e*.12f)*(1-.55f*s)+.5f);
+                            p->r=uint8_t((p->r+(255-p->r)*e*tint.r)*shade+.5f);
+                            p->g=uint8_t((p->g+(255-p->g)*e*tint.g)*shade+.5f);
+                            p->b=uint8_t((p->b+(255-p->b)*e*tint.b)*(1-.55f*s)+.5f);
                         }
                     }
                 }
@@ -216,6 +219,12 @@ struct Effect {
     Score score;
     Layer layer;
     Light lighting;
+    // Texture slots follow behavior.FUEL. Several stacks share a joint
+    // layout, but must keep separate pixels even within a single sequence.
+    static constexpr std::array shapes{hearth::Oak, hearth::Birch, hearth::Pine, hearth::Embers,
+                                       hearth::Oak, hearth::Birch, hearth::Pine};
+    std::array<hearth::Material,shapes.size()> materials;
+    bool simulated=false;
     std::vector<Shadow> casters;
     std::string name, path;
     double start=0;
@@ -230,16 +239,21 @@ struct Effect {
         if (stat(path.c_str(),&info)) return false;
         if (ready && info.st_mtim.tv_sec==modified.tv_sec && info.st_mtim.tv_nsec==modified.tv_nsec) return true;
         std::ifstream in(path);
+        if (!readControls(in)) return false;
+        modified=info.st_mtim;
+        return true;
+    }
+
+    bool readControls(std::istream& in) {
         int count;
         auto &f=defaults;
         if (!(in >> f.power >> f.flicker >> lighting.light >> lighting.radius >> lighting.shadows
-                 >> f.density >> f.linger >> f.turbulence >> f.sparks >> score.cut >> f.seed
+                 >> f.density >> f.linger >> f.turbulence >> f.sparks >> score.cut >> f.seed >> f.emberGlow
                  >> score.strength >> score.gust >> score.period >> count)) return false;
         if (count<0 || count>32 || score.period<.5f || f.linger<.5f || f.linger>12) return false;
         score.keys.resize(count);
         for (auto &key:score.keys)
             if (!(in >> key.time >> key.strength)) return false;
-        modified=info.st_mtim;
         return true;
     }
 
@@ -254,18 +268,52 @@ struct Effect {
         }
         std::string stem="light-"+name;
         std::ifstream in(stem+".scene");
-        int type;
-        if (!(in >> start >> type >> live) || !layer.read(in,score)) return false;
-        auto &f=defaults;
-        f.candle=type<2; f.taper=type==1; f.gothic=type==3; f.lodge=type==4;
-        f.angle=layer.angle; f.speed=layer.speed; f.score=&score;
-        for (auto &t:score.burn) if (!(in >> t)) return false;
-        if (!(in >> score.cold >> intensity)) return false;
+        if (!readScene(in)) return false;
         casters.clear();
         Shadow shadow;
         while (shadow.read(in)) casters.push_back(shadow);
         path=stem+".controls";
         return controls();
+    }
+
+    bool readScene(std::istream& in, const Pixel *logs=nullptr, const Pixel *coals=nullptr) {
+        int type;
+        if (!(in >> start >> type >> live) || !layer.read(in,score)) return false;
+        auto &f=defaults;
+        f.candle=type<2; f.taper=type==1; f.gothic=type==3; f.lodge=type==4;
+        // The timber arch, marble slip and glazed tile have different
+        // openings and reflect different amounts of grazing light.
+        if(type==6) f.surround={381,261,.28f};
+        if(type==7) f.surround={377,254,1.f};
+        if(type==8) f.surround={394,253,.83f};
+        f.angle=layer.angle; f.speed=layer.speed; f.score=&score;
+        for (auto &t:score.burn) if (!(in >> t)) return false;
+        int size;
+        if (!(in >> score.cold >> intensity >> size >> f.skew >> f.smokeStyle >> simulated >> f.playback)) return false;
+        unsigned edge,core;
+        int count;
+        if (!(in >> f.palette.enabled >> f.palette.aurora >> edge >> core >> f.palette.strength >> score.smolder >> count)
+            || count<0 || count>5 || score.smolder<0 || (score.smolder && score.smolder>=score.burn[0])) return false;
+        f.palette.edge=RGB::unpack(edge);
+        f.palette.core=RGB::unpack(core);
+        f.palette.enabled &= f.palette.strength>0;
+        score.breaks.resize(count);
+        for (auto &event:score.breaks)
+            if (!(in >> event.time >> event.piece >> event.force) || event.piece<1 || event.piece>5) return false;
+        if (size) {
+            if (size<3 || size>2172 || size%3) return false;
+            auto prepare=[&](int texture) {
+                if (texture<0) return true;
+                if (texture>=int(shapes.size())) return false;
+                int wood=shapes[texture];
+                if (!logs) return materials[texture].load(texture,size,wood);
+                materials[texture].build(wood,size,wood==hearth::Embers?coals:logs);
+                return true;
+            };
+            for (auto& cue:score.cues) if (!prepare(hearth::species(cue.state))) return false;
+            if (score.burn[1]>0 && !prepare(hearth::Embers)) return false;
+        }
+        return true;
     }
 
     void apply(Pixel *pixels, double time) {
@@ -296,12 +344,37 @@ struct Effect {
         double phase=source.t+(f.seed%10007)*.2017;
         float pulse=1+source.flicker*(.24*std::sin(5.31*phase)+.14*std::sin(13.07*phase)
                                    +.10*std::sin(17.5*phase+.62*std::sin(4.2*phase)));
-        if (cue.motion==5) pulse*=1-.43f*cue.amount*sq(std::sin(pi*f.t/6));
-        source.heat=f.fuel(f.t)*f.power*intensity*pulse;
-        Point lamp=lighting.meter(source,pose,phase);
-        f.heat=source.heat;
-        lighting.illuminate(f,pose,lamp,casters);
-        flame::render(source);
+        float level=f.power*intensity;
+        if (cue.motion==5) level*=1-.43f*cue.amount*sq(std::sin(pi*f.t/6));
+        source.heat=f.fuel(f.t)*level*pulse;
+        int texture=hearth::species(cue.state);
+        if (texture>=0 && texture<int(shapes.size()) && materials[texture].width) {
+            int wood=shapes[texture];
+            Score still;
+            if (!simulated) {
+                f.sparks=wood==hearth::Pine?.60f:wood==hearth::Embers?.14f:.40f;
+                // A preset side draft is local to the smoke.
+                still=score;
+                still.keys.clear();
+                still.strength=still.gust=0;
+                source.score=&still;
+            }
+            source.palette.light(source.t,hearth::Burn(source,wood).flame);
+            f.palette=source.palette;
+            hearth::Firebox box(source,wood,materials[texture],materials[hearth::Embers],level);
+            f.heat=std::min(2.f,source.heat*(.80f+.20f*box.spill));
+            auto lamp=pose.map((box.center-480)*f.size/960,(.263f-.105f*box.stack.burn.flame)*f.size);
+            lighting.illuminate(f,pose,lamp,casters);
+            box.draw(pose.center,f.skew);
+        } else if (simulated) {
+            Point lamp=lighting.meter(source,pose,phase);
+            f.heat=source.heat;
+            lighting.illuminate(f,pose,lamp,casters);
+            flame::render(source);
+        } else {
+            f.sparks=0;
+            f.heat=source.heat;
+        }
         plume::render(f);
     }
 };
@@ -310,6 +383,17 @@ struct Effect {
 // Minimal frei0r v1 filter ABI (https://frei0r.dyne.org/). FFmpeg supplies
 // tightly packed RGBA and presentation timestamps in seconds.
 extern "C" {
+// The editor supplies its premultiplied square directly, without a second
+// FFmpeg process or any temporary files on the UI thread.
+bool hearth_poster(Pixel *out, int width, const Pixel *logs, const Pixel *coals, const char *settings) {
+    std::istringstream in(settings);
+    firelight::Effect fx(width,width);
+    if (!fx.readScene(in,logs,coals) || !fx.readControls(in)) return false;
+    fx.ready=true;
+    fx.apply(out,0);
+    return true;
+}
+
 struct PluginInfo {
     const char *name, *author;
     int type, model, api, major, minor, count;

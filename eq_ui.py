@@ -167,6 +167,8 @@ class EqualizerDialog(QDialog):
         h.addWidget(button('Cancel',self.reject))
         h.addWidget(button('Apply EQ',self.accept,'accent'))
         layout.addWidget(foot)
+        # Space should control playback when the window first opens.
+        self.toggle.setFocus()
         self.set_play_icon()
         self.load_eq(clip.get('eq'))
         self.position(self.cursor)

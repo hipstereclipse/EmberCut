@@ -6,6 +6,7 @@ from PySide6.QtGui import QImage, QPixmap, QPainter, QGuiApplication
 from PySide6.QtWidgets import QWidget, QSizePolicy
 from PySide6.QtMultimedia import QAudioSink, QAudioFormat, QMediaDevices, QMediaPlayer, QAudioOutput
 import engine
+import transitions
 import equalizer
 import live_mixer
 from style import Job,EXAMPLE
@@ -206,9 +207,10 @@ class Transport(QObject):
             self.stopped.emit()
 
 class Stream(threading.Thread):
-    def __init__(self,project,start,live=None,*,realtime=False):
+    def __init__(self,project,start,live=None,*,realtime=False,duration=None,silent=False):
         super().__init__(daemon=True)
         self.project,self.pos=preview(project),start
+        self.duration,self.silent=duration,silent
         self.live=live
         self.realtime=realtime
         self.stems=[]
@@ -227,8 +229,11 @@ class Stream(threading.Thread):
     def bounds(self):
         # Stop filter tails at the same sample as the export graph's trim.
         result=[]
+        plan=transitions.Plan(self.project)
         for i in self.stems:
             c=self.project['clips'][i]
+            if i in plan.audio:
+                c,_=plan.sound(c,i,engine.probe(c['path'])['duration'])
             offset=c.get('start',0)-self.pos
             delay=round(max(0,offset)*engine.RATE)
             span=max(1,round((c['duration']+min(0,offset))*engine.RATE))
@@ -265,6 +270,7 @@ class Stream(threading.Thread):
                 w,h=engine.dimensions(self.project)
                 size=w*h*3
                 cmd=engine.command(self.project,d,start=self.pos,live=self.live,
+                                   duration=self.duration,audio=not self.silent,playback=True,
                                    stems=self.stems if self.realtime else None)
                 if self.stems:
                     try:
@@ -277,14 +283,16 @@ class Stream(threading.Thread):
                         if self.solo is not None:
                             for i,c in enumerate(playback['clips']):
                                 if i!=self.solo:c['muted']=True
-                        cmd=engine.command(playback,d,start=self.pos,live=self.live)
+                        cmd=engine.command(playback,d,start=self.pos,live=self.live,duration=self.duration,playback=True)
                 fmt='f32le' if self.mixer else 's16le'
                 a,b=os.pipe()
                 try:
                     # Keep the two outputs mapped separately. The timeline graph
                     # guarantees a silent stereo stream even in picture-only edits.
-                    args=cmd[:-2]+['-pix_fmt','rgb24','-threads','2','-f','rawvideo','pipe:1',
-                          *cmd[-2:],'-c:a','pcm_'+fmt,'-ar','48000','-ac','2','-f',fmt,f'pipe:{b}']
+                    args=(cmd if self.silent else cmd[:-2])+[
+                        '-pix_fmt','rgb24','-threads','2','-f','rawvideo','pipe:1']
+                    if not self.silent:
+                        args+=[*cmd[-2:],'-c:a','pcm_'+fmt,'-ar','48000','-ac','2','-f',fmt,f'pipe:{b}']
                     child=subprocess.Popen(args,cwd=d,stdout=subprocess.PIPE,stderr=log,pass_fds=(b,))
                 finally:
                     os.close(b)

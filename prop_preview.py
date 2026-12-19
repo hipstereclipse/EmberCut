@@ -16,6 +16,22 @@ import props
 import style
 
 
+def wood_picker():
+    picker = style.combo([])
+    picker.setAccessibleName('Wood')
+    for key, title in behavior.WOOD.items():
+        picker.addItem(title, key)
+    return picker
+
+
+def show_pairing(picker, prop):
+    """Auto follows the mantel. An explicit wood choice survives a swap."""
+    wood = behavior.MANTELS.get(prop)
+    picker.setItemText(0, 'Auto · '+wood.title() if wood else behavior.WOOD['default'])
+    picker.setToolTip('Auto uses the wood paired with this mantel. Choose a species to keep it '
+                      'when changing mantels.' if wood else '')
+
+
 def _place(clip, zoom):
     """Fit the artwork and motion into a 480 px preview."""
     if flight.enabled(clip):
@@ -110,6 +126,7 @@ class ClipPreview(QWidget):
             c['path'] = str(props.asset(c['prop']))
         _place(c, zoom)
         still = (not flight.enabled(c) and not firelight.enabled(c) and not c.get('burn')
+                 and c.get('prop') not in behavior.HEARTHS
                  and Path(c['path']).suffix.lower() in ('.png', '.jpg', '.jpeg', '.bmp', '.webp')
                  and all(row['effect'] == 'rest' for row in behavior.program(c)))
         if still:
@@ -260,8 +277,8 @@ class MenuPreview(QObject):
             self.preview.raise_()
         offset = clip.get('offset', 0)
         if clip.get('burn'):
-            burn = clip['burn']
-            offset = burn['ignite'] + .25*burn['blaze']
+            start, end = behavior.burn_times(clip['burn'])[1:3]
+            offset = start + .25*(end - start)
         self.preview.play(clip, self.wind(), offset=offset)
 
 
@@ -270,7 +287,7 @@ class PropChooser(QDialog):
     def __init__(self, parent, catalog, index=0, wind=None):
         super().__init__(parent)
         self.catalog, self.wind = catalog, wind
-        self.index, self.simulated = index, False
+        self.index, self.simulated, self.selected_wood = index, False, None
         self.setWindowTitle('Preview props  ·  Embercut')
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
@@ -279,6 +296,10 @@ class PropChooser(QDialog):
         root.addWidget(header)
         bar.addWidget(style.label('Preview props', 'head'))
         bar.addStretch()
+        mantel = next((i for i, p in enumerate(catalog) if p['id'] in behavior.MANTELS), None)
+        if mantel is not None:
+            bar.addWidget(style.button('Mantels', lambda: self.jump_to(mantel), 'ai', 'Fire',
+                                       tip='Compare mantel designs and firewood'))
         sky = next((i for i, p in enumerate(catalog) if p['id'] == 'ufo'), None)
         if sky is not None:
             bar.addWidget(style.button('Sky props', lambda: self.jump_to_sky(sky), 'ai', 'spark',
@@ -309,15 +330,28 @@ class PropChooser(QDialog):
         self.name.setTextFormat(Qt.PlainText)
         self.name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         bar.addWidget(self.name, 1)
+        self.closeup = style.button('Close-up', style='flat', symbol='expand',
+                                    tip='Inspect the firewood without changing the layer size')
+        self.closeup.setCheckable(True)
+        self.closeup.toggled.connect(lambda: self.select(self.list.currentRow()))
+        bar.addWidget(self.closeup)
         self.group = style.label('', 'badge')
         bar.addWidget(self.group)
         self.preview = ClipPreview()
         v.addWidget(self.preview, 1)
+        options, controls = style.box(True, gap=14)
+        v.addWidget(options)
         self.simulation = QCheckBox('Firelight simulation')
         self.simulation.setChecked(True)
         self.simulation.setToolTip('Use animated light, smoke particles and scene wind. Edit in Firelight after adding.')
         self.simulation.toggled.connect(lambda: self.select(self.list.currentRow()))
-        v.addWidget(self.simulation)
+        controls.addWidget(self.simulation)
+        self.wood_row, line = style.box(True, gap=7)
+        controls.addWidget(self.wood_row, 1)
+        self.wood = wood_picker()
+        self.wood.currentIndexChanged.connect(lambda: self.select(self.list.currentRow()))
+        line.addWidget(style.label('Wood', 'hint'))
+        line.addWidget(self.wood, 1)
         footer, bar = style.box(True)
         root.addWidget(footer)
         self.hint = style.label('', 'hint')
@@ -344,11 +378,14 @@ class PropChooser(QDialog):
         self.hovered = self.list.row(item)
         self.hover.start()
 
-    def jump_to_sky(self, index):
+    def jump_to(self, index):
         self.hover.stop()
         self.list.setCurrentRow(index)
         self.list.scrollToItem(self.list.item(index), QListWidget.PositionAtTop)
         self.list.setFocus()
+
+    def jump_to_sky(self, index):
+        self.jump_to(index)
 
     def select(self, i):
         self.hover.stop()
@@ -360,14 +397,21 @@ class PropChooser(QDialog):
         eligible = prop['id'] in firelight.SOURCES
         self.simulation.setVisible(eligible)
         self.simulated = eligible and self.simulation.isChecked()
-        animated = prop['path'].lower().endswith('.mov')
+        fireplace = prop['id'] in behavior.HEARTHS
+        self.closeup.setVisible(fireplace)
+        self.wood_row.setVisible(fireplace)
+        show_pairing(self.wood, prop['id'])
+        self.selected_wood = self.wood.currentData() if fireplace else None
+        animated = fireplace or prop['path'].lower().endswith('.mov')
         self.hint.setText('Animation loops silently.' if animated else 'Still prop. Add motion in Animation sequence.')
         if prop['id'] in flight.MOTIONS:
             self.hint.setText('After adding, use Flight & timing to set a path and schedule visits.')
         clip = dict(prop=prop['id'], path=prop['path'], program=props.default_actions(prop['id']))
+        if self.selected_wood:
+            clip['wood'] = self.selected_wood
         if self.simulated:
             clip['firelight'] = {'enabled': True}
-        self.preview.play(clip, self.wind)
+        self.preview.play(clip, self.wind, zoom=2.2 if fireplace and self.closeup.isChecked() else 1)
 
     def done(self, result):
         self.hover.stop()

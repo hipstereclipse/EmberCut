@@ -22,6 +22,7 @@ import style
 import util
 import behavior
 import weather
+from prop_preview import MenuPreview, show_pairing, wood_picker
 
 PRESETS = {
     'Cinema': dict(font='DejaVu Serif', bold=False, italic=False, color='#fff0ce',
@@ -532,12 +533,24 @@ class LayerEditor(QDialog):
         self.hearth,fire=style.box()
         self.schedule=style.button('Burn schedule…',self.set_burn,'ai','Fire')
         fire.addWidget(self.schedule)
-        self.wood=style.combo(list(behavior.WOOD.values()))
-        self.wood.activated.connect(lambda i:self.change(wood=list(behavior.WOOD)[i],program=[]))
-        fire.addWidget(row(style.label('Wood','hint'),self.wood))
+
+        def fire_row(title, picker):
+            label = style.label(title, 'hint')
+            label.setMinimumWidth(70)
+            picker.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            return row(label, picker)
+
+        self.wood=wood_picker()
+        self.wood.activated.connect(lambda i:self.change(wood=self.wood.itemData(i),program=[]))
+        fire.addWidget(fire_row('Wood', self.wood))
+        from burn_ui import flame_picker
+        self.flame_color = flame_picker({})
+        self.flame_color.activated.connect(lambda i: self.change(flame_color=self.flame_color.itemData(i)))
+        self.color_row = fire_row('Flame color', self.flame_color)
+        fire.addWidget(self.color_row)
         self.smoke=style.combo(list(behavior.SMOKE.values()))
         self.smoke.activated.connect(lambda i:self.change(smoke=list(behavior.SMOKE)[i]))
-        self.smoke_row = row(style.label('Smoke','hint'),self.smoke)
+        self.smoke_row = fire_row('Smoke', self.smoke)
         fire.addWidget(self.smoke_row)
         self.density=QSlider(Qt.Horizontal)
         self.density.setRange(0,100)
@@ -545,11 +558,12 @@ class LayerEditor(QDialog):
         self.density_label=style.label('','hint')
         self.density_row = row(style.label('Density','hint'),self.density,self.density_label)
         fire.addWidget(self.density_row)
-        from prop_preview import MenuPreview
         air = lambda: self.project.get('wind')
         MenuPreview(self.prop_choice, self.canvas, self.prop_candidate, air)
         MenuPreview(self.wood, self.canvas,
-                    lambda i: dict(self.current(), wood=list(behavior.WOOD)[i], program=[]), air)
+                    lambda i: dict(self.current(), wood=self.wood.itemData(i), program=[]), air)
+        MenuPreview(self.flame_color, self.canvas,
+                    lambda i: dict(self.current(), flame_color=self.flame_color.itemData(i)), air)
         MenuPreview(self.smoke, self.canvas,
                     lambda i: dict(self.current(), smoke=list(behavior.SMOKE)[i]), air)
         choices.addWidget(self.hearth)
@@ -621,8 +635,13 @@ class LayerEditor(QDialog):
                 self.cache[key] = text_raster(c)
         elif c['layer']=='prop' and c.get('prop') in self.by_id:
             action=behavior.action_at(c,self.seconds)
-            stage=round(behavior.time_in(c,self.seconds),2) if c.get('burn') else -1
-            key=(c['prop'],action['state'],c.get('wood'),c.get('smoke'),c.get('density'),stage,str(c.get('burn')))
+            wood=behavior.fire_state(c,action['state'])
+            fuel=c['prop'] in behavior.HEARTHS and (c.get('burn') or wood in behavior.FUEL)
+            stage=behavior.time_in(c,self.seconds) if fuel else -1
+            key=(c['prop'],action['state'],c.get('wood'),c.get('smoke'),c.get('density'),stage,
+                 str(c.get('burn')),str(c.get('firelight')),behavior.flame_color(c),firelight.poster_ready() if fuel else False)
+            if fuel:
+                key+=(self.seconds, c.get('speed'), str(self.project.get('wind')))
             if key not in self.cache:
                 if c['prop'] in behavior.HEARTHS:
                     art=QImage(960,960,QImage.Format_ARGB32_Premultiplied)
@@ -631,7 +650,9 @@ class LayerEditor(QDialog):
                     brush.setRenderHint(QPainter.SmoothPixmapTransform)
                     if c.get('burn'):
                         from burn_ui import draw_fire
-                        draw_fire(brush,QRectF(art.rect()),c['prop'],c['burn'],stage)
+                        draw_fire(brush,QRectF(art.rect()),c['prop'],c['burn'],stage,c,self.project)
+                    elif (still:=firelight.poster(dict(c,wood=wood),stage,self.project)) is not None:
+                        brush.drawImage(art.rect(),still)
                     else:
                         for file,fx in behavior.files(c,action):
                             brush.setOpacity(fx.get('gain',1))
@@ -806,6 +827,12 @@ class LayerEditor(QDialog):
             self.cues.setVisible(not scheduled and not flight.enabled(c))
             self.cues.setText(f"Animation  ·  {len(c['program'])} actions" if c.get('program') else 'Animation sequence…')
             if c['layer'] == 'prop':
+                fireplace = c.get('prop') in behavior.HEARTHS
+                title = 'Firebox insert' if c.get('prop') == 'inset' else 'Fireplace mantel'
+                self.heading.setText(title if fireplace else 'Scene prop')
+                self.prop_choice.setAccessibleName('Mantel' if fireplace else 'Scene prop')
+                self.prop_choice.setToolTip('Choose a mantel or use Firebox insert for the room’s own surround.'
+                                            if fireplace else '')
                 self.prop_choice.setCurrentIndex(self.prop_choice.findData(c.get('prop')))
                 self.flight.setVisible(flight.enabled(c))
                 self.visit_info.setVisible(flight.enabled(c))
@@ -816,10 +843,14 @@ class LayerEditor(QDialog):
                 self.firelight.setText('Edit firelight && wind…' if simulated else 'Firelight && wind…')
                 self.smoke_row.setVisible(not simulated)
                 self.density_row.setVisible(not simulated)
-                self.hearth.setVisible(c.get('prop') in behavior.HEARTHS)
+                self.hearth.setVisible(fireplace)
                 settings=c.get('burn') or c
                 self.schedule.setText('Edit burn schedule…' if scheduled else 'Burn schedule…')
-                self.wood.setCurrentText(behavior.WOOD.get(settings.get('wood'),'Original fire'))
+                show_pairing(self.wood, c.get('prop'))
+                self.wood.setCurrentIndex(max(0, self.wood.findData(settings.get('wood'))))
+                self.flame_color.setCurrentIndex(self.flame_color.findData(behavior.flame_color(c)))
+                self.color_row.setVisible(not scheduled and any(
+                    behavior.fire_state(c,action['state']) in behavior.FUEL for action in behavior.program(c)))
                 self.smoke.setCurrentText(behavior.SMOKE.get(settings.get('smoke'),'Off'))
                 self.density.setValue(round(settings.get('density',.55)*100))
                 self.density_label.setText(f'{self.density.value()}%')
@@ -987,7 +1018,7 @@ class LayerEditor(QDialog):
         from prop_preview import PropChooser
         dlg = PropChooser(self, self.catalog, index, self.project.get('wind'))
         if dlg.exec():
-            self.add_prop(dlg.index, dlg.simulated)
+            self.add_prop(dlg.index, dlg.simulated, dlg.selected_wood)
         dlg.deleteLater()
 
     def placed_prop(self, prop):
@@ -1001,10 +1032,12 @@ class LayerEditor(QDialog):
                         return {**prop, **scenery.placement(c)}
         return prop
 
-    def add_prop(self, index=0, simulated=False):
+    def add_prop(self, index=0, simulated=False, wood=None):
         if self.catalog:
             p = self.placed_prop(self.catalog[index])
             settings = {'firelight': {'enabled': True}} if simulated else {}
+            if p['id'] in behavior.HEARTHS and wood and wood != 'default':
+                settings['wood'] = wood
             if p['id'] == 'inset':
                 settings.update(rotation=p.get('rotation', 0), skew=p.get('skew', 0))
             if p['id'] in flight.MOTIONS:
@@ -1040,7 +1073,7 @@ class LayerEditor(QDialog):
         scene = scenery.spec_for(clip)
         if scene:
             from scene_ui import SceneDialog
-            dlg = SceneDialog(self,scene,clip=clip,layers=self.layers)
+            dlg = SceneDialog(self,scene,clip=clip,layers=self.base+self.layers)
         else:
             dlg=weather.WeatherDialog(self,clip)
         if dlg.exec():
@@ -1098,24 +1131,35 @@ class LayerEditor(QDialog):
             else:
                 length=behavior.burn_times(burn)[-1]
                 end=c['start']+length
-                if burn.get('extend') and end>self.extent()+.001:
-                    old=self.extent()
+                old=self.extent()
+                grow=burn.get('extend') and end>old+.001
+                duration=max(c['duration'],length) if burn.get('extend') else c['duration']
+                bed=dlg.new_bed(duration)
+                fields=dict(burn=burn,program=[],speed=1,offset=0,duration=duration)
+                if grow:
                     room=self.current_room()
                     if room and room['start']+room['duration']<old-.04:
                         QMessageBox.warning(self,'Burn schedule','This room has another scene after it. Use Fit to clip or turn off extension.')
+                        dlg.deleteLater()
                         return
+                changed=any(c.get(k) != v for k,v in fields.items())
+                if bed or changed:
                     self.checkpoint()
-                    for part in self.base+self.layers:
-                        if (part['track'].startswith('V') or part.get('bed') or part.get('layer')=='prop' or part.get('decoration')) and abs(part['start']+part['duration']-old)<.04:
-                            part['duration']=end-part['start']
-                    c.update(burn=burn,program=[],speed=1,offset=0,duration=length)
-                    c.pop('phase',None);c.pop('phase_length',None)
+                    if grow:
+                        for part in self.base+self.layers:
+                            if (part['track'].startswith('V') or part.get('bed') or part.get('layer')=='prop' or part.get('decoration')) and abs(part['start']+part['duration']-old)<.04:
+                                part['duration']=end-part['start']
+                    if bed:
+                        self.base.append(bed)
+                    if changed:
+                        c.update(fields)
+                        c.pop('phase',None);c.pop('phase_length',None)
                     self.refresh_timing()
                     self.sync();self.update_rows();self.update_buttons();self.canvas.update()
+                if bed:
+                    self.hint.setText(f"Quiet Hearth added on {bed['track']}. Apply layers to keep the sound and burn.")
                 else:
-                    duration=max(c['duration'],length) if burn.get('extend') else c['duration']
-                    self.change(burn=burn,program=[],speed=1,offset=0,duration=duration)
-                self.hint.setText('The schedule runs once. Export Timeline only to avoid restarting it.')
+                    self.hint.setText('The schedule runs once. Export Timeline only to avoid restarting it.')
         dlg.deleteLater()
 
     def reset_prop(self):
@@ -1133,6 +1177,7 @@ class LayerEditor(QDialog):
 
     def duplicate(self):
         c = deepcopy(self.current())
+        c.pop('scene_id', None)
         c.update(x=(c['x'] + (.035 if c['x'] <= .96 else -.035)),
                  y=(c['y'] + (.035 if c['y'] <= .96 else -.035)))
         self.insert(c, self.selected + 1)
@@ -1177,7 +1222,7 @@ class LayerEditor(QDialog):
             return
         self.project['clips'] = self.base + layers
         for c in self.base:
-            if c.get('window') and c['path'] not in self.project['media']:
+            if (c.get('window') or c.get('bed')) and c['path'] not in self.project['media']:
                 self.project['media'].append(c['path'])
         self.idx = len(self.base) + self.selected if self.current() else -1
         for c in layers:

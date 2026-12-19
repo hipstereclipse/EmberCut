@@ -1,4 +1,5 @@
 """Local exterior plates for the photographic interiors."""
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
@@ -11,8 +12,7 @@ else:
 
 _CLASSIC = {'aurora': 'Arctic lights', 'dawn': 'Forest at dawn',
             'peaks': 'Moonlit Alps', 'rose': 'Coastal sunset'}
-_ANIMATED = {s.key: s for s in scenery.SCENES
-             if s.index in (1, 2, 3, 5) or 7 <= s.index <= 14}
+_ANIMATED = {s.key: s for s in scenery.SCENES if not s.windows and s.key != 'bulbs'}
 VIEWS = {'original': 'Original view', **_CLASSIC, **{k: s.name for k, s in _ANIMATED.items()}}
 
 
@@ -37,6 +37,15 @@ def exterior(view, width, height):
         path = Path(view)
     if not path.is_file():
         raise ValueError('The window image is missing. Choose another view.')
+    # A slider edit restarts the preview. Reuse small fitted library plates
+    # across restarts, but always reread the user's own image and large exports.
+    read = _preview if view in VIEWS and max(width, height) <= 900 else _fit
+    image = read(path, width, height, bool(scene))
+    return (QImage(image), scene.index if scene else 0, scene.strength if scene else 0.,
+            scene.atmosphere if scene else 0.)
+
+
+def _fit(path, width, height, animated):
     reader = QImageReader(str(path))
     reader.setAutoTransform(True)
     if bytes(reader.format()).lower() not in (b'png', b'jpeg', b'jpg'):
@@ -44,9 +53,8 @@ def exterior(view, width, height):
     image = reader.read()
     if image.isNull():
         raise ValueError('Could not read the window image. Choose another view.')
-    if scene:
+    if animated:
         image = image.scaled(width, height, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-        index, strength, atmosphere = scene.index, scene.strength, scene.atmosphere
     else:
         # Crop before scaling so a very narrow panorama cannot allocate a
         # huge offscreen image. Honour camera orientation before this step.
@@ -54,7 +62,9 @@ def exterior(view, width, height):
         cw, ch = max(1, crop.width()), max(1, crop.height())
         image = image.copy((image.width()-cw)//2, (image.height()-ch)//2, cw, ch)
         image = image.scaled(width, height, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        index, strength, atmosphere = 0, 0., 0.
     if image.isNull():
         raise ValueError('Could not prepare the window image.')
-    return image.convertToFormat(QImage.Format_RGBA8888), index, strength, atmosphere
+    return image.convertToFormat(QImage.Format_RGBA8888)
+
+
+_preview = lru_cache(maxsize=4)(_fit)

@@ -1,8 +1,26 @@
-# A Castle Christmas
+# Embercut example projects
 
-After [installing the media](../README.md#install-on-linux), keep the project files in this folder. Open them in [Embercut](../README.md) with **Ctrl+O**. The app also offers **Project menu → Open 12-hour fire example**.
+[Install the default media packs](../README.md#install-on-linux) and open any of these files with **Ctrl+O**. Keep the originals in `WinterHearth/` so their media paths resolve. Press **Ctrl+Shift+S** to save your own copy.
 
-- [Watch the accelerated birch fire](https://github.com/hipstereclipse/EmberCut/releases/download/media-v1/Fire-Progression.mp4) or [edit its 24-second timeline](Fire-Progression.ember).
+## Watch and edit
+
+Download a finished MP4 to watch it without installing Embercut. The corresponding project in the checkout lets you change individual clips, effects and sounds.
+
+| Editable project | MP4 preview | What to try |
+| --- | ---: | --- |
+| [Embercut by firelight](Embercut-by-Firelight.ember) | [48 s](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Embercut-by-Firelight.mp4) | Twelve shots with editable views, fires and sound. Pause at 00:24 for the tower. |
+| [Twelve transitions](Twelve-Transitions.ember) | [26 s](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Twelve-Transitions.mp4) | Double-click a cut to compare all 12 effects and change the easing. |
+| [Aurora through the glass](Aurora-Through-the-Glass.ember) | [30 s](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Aurora-Through-the-Glass.mp4) | Compare the northern lights through five different windows. |
+| [Mantels and embers](Mantels-and-Embers.ember) | [36 s](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Mantels-and-Embers.mp4) | Compare hickory, cherry and cedar in three surrounds. Jump to 00:30 for the ember bed. |
+| [Three wood fires](Three-Wood-Fires.ember) | [54 s](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Three-Wood-Fires.mp4) | Listen for the log breaks in blue oak, green birch and violet pine. |
+| [Oak at full blaze](Oak-at-Full-Blaze.ember) | [19 s](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Oak-at-Full-Blaze.mp4) | Start the schedule with the fire already burning. |
+| [Birch from first smoke](Birch-from-First-Smoke.ember) | [15 s](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Birch-from-First-Smoke.mp4) | Follow the ignition from the first curl of smoke. |
+| [Fire progression](Fire-Progression.ember) | [24 s](https://github.com/hipstereclipse/EmberCut/releases/download/media-v1/Fire-Progression.mp4) | Try the [first cut walkthrough](../README.md#make-your-first-cut) with this birch fire. |
+
+[![Three fireplace surrounds alongside close-ups of the logs and ember bed](../docs/mantels-and-embers.jpg)](../docs/mantels-and-embers.jpg)
+
+## Winter rooms and overnight fire
+
 - [Edit the overnight oak fire](Winter-Chamber-12h.ember). The wood breaks down over 12 hours, ending with glowing embers. Use **Export → Timeline only** to create the full MP4.
 - [Start with the winter room](Winter-Chamber.ember) or [the alpine cabin](Alpine-Cabin.ember) for a steady flame.
 - [Use the 1080p cover](Winter-Chamber-Cover.jpg) or [choose the clean frame](Winter-Chamber.jpg).

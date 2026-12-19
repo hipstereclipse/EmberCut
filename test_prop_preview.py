@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import time
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtCore import Qt
@@ -13,6 +14,8 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from actions import Actions
 import behavior
+import firelight
+from layers import LayerEditor
 import props
 from prop_preview import ClipPreview, PropChooser
 
@@ -66,6 +69,62 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(d.result(), QDialog.Accepted)
         self.assertEqual(d.index, 3)
         self.assertEqual(catalog, original)
+
+    def test_mantel_preview_pairing_and_closeup(self):
+        catalog = props.catalog()
+        indices = {p['id']: i for i, p in enumerate(catalog)}
+        chooser = PropChooser(None, catalog)
+        self.addCleanup(chooser.reject)
+        chooser.simulation.click()
+        for key, wood in behavior.MANTELS.items():
+            with self.subTest(mantel=key):
+                chooser.jump_to(indices[key])
+                c = chooser.preview.project['clips'][0]
+                self.assertEqual(Path(c['path']), behavior.surround(key))
+                self.assertTrue(Path(c['path']).is_file())
+                self.assertEqual(firelight.fuels(c), {wood})
+                self.assertGreater(c['duration'], 1/24)
+                self.assertFalse(chooser.wood_row.isHidden())
+                self.assertIn(wood.title(), chooser.wood.currentText())
+        chooser.closeup.click()
+        self.assertGreater(chooser.preview.project['clips'][0]['w'], c['w'])
+        chooser.wood.setCurrentIndex(chooser.wood.findData('cherry'))
+        chooser.jump_to(indices['timber'])
+        self.assertEqual(chooser.preview.project['clips'][0]['wood'], 'cherry')
+        chooser.jump_to(indices['cat'])
+        self.assertNotIn('wood', chooser.preview.project['clips'][0])
+        self.assertTrue(chooser.wood_row.isHidden())
+        self.assertTrue(chooser.closeup.isHidden())
+
+    def test_mantel_add_swap_and_undo(self):
+        with patch.object(LayerEditor, 'load_frame'):
+            editor = LayerEditor(None, props.winter_scene(), 0, 'edit', 2)
+        self.addCleanup(editor.reject)
+        index = editor.prop_choice.findData
+        def choose(chooser):
+            chooser.jump_to(index('timber'))
+            chooser.wood.setCurrentIndex(chooser.wood.findData('cedar'))
+            chooser.closeup.click()
+            chooser.accept()
+            return chooser.result()
+        with patch.object(PropChooser, 'exec', choose):
+            editor.browse_prop()
+        self.assertEqual(editor.current()['wood'], 'cedar')
+        self.assertEqual(editor.current()['w'], editor.by_id['timber']['w'])
+        self.assertFalse(editor.color_row.isHidden())
+        editor.change(x=.61, burn=dict(wood='cherry', ignite=1, blaze=4, collapse=1, coals=2, cool=1))
+        before = deepcopy(editor.current())
+        editor.swap_prop(index('marble'))
+        self.assertEqual(editor.current()['prop'], 'marble')
+        self.assertEqual(editor.current()['x'], .61)
+        self.assertEqual(editor.current()['burn'], before['burn'])
+        self.assertEqual(editor.wood.currentData(), 'cherry')
+        self.assertFalse(editor.wood.isEnabled())
+        editor.undo()
+        self.assertEqual(editor.current(), before)
+        editor.change(burn={}, wood='default')
+        self.assertFalse(editor.color_row.isHidden())
+        self.assertEqual(firelight.fuels(editor.current()), {'hickory'})
 
     def test_highlight_without_selecting_and_escape(self):
         clip = props.winter_scene()['clips'][2]

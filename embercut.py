@@ -8,6 +8,8 @@ from PySide6.QtWidgets import *
 from PySide6.QtGui import QImage, QPixmap, QShortcut, QKeySequence, QDesktopServices, QAction, QPalette
 import engine
 import scenery
+import scene_timing
+import transitions
 import equalizer
 import flight
 import gemini
@@ -109,6 +111,7 @@ class Studio(QMainWindow):
         for name,fn in [('New project    Ctrl+N',self.new),('Open project…    Ctrl+O',self.open),
             ('Save    Ctrl+S',self.save),('Save as…    Ctrl+Shift+S',lambda:self.save(True)),
             ('Restore local draft',self.restore),('Open castle example',self.example),
+            ('Open scene sampler',self.scene_example),
             ('Open firelight example',self.firelight_example),
             ('Open night sky example',self.sky_example),
             ('Open 12-hour fire example',self.long_fire),
@@ -330,7 +333,8 @@ class Studio(QMainWindow):
         if key in ('duration','fade','motion','effect') and not flight.enabled(c):
             c.pop('phase_length',None)
             c.pop('phase',None)
-        self.commit(p,inspect=key in ('color','prop'))
+        refresh_joins=c['track'] in ('V1','V2') and key in ('track','start','duration')
+        self.commit(p,inspect=key in ('color','prop') or refresh_joins)
     def commit_audio(self,new,inspect=False):
         # FFmpeg snapshots the project at playback start. Resume from the
         # current frame with the new balance when a fader is released.
@@ -343,6 +347,17 @@ class Studio(QMainWindow):
         new['mix'].setdefault(track,{})[key]=value
         self.commit_audio(new,inspect=key=='off')
     def command(self,cmd):
+        if cmd in ('extend_scene','transition','previous_transition','remove_transition'):
+            if not 0<=self.idx<len(self.p['clips']):return
+            if cmd=='extend_scene':
+                self.extend_scene()
+            elif cmd=='remove_transition':
+                p=deepcopy(self.p)
+                p['clips'][self.idx].pop('transition',None)
+                self.commit(p)
+            else:
+                self.transition(previous=cmd=='previous_transition')
+            return
         if cmd=='flight' and 0<=self.idx<len(self.p['clips']):
             from flight_ui import FlightDialog
             if not flight.enabled(self.p['clips'][self.idx]):return
@@ -387,14 +402,21 @@ class Studio(QMainWindow):
             if not start+.01<=self.t<=end-.01:
                 self.note('Move the playhead inside the selected clip to split it.');return
             b=deepcopy(c)
+            # Only the second half still ends at the original cut.
+            c.pop('transition',None)
             c['phase_length']=b['phase_length']=max(c.get('phase_length',0),c.get('phase',0)+c['duration'])
             b['phase']=c.get('phase',0)+self.t-start
             c['duration']=self.t-start;b['start']=self.t;b['duration']=end-self.t
             b['offset']=c.get('offset',0)+c['duration']*c.get('speed',1)
             p['clips'].insert(i+1,b);i+=1
         elif cmd=='copy':
-            p['clips'].insert(i+1,{**deepcopy(c),'start':end})
+            duplicate=dict(deepcopy(c),start=end)
+            if duplicate.get('scene_id'):
+                if scenery.spec_for(c):duplicate['scene_id']=uuid.uuid4().hex
+                else:duplicate.pop('scene_id')
+            p['clips'].insert(i+1,duplicate)
             i+=1
+            p['clips'][i].pop('transition',None)
         elif cmd=='fill':c['duration']=max(c['duration'],engine.length(p)-start)
         elif cmd=='reset':
             if flight.enabled(c):
@@ -422,6 +444,36 @@ class Studio(QMainWindow):
             for k in ('scene','scene_id','animation','mirror'):c.pop(k,None)
             if path not in p['media']:p['media'].append(path)
         self.commit(p,i)
+    def extend_scene(self):
+        from extend_ui import ExtendDialog
+        i=self.idx
+        if self.p['clips'][i]['track'] not in ('V1','V2'):return
+        if scene_timing.max_duration(self.p,i)<=self.p['clips'][i]['duration']:
+            self.note('The timeline has reached its 12-hour limit.')
+            return
+        self.stop()
+        dialog=ExtendDialog(self,self.p,i)
+        if dialog.exec() and dialog.project:
+            self.t=scene_timing.map_time(self.p,i,dialog.seconds,self.t)
+            self.commit(dialog.project,i)
+            self.zoom.setValue(0)
+            self.note(f'Scene extended to {stamp(dialog.seconds)}. Use Timeline only to export the full edit.')
+        dialog.deleteLater()
+    def transition(self,previous=False):
+        from transition_ui import TransitionDialog
+        edits=transitions.joins(self.p)
+        i=next((k for k,v in edits.items() if v.right==self.idx),None) if previous else self.idx
+        if i not in edits:
+            self.note('Snap two video clips edge to edge on the same lane to add a transition.')
+            return
+        self.stop()
+        dialog=TransitionDialog(self,self.p,i)
+        if dialog.exec():
+            self.t=edits[i].cut
+            if dialog.project==self.p:self.seek(self.t)
+            else:self.commit(dialog.project)
+            self.note('Double-click the join on the timeline to preview or change its transition.')
+        dialog.deleteLater()
     def extend_picture(self,p,new_end):
         end=self.picture_end()
         if not 0<end<new_end:return
@@ -478,10 +530,14 @@ class Studio(QMainWindow):
         from weather import WeatherDialog,room_for
         self.stop()
         ids=[i for i,c in enumerate(self.p['clips']) if room_for(c) or scenery.spec_for(c)]
+        tag=self.p['clips'][self.idx].get('scene_id') if 0<=self.idx<len(self.p['clips']) else None
+        linked=[i for i in ids if tag and self.p['clips'][i].get('scene_id')==tag]
+        if linked:ids=linked
         idx=self.idx if self.idx in ids else next((i for i in reversed(ids)
-            if self.p['clips'][i]['start']<=self.t<self.p['clips'][i]['start']+self.p['clips'][i]['duration']),None)
+            if self.p['clips'][i]['start']<=self.t<self.p['clips'][i]['start']+self.p['clips'][i]['duration']),
+            linked[0] if linked else None)
         if idx is None:
-            self.note('Window controls are available in Winter chamber and Alpine cabin. Choose Generate to add one.')
+            self.note('Select a photographic scene or move the playhead over one. Choose Generate to add a scene.')
             return
         if scenery.spec_for(self.p['clips'][idx]):
             self.scene_settings(idx)
@@ -625,6 +681,11 @@ class Studio(QMainWindow):
     def example(self):
         if self.confirm():
             self.switch(demo())
+    def scene_example(self):
+        if self.confirm():
+            self.switch(scenery.sampler())
+            self.timeline.select_clip(0)
+            self.note('Press Space to play the sampler. Select V1 for the view and weather, or T1 for fire and décor.')
     def firelight_example(self):
         from firelight import example
         if self.confirm():

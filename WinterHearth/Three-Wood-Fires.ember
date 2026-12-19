@@ -1,0 +1,284 @@
+{
+  "title": "Three wood fires",
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "quality": "High",
+  "clips": [
+    {
+      "track": "A1",
+      "name": "Quiet Hearth",
+      "path": "../library/recordings/quiet-hearth.flac",
+      "bed": true,
+      "start": 0,
+      "duration": 18,
+      "volume": 0.89,
+      "offset": 9.0,
+      "fade": 0.22
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "stone",
+      "name": "Blue · Oak",
+      "path": "../library/props/stone.mov",
+      "start": 0,
+      "duration": 18,
+      "w": 1.39,
+      "x": 0.5,
+      "y": 0.169,
+      "wood": "oak",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "program": [],
+      "burn": {
+        "enabled": true,
+        "wood": "oak",
+        "ignite": 4,
+        "smolder": 1.5,
+        "blaze": 3.5,
+        "collapse": 6.5,
+        "coals": 2,
+        "cool": 2,
+        "end": "cold",
+        "skip_ignite": false,
+        "flame_color": "blue",
+        "color_strength": 1.0,
+        "intensity": 1.02,
+        "density": 0.55,
+        "smoke": "wisp",
+        "sound": true,
+        "break_volume": 0.91,
+        "extend": true
+      },
+      "firelight": {
+        "enabled": true,
+        "light": 0.86,
+        "density": 0.43,
+        "flicker": 0.51,
+        "sparks": 0.37,
+        "seed": 427,
+        "turbulence": 0.46,
+        "linger": 2.4
+      }
+    },
+    {
+      "track": "A1",
+      "name": "Cabin Embers",
+      "path": "../library/recordings/cabin-embers.flac",
+      "bed": true,
+      "start": 18,
+      "duration": 18,
+      "volume": 0.82,
+      "offset": 9.0,
+      "fade": 0.22
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "stone",
+      "name": "Green · Birch",
+      "path": "../library/props/stone.mov",
+      "start": 18,
+      "duration": 18,
+      "w": 1.39,
+      "x": 0.5,
+      "y": 0.169,
+      "wood": "birch",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "program": [],
+      "burn": {
+        "enabled": true,
+        "wood": "birch",
+        "ignite": 4,
+        "smolder": 1.5,
+        "blaze": 3.5,
+        "collapse": 6.5,
+        "coals": 2,
+        "cool": 2,
+        "end": "cold",
+        "skip_ignite": false,
+        "flame_color": "green",
+        "color_strength": 1.0,
+        "intensity": 1.02,
+        "density": 0.55,
+        "smoke": "wisp",
+        "sound": true,
+        "break_volume": 0.91,
+        "extend": true
+      },
+      "firelight": {
+        "enabled": true,
+        "light": 0.86,
+        "density": 0.43,
+        "flicker": 0.51,
+        "sparks": 0.37,
+        "seed": 234,
+        "turbulence": 0.46,
+        "linger": 2.4
+      }
+    },
+    {
+      "track": "A1",
+      "name": "Close To The Fire",
+      "path": "../library/recordings/close-to-the-fire.flac",
+      "bed": true,
+      "start": 36,
+      "duration": 18,
+      "volume": 0.74,
+      "offset": 9.0,
+      "fade": 0.22
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "stone",
+      "name": "Violet · Pine",
+      "path": "../library/props/stone.mov",
+      "start": 36,
+      "duration": 18,
+      "w": 1.39,
+      "x": 0.5,
+      "y": 0.169,
+      "wood": "pine",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "program": [],
+      "burn": {
+        "enabled": true,
+        "wood": "pine",
+        "ignite": 4,
+        "smolder": 1.5,
+        "blaze": 3.5,
+        "collapse": 6.5,
+        "coals": 2,
+        "cool": 2,
+        "end": "cold",
+        "skip_ignite": false,
+        "flame_color": "violet",
+        "color_strength": 1.0,
+        "intensity": 1.02,
+        "density": 0.55,
+        "smoke": "wisp",
+        "sound": true,
+        "break_volume": 0.91,
+        "extend": true
+      },
+      "firelight": {
+        "enabled": true,
+        "light": 0.86,
+        "density": 0.43,
+        "flicker": 0.51,
+        "sparks": 0.37,
+        "seed": 321,
+        "turbulence": 0.46,
+        "linger": 2.4
+      }
+    }
+  ],
+  "media": [
+    "../library/recordings/quiet-hearth.flac",
+    "../library/recordings/cabin-embers.flac",
+    "../library/recordings/close-to-the-fire.flac"
+  ],
+  "markers": [
+    1.5,
+    4,
+    7.5,
+    14,
+    16,
+    19.5,
+    22,
+    25.5,
+    32,
+    34,
+    37.5,
+    40,
+    43.5,
+    50,
+    52
+  ],
+  "mix": {},
+  "description": "Blue over split oak, green over birch and violet over pine. Each burn starts in smoke and ends in ash.",
+  "tags": "",
+  "prompt": "",
+  "wind": {
+    "gust": 0.19,
+    "period": 4.6,
+    "keys": [
+      [
+        0,
+        -0.01
+      ],
+      [
+        3,
+        0.12
+      ],
+      [
+        8,
+        -0.145
+      ],
+      [
+        10,
+        0.018
+      ],
+      [
+        12.5,
+        0.07
+      ],
+      [
+        14,
+        -0.08
+      ],
+      [
+        18,
+        -0.01
+      ],
+      [
+        21,
+        0.12
+      ],
+      [
+        26,
+        -0.145
+      ],
+      [
+        28,
+        0.018
+      ],
+      [
+        30.5,
+        0.07
+      ],
+      [
+        32,
+        -0.08
+      ],
+      [
+        36,
+        -0.01
+      ],
+      [
+        39,
+        0.12
+      ],
+      [
+        44,
+        -0.145
+      ],
+      [
+        46,
+        0.018
+      ],
+      [
+        48.5,
+        0.07
+      ],
+      [
+        50,
+        -0.08
+      ]
+    ]
+  }
+}

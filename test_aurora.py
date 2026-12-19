@@ -1,0 +1,57 @@
+"""The aurora shares the window mask and clock, independently of weather."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
+
+import engine
+import scenery
+import scenery_native
+
+
+class AuroraTests(unittest.TestCase):
+    scene = scenery.BY_KEY['loft']
+
+    @classmethod
+    def setUpClass(cls):
+        image = QImage(str(cls.scene.path)).scaled(480, 270, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        cls.source = image.convertToFormat(QImage.Format_RGBA8888)
+
+    def test_original_view_loops_and_respects_frames_and_furniture(self):
+        preview = scenery_native.Preview(self.source, self.scene.index, 73)
+        lit = preview.frame(1.25, 0, 0, 0, aurora=1)
+        self.assertNotEqual(lit.copy(276, 0, 204, 76), self.source.copy(276, 0, 204, 76))
+        # The fireplace, a steel mullion between panes and the back of the sofa.
+        for rect in ((0, 0, 270, 270), (413, 0, 10, 150), (400, 160, 80, 110)):
+            self.assertEqual(lit.copy(*rect), self.source.copy(*rect))
+        self.assertNotEqual(lit, preview.frame(6.25, 0, 0, 0, aurora=1))
+        self.assertEqual(lit, preview.frame(17.25, 0, 0, 0, aurora=1))
+        other = scenery_native.Preview(self.source, self.scene.index, 182)
+        self.assertNotEqual(lit, other.frame(1.25, 0, 0, 0, aurora=1))
+        self.assertEqual(self.source, preview.frame(1.25, 0, 0, 0, aurora=1, aurora_strength=0))
+        self.assertEqual(self.source, preview.frame(1.25, 0, 0, 0))
+
+    def test_replaced_view_keeps_weather_and_aurora_independent(self):
+        preview = scenery_native.Preview(self.source, self.scene.index, 73, 'tarn')
+        snow = dict(weather=1, intensity=.65)
+        baseline = preview.frame(2, 0, 0, 0, **snow)
+        violet = preview.frame(2, 0, 0, 0, aurora=2, **snow)
+        self.assertNotEqual(violet, baseline)
+        self.assertNotEqual(violet, preview.frame(2, 0, 0, 0, aurora=2))
+        self.assertNotEqual(violet, preview.frame(2, 0, 0, 0, aurora=3, **snow))
+        self.assertEqual(baseline, preview.frame(2, 0, 0, 0, aurora=2, aurora_strength=0, **snow))
+
+    def test_export_animates_an_otherwise_static_room(self):
+        clip = self.scene.clip()
+        clip['animation'].update(weather=0, aurora=3, aurora_strength=.8)
+        project = dict(width=480, height=270, fps=24, clips=[clip])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'frame.jpg'
+            engine.still(project, 1, path)
+            first = QImage(str(path))
+            engine.still(project, 5, path)
+            second = QImage(str(path))
+            self.assertFalse(first.isNull() or second.isNull())
+            self.assertNotEqual(first, second)

@@ -18,7 +18,7 @@ class Scintillation {
         std::vector<Mask> mask{};
     };
     int w, h;
-    bool stars, closeup;
+    bool stars, closeup, city;
     float offset;
     std::vector<Light> lights;
 
@@ -46,6 +46,15 @@ class Scintillation {
         case 16: // Christmas tree, mantel garland and its two trailing ends
             return (x<104+.31f*y && y<382) || (x>220 && x<748 && y>88 && y<132) ||
                    (y>=132 && y<196 && ((x>199 && x<239) || (x>713 && x<749)));
+        case 49: // Behind the water tanks, including the central tower.
+            return y<335 && (y>150 || (y>15 && std::abs(x-485)<29));
+        case 50: // Eiffel Tower and the amber apartment and dormer windows.
+            return (y>103 && y<257 && std::abs(x-480)<.13f*(y-100)+8) ||
+                   (x>24 && x<59 && ((y>207 && y<268) || (y>448 && y<510))) ||
+                   (x>95 && x<125 && ((y>210 && y<266) || (y>323 && y<379))) ||
+                   (x>177 && x<213 && y>321 && y<345) ||
+                   (x>398 && x<552 && y>324 && y<353) ||
+                   (x>655 && x<682 && ((y>274 && y<301) || (y>326 && y<357)));
         default: return false;
         }
     }
@@ -93,17 +102,18 @@ class Scintillation {
         std::vector<Peak> peaks;
         const float scale = w / 1920.f;
         const bool indoor = scene==4 || scene==16;
-        const int reach = std::max(2, int(std::round((stars ? 4 : indoor ? 11 : 7)*scale)));
+        const int reach = std::max(2, int(std::round((stars ? 4 : (indoor || scene==50) ? 11 : 7)*scale)));
         const int diag = int(reach*.707f+.5f);
         const int ring[] = {reach, -reach, reach*w, -reach*w,
                             diag*w+diag, diag*w-diag, -diag*w+diag, -diag*w-diag};
-        const float threshold = stars ? std::clamp(55*scale, 13.f, 49.f) : 68.f;
-        const float minimum = stars ? threshold : std::clamp(126+160*scale,135.f,218.f);
+        const float threshold = stars ? std::clamp(55*scale, 13.f, 49.f) : city ? 37.f : 68.f;
+        const float minimum = stars ? threshold : city ? 97.f : std::clamp(126+160*scale,135.f,218.f);
         for (int y=reach; y<h-reach; ++y) for (int x=reach; x<w-reach; ++x) {
             auto p = src + y*w + x;
             float peak = level(*p);
-            if (peak < minimum || (!stars && p->r < p->b) ||
+            if (peak < minimum || (!stars && !city && p->r < p->b) ||
                 !region(scene, (x+.5f)/w, (y+.5f)/h)) continue;
+            if (scene==50 && p->r < p->b+24) continue; // exclude cool roof reflections
             bool maximum = true;
             for (int i : {1, w-1, w, w+1}) {
                 if (peak <= level(p[-i]) || peak < level(p[i])) {
@@ -129,7 +139,7 @@ class Scintillation {
         const float spacing = std::max(2.8f, scale*(indoor ? 16.f : 9.f));
         std::uniform_real_distribution<float> random(0,1);
         for (auto peak : peaks) {
-            if (lights.size() >= (stars ? 600u : indoor ? 133u : 370u)) break;
+            if (lights.size() >= (stars || city ? 600u : indoor ? 133u : 370u)) break;
             bool near = false;
             for (const Light& l : lights) {
                 float dx = l.x-peak.x, dy = l.y-peak.y;
@@ -154,7 +164,7 @@ class Scintillation {
             if (!n) continue;
             x = peak.x + x/n;
             y = peak.y + y/n;
-            float gain = std::min(1.f, peak.contrast / (stars ? 130.f : 138.f));
+            float gain = std::min(1.f, peak.contrast / (stars ? 130.f : scene==50 ? 105.f : 138.f));
             float radius = std::max(.68f, std::min(std::sqrt(n*.3183f),
                                             scale*(stars ? 2.f : indoor ? 5.f : 3.f)));
             float tint = random(rng);
@@ -163,13 +173,21 @@ class Scintillation {
                               stars ? .86f+.08f*tint : .55f, stars ? 1.f : .15f,
                               random(rng)*tau, random(rng)*tau,
                               3+std::floor(random(rng)*(stars ? 10 : 5)), travel*tau});
+            if (city) {
+                auto p=src[peak.y*w+peak.x];
+                float peakValue=std::max({p.r,p.g,p.b});
+                auto& light=lights.back();
+                light.r=p.r/peakValue;
+                light.g=p.g/peakValue;
+                light.b=p.b/peakValue;
+            }
         }
     }
 
     // The lamp geometry is fixed. Cache both falloff curves so the per-frame
     // pass only needs two gains per channel and readily vectorizes.
     void prepare(Light& l) const {
-        float spread = closeup ? 4.5f : 7.f;
+        float spread = closeup || city ? 4.5f : 7.f;
         float extent = l.radius*spread;
         l.left = std::max(0,int(l.x-extent));
         l.right = std::min(w,int(l.x+extent)+1);
@@ -194,6 +212,35 @@ class Scintillation {
         }
     }
 
+    // Nearby windows share the same layers of air. Redistribute a little
+    // light across each spot like a fractional shift of the lens footprint,
+    // without moving the building or switching the lamps on and off.
+    void skyline(Pixel* dst, float phase, float strength) const {
+        for (const auto& l : lights) {
+            float u=l.x/w, v=l.y/h;
+            float a=std::sin(3*phase+offset+71*u+29*v);
+            float b=std::sin(5*phase-offset-133*u+94*v);
+            float k=strength*l.gain;
+            float flux=k*(.034f*a+.022f*b+.020f*std::sin(phase*l.cycles+l.phase));
+            float drift=k*(.056f*b+.036f*std::cos(phase*7+l.beat))/l.radius;
+            auto m=l.mask.data();
+            for (int y=l.top; y<l.bottom; ++y) {
+                for (int x=l.left; x<l.right; ++x,++m) {
+                    float shift=drift*((y-l.y)+.35f*(x-l.x));
+                    float delta=flux*m->bloom+shift*m->core;
+                    auto adjust=[delta](float base,float tint) {
+                        float weight=(delta<0 ? base : 255-base)/255.f;
+                        return uint8_t(base+delta*weight*tint+.5f);
+                    };
+                    auto& p=dst[y*w+x];
+                    p.r=adjust(p.r,l.r);
+                    p.g=adjust(p.g,l.g);
+                    p.b=adjust(p.b,l.b);
+                }
+            }
+        }
+    }
+
     float signal(const Light& l, float phase, int mode) const {
         float flutter = std::sin(phase*l.cycles+l.phase + .72f*std::sin(phase*3+l.beat));
         float shimmer = std::cos(phase*(stars ? 17 : 9)+l.beat);
@@ -210,17 +257,18 @@ class Scintillation {
 
 public:
     Scintillation(const Pixel* src, int width, int height, int scene, int seed)
-        : w(width), h(height), stars(scene<4), closeup(scene==6) {
+        : w(width), h(height), stars(scene<4), closeup(scene==6), city(scene==49 || scene==50) {
         std::minstd_rand rng(seed);
         offset = std::fmod(seed*2.399963, tau);
         if (closeup) bulbs(src,rng);
-        else if ((scene>=1 && scene<=7) || scene==16) find(src,scene,rng);
+        else if ((scene>=1 && scene<=7) || scene==16 || city) find(src,scene,rng);
         for (auto& l : lights) prepare(l);
     }
 
     void draw(Pixel* dst, double t, float strength, int mode) const {
         if (strength<=0) return;
         float phase = tau*float(std::fmod(t,16.)/16.);
+        if (city) return skyline(dst,phase,strength);
         for (const auto& l : lights) {
             float pulse = strength*l.gain*signal(l,phase,mode);
             // Dimming a filament reveals the colour of the glass. Reduce

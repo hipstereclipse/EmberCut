@@ -10,39 +10,75 @@ inline bool glassDetail(int scene, float x, float y, Pixel p) {
     x *= 1600;
     y *= 900;
     switch (scene) {
-    case 4:
-        if (x>958 && x<1024 && y>382) return p.b>p.r+7;
+    case 4: // holly sprigs
+        if (x>971 && x<1009 && y>412) return p.b>p.r+13;
         break;
-    case 15:
-        if (x>1160 && y>424) return p.b>p.r;
+    case 15: // soft wool picked up cool rim light from the original snow
+        if (x>1320 && y>438) return p.b>p.r+(y<447 ? 0 : 4);
         break;
-    case 19:
-        if (x>250 && x<710 && y>540 && (x<680 || y>586)) return p.r<=p.b+9;
+    case 19: // the upholstery around the opening below the right arm
+        if (x>500 && x<712 && y>(x<539 ? 577 : 587+.0007f*(x-650)*(x-650)))
+            return p.b>p.r+2;
+        break;
+    case 21: // four catches on the crossbars
+        if (y>234 && y<240) return p.b>p.r+15;
         break;
     case 25: // trefoils carved in the head of the Gothic arch
         if (y<228) return p.b>118;
         break;
-    case 26: // telescope, curtain and tracery against violet sky
-        if (y>454 && y<533 && ((x>124 && x<157) || (x>165 && x<172) ||
-            (x>184 && x<312) || (x>325 && x<398))) return true;
-        return (p.b>p.g+8 && p.b>46) || (p.b>180 && p.r<p.b+12);
-    case 27:
-        if (x<368 && y>504) return p.g>=p.r || p.b>p.r;
+    case 26: // Preserve brass highlights, the curtain fringe and carved arch.
+        if (y<230) return (p.b>p.g+15 && p.b>65) || p.b>180;
+        if (y<452) return p.b>p.g+22 && p.b>101;
+        if (x>377 || x<172) return p.b>p.g+5 && p.b>43;
+        break;
+    case 27: // keep the bright rim on the chair as well as its warm leather
+        if (x<368 && y>504 && y<630) return p.g>=p.r && !(x>260 && y<529 && p.r>171);
+        break;
+    case 28: // the tips of the bouquet rise above the right sill
+        if (x>1224 && x<1307 && y>586) return p.b>42;
         break;
     case 31: // the stem, pull and shade of the banker's lamp
-        if (x>226 && x<418 && y>318 && y<392) return p.b>p.r+5 && p.b>72;
-        if (x>264 && x<303 && y>382) return p.b>p.r && p.b>48;
+        if (x>229 && x<417 && y>322 && y<391) {
+            if (y<331 && (x<314 || x>330)) return true;
+            if (y<340 && (x<261 || x>383)) return true;
+            if (x<258 && y>369 && y<385) return x<238+.23f*(383-y);
+            return p.b>p.r+8 && p.b>78;
+        }
+        if (x>265 && x<304 && y>389 && y<413)
+            return (x<272 || x>287) && p.b>p.r+5;
         break;
-    case 32:
-        if (x>1420 && y>269 && (y<348 || x>1564)) return p.b>p.r && p.b>74;
+    case 32: // desk lamp, model trees and potted plant
+        if (x>1420 && y>269 && y<348) return p.b>p.r+5 && p.b>88;
+        if (y>=348 && x>1567 && x<1590) return p.b>p.r && p.b>69;
+        if (x>1170 && x<1221 && y>403) return p.b>p.r;
         if (x>542 && x<697 && y>382) return p.b>p.r*.84f;
         break;
-    case 33: // brass portholes against the blue sea
-        return p.b>p.r+3 && p.b>23;
+    case 33: // curtain, brass latch and hanging lamp
+        if (x<200 || (x>458 && x<485 && y>328 && y<355) || (x>562 && y<279))
+            return p.b>p.r+3 && p.b>23;
+        break;
     case 35: // conserve the iron filigree and indoor palms
-        if (x<1008 || x>1540) return p.b>68 && p.g>84;
-        if (y<240-.109f*(x-1020)) return p.b>59 && p.g>82;
+        if (x<1008) {
+            if (y>263 && y<438 && p.r>p.g+9) return false;
+            if (x>950 && y>420) return p.b>22 && p.g>47;
+            return p.b>39 && p.g>64;
+        }
+        if (x>1540) return p.b>51 && p.g>70;
+        if (y<218-.10f*(x-1027)) return p.b>61 && p.g>89;
         if (x>1496 && y>447 && y<502) return p.b>60;
+        break;
+    case 36: // hinge bosses and blanket
+        if (y>191 && y<219 && (x<516 || x>735)) return p.b>93;
+        if (x<592 && y>458) return p.b>57;
+        break;
+    case 41: // piano lid below the left casement
+        if (x<405 && y>410) return p.b>64;
+        break;
+    case 42: // brass return lever above the carriage
+        if (x>1425 && x<1448 && y>359 && y<379) return p.g<108;
+        break;
+    case 43: // rough stone along the arch
+        if (y<256) return p.b>157 && p.b>p.r;
         break;
     default: break;
     }
@@ -60,86 +96,125 @@ inline bool glass(int scene, float x, float y) {
     auto sq = [](float v){ return v*v; };
     switch (scene) {
     case 4: { // Christmas Eve, four faces of the bay
-        if (X(737,786) || X(790,851))
-            return Y(81+.07f*(x-738),202) || Y(204,320) || Y(323,441);
-        if (X(917,1040))
-            return Y(89-.06f*(x-917),201) || Y(204,320) || Y(322,439);
-        if (X(1080,1147) || X(1150,1216) || X(1218,1287) || X(1290,1362)) {
-            float u=x-1080;
-            if (x>1275 && y>381 && (x>1315 || y>390+.46f*(1295-x))) return false;
-            return Y(79-.064f*u,196-.037f*u) || Y(199-.036f*u,317-.017f*u) ||
-                   Y(320-.013f*u,440);
+        float z=x-.005f*y;
+        if (between(z,738,785.5f) || between(z,791,847.5f)) {
+            float u=x-738;
+            return Y(82+.07f*u,198.5f+.041f*u) || Y(204+.035f*u,318.5f+.01f*u) ||
+                   Y(323.5f+.01f*u,441-.03f*u);
         }
-        if (X(1422,1482) || X(1485,1535)) {
-            float u=x-1422;
-            return Y(55-.22f*u,182-.10f*u) || Y(184-.10f*u,311-.038f*u) ||
-                   Y(313-.04f*u,383);
+        if (X(919,1039.5f)) {
+            float u=x-919;
+            return Y(89-.06f*u,202.5f-.046f*u) || Y(208-.044f*u,320-.018f*u) ||
+                   Y(324.5f-.018f*u,438);
+        }
+        if (between(z,1081,1145.5f) || between(z,1150,1214.5f) ||
+            between(z,1219.5f,1285.5f) || X(1291+.005f*y,1361.5f)) {
+            float u=x-1080;
+            // The chair rises in front of the two right panes.
+            float d=std::max(0.f,1296-x);
+            if (y>390-.12f*(x-1309)+d*d*d/160) return false;
+            return Y(79-.064f*u,196-.042f*u) || Y(201-.042f*u,317.5f-.018f*u) ||
+                   Y(322-.017f*u,439);
+        }
+        if (X(1427,1480+.005f*y) || X(1486+.005f*y,1533+.004f*y)) {
+            float u=x-1427;
+            return Y(55-.22f*u,181-.126f*u) || Y(186-.126f*u,312-.044f*u) ||
+                   Y(317-.044f*u,381+.05f*u);
         }
         return false;
     }
-    case 15: // chalet, carved around the chair and sheepskin
-        if (x<955 || !Y(154,583)) return false;
-        return x<1197 || (y<566 && x<1341) || y<454 || (x<1367 && y<545) ||
-               (x<1436 && y<488-.49f*(x-1384));
+    case 15: // chalet, rounded chair arm in front of the sheepskin
+        if (x<956 || !Y(155,583)) return false;
+        if (x<1179 || y<552) return true;
+        if (x<1211) return sq((x-1211)/32)+sq((y-581)/28)>1;
+        return y<552+.012f*(x-1211);
     case 16: // Christmas hearth, lower sash offset to the right
         if (y<26 || Y(33,156))
-            return X(1307,1391) || X(1396,1481) || X(1486,1571);
-        return (Y(173,306) || Y(310,448)) &&
-               (X(1312,1397) || X(1404,1489) || X(1496,1579));
+            return X(1307,1391) || X(1397,1481) || X(1487,1571);
+        return (Y(173,306) || Y(312,448)) &&
+               (X(1313,1397) || X(1405,1489) || X(1496,1579));
     case 17: { // library curtains and receding sash
-        float left=y<138 ? 37-.036f*y : y<361 ? 32-.12f*(y-138) :
-                   y<438 ? 3 : .14f*(y-442);
-        return (X(left,99) || X(116,206) || X(210,289) || X(301,383)) &&
-               y<644-.134f*x && !Y(134+.194f*x,151+.195f*x) &&
-               !Y(381+.044f*x,387+.04f*x) && !Y(.31f*x-76,.31f*x-72);
+        float left=y<196 ? 39-.05f*y : y<375 ? 29-.13f*(y-196) :
+                   y<460 ? 6 : 5+.14f*(y-460);
+        bool upper=y<129+.206f*x;
+        if (upper) return (X(left,100) || X(117,206) || X(210,290) || X(302,381))
+            && !Y(.31f*x-76,.31f*x-70);
+        return (X(left,102-.009f*y) || X(117,205) || X(211,290-.007f*y) ||
+                X(302,382-.006f*y)) && y<643-.134f*x &&
+               y>150+.196f*x && !Y(381+.045f*x,388+.043f*x);
     }
-    case 18: return X(911,1520) && Y(188-.007f*(x-911),533);
-    case 19: // Nordic corner glazing behind the lounge chair
-        if (x<52) return (y<30 && x<y+23) || Y(30,663+.33f*(52-x));
-        if (!X(110,830) || !(y<17 || Y(40,645))) return false;
+    case 18: return X(913-.007f*(y-188),1520-.006f*(y-188)) &&
+                    Y(188-.007f*(x-911),532+.004f*(x-911));
+    case 19: { // Nordic corner glazing behind the lounge chair
+        if (x<52) return x<y+23 && y<663+.33f*(52-x);
+        if (!X(113,830) || !(y<17 || Y(42,645+.004f*(x-113)))) return false;
         if (y<441 || x>709 || x<247+.27f*(y-458)) return true;
-        if (y<458 && x<274-.96f*(y-441)) return true;
-        if (y<=540) return x>444+.47f*(y-442) &&
-            (y<538-.089f*(x-495) || x>689 || (x>667 && y>532));
-        return x<270+.27f*(y-458) || x>475;
-    case 20: { // inn, with a leaded diamond pattern on the left
+        if (y<458 && x<258+.07f*sq(y-456)) return true;
+        if (x<445+.47f*(y-444)) return false;
+        // The arm rail and its two supports sit in front of the snow.
+        float v=y+.09f*(x-495);
+        if (v<535 || x>689) return true;
+        if (v<546) return x>688-.14f*sq(v-537);
+        return x>506+.17f*(y-550) && !X(653+.185f*(y-539),667+.185f*(y-539));
+    }
+    case 20: { // inn, diamond lead cames vary in pitch between sashes
         if (x>1309) return Y(83-.044f*(x-1309),493+.015f*(x-1309));
-        if (!(X(107,171) || X(182,247)) || !(Y(118,212) || Y(220,357))) return false;
-        float u=x-(x<180 ? 109.f : 184.6f), v=(y-(y<220 ? 120 : 222))*.70f;
-        return std::abs(std::remainder(u+v,30.8f))>1.2f &&
-               std::abs(std::remainder(u-v,30.8f))>1.2f;
+        if (!(X(108,170) || X(183,245)) || !(Y(120,211) || Y(222,355))) return false;
+        bool upper=y<220, right=x>180;
+        float u=x-(upper ? 109.5f : 110.5f)-(right ? 76 : 0), v=y-(upper ? 121.5f : 224.5f);
+        float a=u+(upper ? .677f : .7f)*v+(right ? 7.2f : 4.8f);
+        float b=u-(upper ? .693f : right ? .73f : .715f)*v+(right ? 1.9f : -.15f);
+        return std::abs(std::remainder(a,(upper ? 31.75f : 31.3f)+(right ? .3f : 0)))>.9f &&
+               std::abs(std::remainder(b,upper || right ? 32.05f : 31.75f))>.9f;
     }
     case 21: // coast, blanket in front of the lower right panes
-        if (Y(33,240)) return X(922,1053) || X(1059,1191) || X(1226,1355) || X(1361,1493);
-        return Y(252,489) && (X(922,1054) || X(1060,1193) || X(1228,1358) || X(1365,1495)) &&
-               (x<1328 || y<455 || (x<1380 && y<487-.59f*(x-1328)));
+        if (Y(34,240)) return X(922,1053) || X(1060,1190) || X(1226,1355) || X(1362,1490);
+        if (x>1332 && y>455+.007f*sq(x<1406 ? x-1406 : .58f*(x-1406))) return false;
+        return Y(253,488) && (X(922,1054) || X(1061,1192) || X(1229,1358) || X(1365,1493));
     case 22: { // manor, French windows behind the curtains and chair
-        if (x<380 && y>562+.19f*(x-236)) return false;
-        if (X(346,435) && Y(398,411)) return false;
-        if (!(X(187,272) || X(283,371) || X(417,509) || X(519,611)) ||
+        if (x<380 && y>std::min(541+.55f*(x-210),574+.12f*(x-268))) return false;
+        if ((X(347,372) || X(417,435)) && Y(398,413)) return false;
+        if (!(X(191,272) || X(284,371) || X(417,508) || X(520,610)) ||
             x<220-.146f*y) return false;
-        float v=y+.016f*(x-220);
-        return v<20 || between(v,29,147) || Y(152,274) ||
-               Y(281,402) || Y(411,532) || Y(537,665);
+        float u=x-220;
+        return y<21-.022f*u || Y(31-.021f*u,149-.021f*u) ||
+               Y(158-.016f*u,275-.008f*u) || Y(285-.008f*u,402) ||
+               Y(411,530+.009f*u) || Y(539+.008f*u,662+.014f*u);
     }
-    case 23: return x>1017 && Y(62,562);
-    case 24: { // loft, steel frame and sofa back
-        if (x>1320 && y>516) return false;
-        float u=x-.006f*y;
-        return (between(u,917,1000) || between(u,1004,1092) || between(u,1108,1190) ||
-                between(u,1194,1278) || between(u,1281,1367) || X(1417,1499) ||
-                X(1503,1586) || x>1590) &&
-               (y<55 || Y(73,256) || Y(258,444) || Y(447,585));
+    case 23: return x>1018 && Y(63,560);
+    case 24: { // loft, rolled leather corner in front of the steel sashes
+        if (x>1319 && y>515 && (x>=1358 || y>=532 ||
+            sq((x-1358)/39)+sq((y-532)/17)<1)) return false;
+        float u=x-.005f*y;
+        if (x>1400)
+            return (between(u,1417,1499) || between(u,1504,1586) || u>1591) &&
+                   (y<55.5f || Y(75,250) || Y(256,442.5f) || y>447);
+        float v=y-.003f*(x-917);
+        return (between(u,917.5f,999) || between(u,1004,1088) ||
+                between(u,1109,1190) || between(u,1195,1277) || between(u,1282,1365))
+               && (v<53.5f || (v>73.5f && y<254.5f) ||
+                   Y(260,443.5f-.002f*(x-917)) || Y(448-.002f*(x-917),585));
     }
     case 25: { // great hall, stone mullions below the tracery
         if (!X(1274,1526) || !Y(21,566)) return false;
         if (y<228) return true;
-        float u=x-.014f*(y-225);
-        return between(u,1281,1331) || between(u,1339,1392) ||
-               between(u,1399,1454) || between(u,1462,1519);
+        float u=x-.011f*(y-225);
+        return between(u,1283.5f,1331.5f) || between(u,1340,1391) ||
+               between(u,1399.5f,1453) || between(u,1462,1518+.005f*(y-225));
     }
-    case 26: return X(87,428) && Y(28,632-.04f*(x-175));
-    case 27: return sq((x-347-.044f*(y-409))/218)+sq((y-409)/232)<1 && (x>338 || y<543);
+    case 26: { // The violet rim light on iron and brass stays indoors.
+        if (!X(87,422) || !Y(28,622-.05f*(x-175))) return false;
+        if (y<230) return true;
+        float u=x+.006f*(y-230);
+        if (between(u,161,166) || X(175-.005f*(y-230),184-.003f*(y-230)) ||
+            between(u,314,324)) return false;
+        if (Y(363+.117f*(x-100),369+.117f*(x-100))) return false;
+        // Reflected sky on the telescope barrel runs right across its face.
+        if (x>328 && Y(std::max(351.f,351+.53f*(x-350)),390+.53f*(x-350))) return false;
+        if (y>340 && x<91+.18f*(y-340)) return false;
+        return y<532 || x>126+1.1f*(y-532) || x>164+.15f*(y-568);
+    }
+    case 27: return sq((x-347-.035f*(y-409))/218)+sq((y-409)/232)<1 && (x>348 || y<543);
     case 28: { // two pointed arches
         float dx=std::abs(x-(x<1100 ? 952 : 1264));
         float rise=(x<1100 ? 177 : 170)-y;
@@ -148,44 +223,115 @@ inline bool glass(int scene, float x, float y) {
     }
     case 29: { // skyline behind the sofa, flowers and column
         float u=x-134;
-        if (!(X(133+.012f*y,1022) || X(1047,1084) || X(1172,1197)) ||
-            !Y(77+.09f*u,588-.026f*u)) return false;
-        if (x<409 && y>535-.014f*u) return false;
-        if ((X(177,215) && y>521+.68f*std::abs(x-192)) ||
-            (X(271,354) && y>520+.43f*std::abs(x-338))) return false;
-        if ((sq((x-615)/25)+sq((y-571)/23)<1) ||
-            (sq((x-671)/32)+sq((y-565)/29)<1) ||
-            (sq((x-702)/29)+sq((y-565)/29)<1)) return false;
+        if (!(X(132+.018f*y,1022) || X(1048,1084-.007f*y) ||
+              X(1176-.01f*y,1197-.006f*y)) ||
+            !Y(78+.123f*u-.000034f*u*u,592-.029f*u)) return false;
+        if (x<410 && y>532+.00016f*sq(x-327) && x<403+.23f*(y-532)) return false;
+        if ((X(151,183) && y>527+.42f*std::abs(x-167)) ||
+            (X(177,215) && y>521+.67f*std::abs(x-192)) ||
+            (X(274,355) && y>529+.13f*(x-274)) ||
+            (X(306,355) && y>520+(x<341 ? .51f : .83f)*std::abs(x-341))) return false;
+        if ((sq((x-618)/25)+sq((y-574)/25)<1) ||
+            (sq((x-653)/25)+sq((y-579)/27)<1) ||
+            (sq((x-673)/25)+sq((y-563)/27)<1) ||
+            (sq((x-701)/26)+sq((y-563)/27)<1) ||
+            (x>719 && y>549 && x<721+.68f*(y-549))) return false;
         return true;
     }
     case 30: { // brownstone corner window behind the chaise
-        float v=y+.044f*(x-973);
-        if (v<218) return X(972,1231) || X(1303,1576);
-        if (v<232) return false;
-        return (X(971,1229) && y<514 && (y<461+.05f*(x-983) || x>1151+.41f*(y-467))) ||
+        float v=y+.045f*(x-973);
+        if (v<218) {
+            if (v>213 && (X(1088,1104) || X(1425,1445))) return false;
+            return X(972,1231) || X(1303,1576);
+        }
+        if (v<233) return false;
+        return (X(971,1229) && y<513 && (y<461+.039f*(x-983) || x>1153+.44f*(y-467))) ||
                (X(1301,1576) && y<516+.03f*(x-1301));
     }
     case 31: { // executive office with a green banker's lamp
-        float u=x+.015f*y;
+        float u=x+.009f*y;
         if (y<16+.112f*(x-178))
-            return X(178,306) || X(320,460) || X(472,593) || X(605,679);
-        if (!between(u,178,679) || !Y(41+.103f*(x-177),458-.011f*(x-176))) return false;
+            return X(179,306) || X(321,459) || X(473,593) || X(605,678);
+        if (!between(u,179,676.5f) || !Y(41+.103f*(x-177),458-.014f*(x-176))) return false;
+        if ((y>411 && between(x,270.5f,287.5f)) ||
+            (Y(339,387) && X(236,290) && sq((x-284)/47)+sq((386-y)/52)<1)) return false;
         return true;
     }
-    case 32: return x>521 && Y(171-.027f*(x-521),419);
-    case 33: return sq((x-228)/103)+sq((y-337)/123)<1 ||
-                    sq((x-539)/77)+sq((y-346)/103)<1;
-    case 34: return (X(298-.01f*(y-277),438) && Y(277,561)) ||
-                    (X(1185,1328+.018f*(y-276)) && Y(276,561));
+    case 32:
+        if (X(1458,1484) && Y(303,312)) return false;
+        return x>523 && Y(171-.027f*(x-521),418+.002f*(x-521));
+    case 33: // oval portholes viewed obliquely, inside the polished bevel
+        return sq((x-225.3f-.057f*(y-336))/93.5f)+sq((y-336)/119)<1 ||
+               sq((x-537.3f-.043f*(y-346))/70.5f)+sq((y-346)/98)<1;
+    case 34: return (X(298-.01f*(y-277),438) && Y(279,559)) ||
+                    (X(1185,1328+.018f*(y-276)) && Y(277,559));
     case 35: { // conservatory garden elevation
-        if (X(1027,1511+.018f*y)) return Y(156-.128f*(x-1027),568+.03f*(x-1027));
-        if (x>1552) return Y(91,581);
-        return X(852,999) && Y(176,551);
+        float u=x-1027;
+        if (Y(216-.10f*u,223-.10f*u)) return false;
+        if (X(1035,1511+.021f*y)) return Y(154-.128f*u,568+.033f*u);
+        if (x>1553) return Y(91,581);
+        if (X(907,910) || X(944,948)) return false;
+        return X(861,999) && Y(171,548) && !Y(298,302) && !Y(376,380) && !Y(456,460);
     }
     case 36: { // bedchamber
         float dx=std::abs(x-625);
-        return dx<119 && y<469 && (y>=208 || sq(dx+21)+sq(208-y)<sq(141.f));
+        return dx<118 && y<468 && (y>=208 || sq(dx+21)+sq(208-y)<sq(140.f));
     }
+    case 37: // croft, sloping sea window
+        return x>1285-.017f*(y-80) && Y(78-.18f*(x-1278),522+.126f*(x-1278));
+    case 38: { // open linen-room casement, outer reveal on the right
+        if (X(113,351)) return Y(81+.213f*(x-113),474-.045f*(x-113));
+        float u=x+.006f*y;
+        return (between(u,69,78) || between(u,86,95)) && Y(74,461+.24f*(x-71)) &&
+               !Y(181-.66f*(x-71),196-.66f*(x-71)) && !Y(321-.24f*(x-71),334-.24f*(x-71));
+    }
+    case 39: return x>832-.019f*(y-160) &&
+                    Y(162-.14f*(x-829),507+.04f*(x-829));
+    case 40: { // mariner's cottage
+        float u=x-75;
+        return (X(75,260) || X(302,465+.005f*y)) &&
+               (Y(63+.087f*u,263+.040f*u) || Y(277+.034f*u,485-.017f*u));
+    }
+    case 41: { // piano at the bottom of the left sash
+        float u=x-309;
+        float v=x-.005f*y;
+        return (between(v,309,401.5f) || between(v,430,512)) &&
+               (y<4+.104f*u || Y(12+.104f*u,161+.055f*u) ||
+                Y(167+.054f*u,312+.007f*u) || Y(317+.009f*u,467-.032f*u));
+    }
+    case 42: { // newsroom, desk lamp and typewriter
+        float u=x-1036;
+        if (y<87-.068f*u) return X(1037,1482) && !(X(1223,1251) && y>67);
+        if (!X(1034-.012f*(y-104),1481-.021f*(y-77)) ||
+            !Y(103-.061f*u,393+.041f*u)) return false;
+        if (x>1422 && Y(150,244) && sq((x-1527)/105)+sq((y-244)/94)<1) return false;
+        return (x<1358 || y<403) && (x<1378 || y<391) && (x<1423 || y<378);
+    }
+    case 43: { // chapel, skewed arch seen from the side
+        if (!X(263-.012f*(y-139),463-.006f*(y-231)) || y>653-.108f*(x-257))
+            return false;
+        if (x<322) return y>170 || sq(x-322)+sq(y-170)<sq(63.f);
+        return y>249 || sq(x-322)+sq(y-249)<sq(143.f);
+    }
+    case 44: return X(1348-.004f*(y-185),1498) &&
+                    Y(185-.124f*(x-1347),539+.039f*(x-1347));
+    case 45: return sq((x-566.5f-.009f*(y-357))/183)+sq((y-357)/192)<1;
+    case 46: { // Moroccan garden arch
+        // The two sides of the arch are foreshortened by different amounts.
+        float left=sq(std::max(0.f,207-y)/187), right=sq(std::max(0.f,196-y)/170);
+        return y<482 && X(1222+126*left,1486-right*(64+54*right));
+    }
+    case 47: { // desert, sunlit rim of the leather chair
+        if (x>773 || !Y(13+.118f*x,505-.037f*x)) return false;
+        if (x<36) return x<6+.25f*std::max(0.f,y-484) || y<454+.016f*sq(36-x);
+        if (x<125) return y<429+.28f*(125-x);
+        if (x<177) return y<427+.0038f*sq(x-151);
+        if (x<248) return y<429+.18f*(x-177);
+        return y<(x<260 ? 442+.65f*(x-248) : 450+2.2f*(x-260));
+    }
+    case 48: return (X(1219,1347) || X(1366,1515)) &&
+                    (Y(184-.066f*(x-1215),318-.026f*(x-1215)) ||
+                     Y(333-.017f*(x-1215),467+.016f*(x-1215)));
     default: return false;
     }
 }

@@ -19,7 +19,7 @@ _build_lock = threading.Lock()
 def module():
     """Build only from the shipped sources and install atomically in the cache."""
     sources = ['scenery.cpp', 'frame.hpp', 'scenes.hpp', 'scintillation.hpp',
-               'canopy.hpp', 'weather_scene.hpp', 'panes.hpp']
+               'canopy.hpp', 'weather_scene.hpp', 'panes.hpp', 'glazing.hpp', 'window_aurora.hpp']
     digest = hashlib.sha256(b''.join((ROOT / f).read_bytes() for f in sources)).hexdigest()[:16]
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
     folder = cache.absolute() / 'Embercut' / ('scenery-' + digest)
@@ -44,7 +44,7 @@ def module():
 
 
 def _exterior(index, view, w, h):
-    if view == 'original' or not (index == 4 or index >= 15):
+    if view == 'original' or not (index == 4 or 15 <= index <= 48):
         return None
     if __package__:
         from . import window_view
@@ -62,6 +62,7 @@ def filter_expression(index, settings, offset, speed, directory=None, clip_index
               float(settings['atmosphere']), int(settings['mode']), int(settings['weather']),
               float(settings['intensity']), float(offset), float(speed))
     outside = _exterior(index, settings.get('view', 'original'), sw, sh)
+    slot = -1
     if outside:
         image, motion, strength, atmosphere = outside
         slot = int(clip_index)
@@ -69,7 +70,7 @@ def filter_expression(index, settings, offset, speed, directory=None, clip_index
             header = f'{image.width()} {image.height()} {motion} {strength} {atmosphere}\n'
             stream.write(header.encode('ascii'))
             stream.write(image.constBits())
-        values += (slot,)
+    values += (slot, int(settings.get('aurora', 0)), float(settings.get('aurora_strength', .72)))
     return f"frei0r=filter_name={MODULE}:filter_params=" + '_'.join(map(str, values))
 
 
@@ -85,7 +86,7 @@ def _library():
     lib.scene_destroy.argtypes = [ptr]
     lib.scene_destroy.restype = None
     lib.scene_frame.argtypes = [ptr, ptr, ptr, ctypes.c_double, ctypes.c_float, ctypes.c_float,
-                               integer, integer, ctypes.c_float]
+                               integer, integer, ctypes.c_float, integer, ctypes.c_float]
     lib.scene_frame.restype = integer
     return lib
 
@@ -115,11 +116,11 @@ class Preview:
             raise RuntimeError('Could not prepare the scene preview.')
         weakref.finalize(self, self._lib.scene_destroy, self._ptr)
 
-    def frame(self, t, strength, atmosphere, mode, weather=0, intensity=0.):
+    def frame(self, t, strength, atmosphere, mode, weather=0, intensity=0., aurora=0, aurora_strength=.72):
         from PySide6.QtGui import QImage
         output = QImage(self._source.size(), QImage.Format_RGBA8888)
         if output.isNull() or not self._lib.scene_frame(self._ptr, _pixels(self._source),
                                                        _pixels(output), t, strength, atmosphere,
-                                                       mode, weather, intensity):
+                                                       mode, weather, intensity, aurora, aurora_strength):
             raise RuntimeError('Could not draw the scene preview.')
         return output

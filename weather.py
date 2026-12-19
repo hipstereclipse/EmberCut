@@ -25,11 +25,13 @@ PHOTOS = {key: scenery.BY_KEY[key] for key in window_view.VIEWS if key in scener
 GALLERIES = {
     'Classic views & import': [key for key in VIEWS if key not in PHOTOS],
     'Forests & night skies': [key for key, s in PHOTOS.items() if s.group in ('Forests', 'Night skies')],
-    'Christmas, land & water': [key for key, s in PHOTOS.items() if s.group not in ('Forests', 'Night skies')],
+    'Christmas, land & water': [key for key, s in PHOTOS.items() if s.group in ('Christmas', 'Land & water') and s.index<=14],
+    'City, countryside & coast': [key for key, s in PHOTOS.items() if s.index>=49],
 }
 WEATHER = {'none': 'Clear', 'snow': 'Snow', 'rain': 'Rain', 'fog': 'Fog',
            'blizzard': 'Blizzard', 'storm': 'Storm'}
 DEFAULTS = dict(view='original', weather='snow', intensity=54, custom='')
+DEFAULT_AURORA_STRENGTH = 72
 FRAMES = 384
 
 
@@ -56,11 +58,16 @@ def _custom(path):
     return str(file)
 
 
-def _command(room, view, weather, intensity, custom, output, still):
+def _command(room, view, weather, intensity, custom, output, still, *,
+             aurora=0, aurora_strength=DEFAULT_AURORA_STRENGTH):
     if room not in ROOMS or view not in VIEWS or weather not in WEATHER:
         raise ValueError('Choose a room, view and weather condition from the available options.')
     if type(intensity) is not int or not 0 <= intensity <= 100:
         raise ValueError('Choose a weather intensity from 0 to 100.')
+    if type(aurora) is not int or not 0 <= aurora < len(scenery.AURORAS):
+        raise ValueError('Choose an available aurora color.')
+    if type(aurora_strength) is not int or not 0 <= aurora_strength <= 100:
+        raise ValueError('Choose an aurora brightness from 0 to 100.')
     renderer = util.LIB / 'window' / 'compose'
     if not renderer.is_file() or not os.access(renderer, os.X_OK):
         raise RuntimeError('Window renderer unavailable. Check the installation of library/window/compose.')
@@ -77,8 +84,12 @@ def _command(room, view, weather, intensity, custom, output, still):
         if not source.is_file():
             raise RuntimeError('This landscape is missing. Choose another view or check the library.')
         background = str(source)
-    return [str(renderer), str(foreground), background, weather, str(intensity),
-            str(output)] + (['--still'] if still else [])
+    args = [str(renderer), str(foreground), background, weather, str(intensity), str(output)]
+    if aurora:
+        args.extend(['--aurora', str(aurora), str(aurora_strength)])
+    if still:
+        args.append('--still')
+    return args
 
 
 class Cancelled(RuntimeError):
@@ -138,12 +149,14 @@ def _run(args, cancelled, progress):
 
 
 def compose(room, view='original', weather='snow', intensity=54, custom='', *,
+            aurora=0, aurora_strength=DEFAULT_AURORA_STRENGTH,
             still=False, cancelled=lambda: False, progress=lambda value: None):
     """Produce a preview QImage or an absolute path to a new 16-second video."""
     final = None if still else Path(util.fresh('Window', 'mp4'))
     with tempfile.TemporaryDirectory(prefix='.embercut-window-', dir=None if still else final.parent) as folder:
         output = Path(folder) / ('preview.png' if still else 'loop.mp4')
-        args = _command(room, view, weather, intensity, custom, output, still)
+        args = _command(room, view, weather, intensity, custom, output, still,
+                        aurora=aurora, aurora_strength=aurora_strength)
         _run(args, cancelled, progress)
         if cancelled():
             raise Cancelled()
@@ -288,7 +301,6 @@ class WeatherDialog(QDialog):
         if not isinstance(self.weather, str) or self.weather not in WEATHER:
             self.weather = DEFAULTS['weather']
         self.custom = current.get('custom') if isinstance(current.get('custom'), str) else ''
-        initial = current.get('intensity', DEFAULTS['intensity'])
         self.preview_job = self.job = None
         self.closed = False
         self.ticket = 0
@@ -296,7 +308,7 @@ class WeatherDialog(QDialog):
         self.timer.timeout.connect(self.render_preview)
         self.setWindowTitle('Window view & weather  ·  Embercut')
         self.setWindowFlag(Qt.WindowMaximizeButtonHint)
-        self.build(initial if type(initial) is int else DEFAULTS['intensity'])
+        self.build(current)
         area = self.screen().availableGeometry()
         self.resize(min(1140, area.width()-22), min(704, area.height()-60))
         self.update_room()
@@ -304,7 +316,7 @@ class WeatherDialog(QDialog):
         self.update_custom()
         self.schedule(now=True)
 
-    def build(self, initial):
+    def build(self, current):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
@@ -330,6 +342,9 @@ class WeatherDialog(QDialog):
         line.addWidget(self.preview, 1)
         self.panel, stack = style.box(margin=12, gap=8, style='panel')
         self.panel.setFixedWidth(238)
+        self.panel.setStyleSheet('QSlider::sub-page:horizontal:disabled{background:#545965;}'
+                                 'QSlider::handle:horizontal:disabled{background:#777f8c;}'
+                                 'QSpinBox:disabled{color:#858b97;}')
         line.addWidget(self.panel)
         stack.addWidget(style.label('Weather', 'title'))
         grid = QGridLayout()
@@ -354,31 +369,51 @@ class WeatherDialog(QDialog):
             button.clicked.connect(lambda checked, k=kind: self.set_weather(k))
             self.condition_group.addButton(button)
             self.conditions[kind] = button
-            grid.addWidget(button, i//2, i%2)
+            grid.addWidget(button, i//3, i%3)
         self.conditions[self.weather].setChecked(True)
         stack.addLayout(grid, 1)
-        controls, row = style.box(True)
-        row.addWidget(style.label('Intensity'))
-        row.addStretch()
-        self.intensity = QSpinBox()
-        self.intensity.setAccessibleName('Weather intensity percent')
-        self.intensity.setRange(0, 100)
-        self.intensity.setSuffix('%')
-        self.intensity.setButtonSymbols(QSpinBox.NoButtons)
-        self.intensity.setAlignment(Qt.AlignRight)
-        self.intensity.setFixedWidth(76)
-        self.intensity.setKeyboardTracking(False)
-        self.intensity.setValue(initial)
-        row.addWidget(self.intensity)
-        stack.addWidget(controls)
-        self.slider = QSlider(Qt.Horizontal)
-        self.slider.setAccessibleName('Weather intensity')
-        self.slider.setRange(0, 100)
-        self.slider.setValue(self.intensity.value())
-        self.slider.valueChanged.connect(self.intensity.setValue)
-        self.intensity.valueChanged.connect(self.slider.setValue)
-        self.intensity.valueChanged.connect(lambda _: self.schedule())
-        stack.addWidget(self.slider)
+
+        def percent(label, name, key, default):
+            controls, row = style.box(True)
+            row.addWidget(style.label(label))
+            row.addStretch()
+            spin = QSpinBox()
+            spin.setAccessibleName(name + ' percent')
+            spin.setRange(0, 100)
+            spin.setSuffix('%')
+            spin.setButtonSymbols(QSpinBox.NoButtons)
+            spin.setAlignment(Qt.AlignRight)
+            spin.setFixedWidth(76)
+            spin.setKeyboardTracking(False)
+            value = current.get(key)
+            spin.setValue(min(100, max(0, value)) if type(value) is int else default)
+            row.addWidget(spin)
+            stack.addWidget(controls)
+            slider = QSlider(Qt.Horizontal)
+            slider.setAccessibleName(name)
+            slider.setRange(0, 100)
+            slider.setValue(spin.value())
+            slider.valueChanged.connect(spin.setValue)
+            spin.valueChanged.connect(slider.setValue)
+            spin.valueChanged.connect(lambda _: self.schedule())
+            stack.addWidget(slider)
+            return spin, slider
+
+        self.intensity, self.slider = percent('Intensity', 'Weather intensity', 'intensity', DEFAULTS['intensity'])
+        stack.addWidget(style.line())
+        colors, row = style.box(True)
+        row.addWidget(style.label('Aurora', 'title'))
+        self.aurora = style.combo(list(scenery.AURORAS))
+        self.aurora.setAccessibleName('Aurora')
+        self.aurora.setToolTip('Animate northern lights behind the weather in any window view')
+        palette = current.get('aurora')
+        if type(palette) is int and 0 <= palette < self.aurora.count():
+            self.aurora.setCurrentIndex(palette)
+        self.aurora.currentIndexChanged.connect(lambda _: self.schedule())
+        row.addWidget(self.aurora, 1)
+        stack.addWidget(colors)
+        self.aurora_strength, self.aurora_slider = percent(
+            'Brightness', 'Aurora brightness', 'aurora_strength', DEFAULT_AURORA_STRENGTH)
         stack.addWidget(style.line())
         self.detail = style.button('Window detail', self.zoom, 'flat', 'expand',
                                    tip='Look closely at the window in the preview')
@@ -396,7 +431,8 @@ class WeatherDialog(QDialog):
         self.caption.setTextFormat(Qt.PlainText)
         self.caption.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         row.addWidget(self.caption, 1)
-        self.restore = style.button('Reset', self.reset, 'flat', 'undo', tip='Restore original view and snow')
+        self.restore = style.button('Reset', self.reset, 'flat', 'undo',
+                                    tip='Restore original view and snow, turn off aurora')
         row.addWidget(self.restore)
         layout.addWidget(titles)
         self.gallery, gallery = style.box(True, gap=8)
@@ -497,6 +533,8 @@ class WeatherDialog(QDialog):
         self.show_gallery()
         self.conditions[self.weather].setChecked(True)
         self.intensity.setValue(DEFAULTS['intensity'])
+        self.aurora.setCurrentIndex(0)
+        self.aurora_strength.setValue(DEFAULT_AURORA_STRENGTH)
         self.schedule(now=True)
 
     def zoom(self):
@@ -504,8 +542,11 @@ class WeatherDialog(QDialog):
         self.preview.update()
 
     def settings(self):
-        return dict(view=self.view, weather=self.weather, intensity=self.intensity.value(),
-                    custom=self.custom if self.view == 'custom' else '')
+        settings = dict(view=self.view, weather=self.weather, intensity=self.intensity.value(),
+                        custom=self.custom if self.view == 'custom' else '')
+        if self.aurora.currentIndex():
+            settings.update(aurora=self.aurora.currentIndex(), aurora_strength=self.aurora_strength.value())
+        return settings
 
     def cancel_preview(self):
         self.ticket += 1
@@ -520,6 +561,8 @@ class WeatherDialog(QDialog):
         self.cancel_preview()
         self.slider.setEnabled(self.weather != 'none')
         self.intensity.setEnabled(self.weather != 'none')
+        self.aurora_strength.setEnabled(self.aurora.currentIndex() > 0)
+        self.aurora_slider.setEnabled(self.aurora.currentIndex() > 0)
         label = Path(self.custom).name if self.view == 'custom' else VIEWS[self.view]
         if self.view == 'custom':
             label += '   ·   Click the image again to replace it'

@@ -4,6 +4,26 @@
 
 Start with **Project menu → Open firelight example** for a 12-second exercise. The project menu is the three-line button next to the Embercut logo. Use **Ctrl+Shift+S** to keep an editable copy before trying a longer render.
 
+## Extend a scene to hours
+
+Right-click a video clip on **V1** or **V2** and choose **Extend to X hours…**. Pick a preset or enter the new total in decimal hours. For example, enter **1.5** for a 90-minute scene. Review the resulting scene and timeline lengths, then choose **Extend scene**. The 12-hour timeline limit includes the other clips. **Use remaining time** fills the available space.
+
+Embercut loops the source at its current speed. Matching layers, ambient beds and music queues continue with the picture. Scheduled fire stages and wind keys follow the longer scene. Random visits keep their cadence, while a single flyby or short title keeps its original length. An ending title follows the cut. Later clips and markers move together. **Ctrl+Z** reverses the whole edit. Choose **Export → Timeline only** for one continuous timeline.
+
+## Transition between video clips
+
+Open [Twelve Transitions](../WinterHearth/Twelve-Transitions.ember) and step through its 13 shots. Each cut uses a different effect. [Download the 26-second MP4](https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Twelve-Transitions.mp4) to compare the finished sequence.
+
+![Film burn preview across a cut between Starlit Rockies and Bavarian citadel](transitions.png)
+
+Snap two clips edge to edge on the same video lane. Double-click their cut, or right-click either clip and choose **Transition to next…** or **Transition from previous…**. This works with imported video, stills and generated scenes. Leave a gap or overlap to keep the clips independent.
+
+1. Try **Light dissolve** for subtle changes, **Film burn** for a warm sweep or **Whip pan** for fast motion. Set duration in frames or seconds, choose easing, and adjust direction when available. The preview loops silently. Press **Space** to pause and drag the strip to check individual frames.
+2. Leave **Crossfade audio** on to blend clip sound and matching ambience. Preview the sound with **Space** on the main timeline. A separate music queue continues through the cut.
+3. Choose **Apply transition** for one cut or check **Apply to all** for that lane. Double-click the crossed lines at a cut to change or remove the effect. Save the project to keep these choices.
+
+Each transition straddles the cut without shortening the edit. Its duration ranges from two frames to the shorter of the two clips, up to ten seconds. The renderer uses available source frames beyond the trim. At a file boundary it holds the edge frame and tapers the audio when there is no extra recording to blend. Looping sources can continue moving throughout. The first preview builds the local filter using C++17, OpenMP and FFmpeg with frei0r.
+
 ## Preview before choosing
 
 Open **Props** or **Layers → Preview props**. Hover over a prop or move with the arrow keys to watch a silent loop. Pause or replay as needed. For a candle or fireplace, switch **Firelight simulation** on and off to compare. It starts on for new lights in this browser. **Add prop** places the choice in Layers. **Apply layers** keeps your edits.
@@ -12,43 +32,79 @@ Choose **Flight & timing** for a sky prop. For the other layers, open **Animatio
 
 ## Light a scene and direct the wind
 
-Try **Project menu → Open firelight example**, then press **Space**. Watch the wind change direction and the candle go out at seven seconds. Select the candle or fireplace and open **Firelight & wind** in the Inspector or Layers. Existing projects retain their original animations until you apply simulation settings.
+Try **Project menu → Open firelight example**, then press **Space**. Watch the wind change direction and the candle go out at seven seconds. Select the candle or fireplace and open **Firelight & wind** in the Inspector or Layers. Scene wind, room lighting and cast shadows take effect when you enable simulation.
 
 1. Hover over **Quiet**, **Natural**, **Lively** or **Smoky**. Click to keep a preset. The silent preview shows the complete scene. Use **Close-up** to inspect the flame and **Original** to compare the saved look. **New variation** picks a different repeatable pattern.
 2. Adjust **Room light**, **Light reach** and **Cast shadows**. Change **Density** for the amount of smoke, **Linger** for its lifetime from 0.5 to 12 source seconds, and **Turbulence** for curling. At normal speed a second of source time is one timeline second. A candle's **Snuff at** field uses timeline seconds. **At playhead** sets the cue at the current position. Leave time inside the clip for the trail to disperse.
 3. **Scene wind** controls every simulated fire. Drag strength left or right, then adjust gusts and their interval. Choose **Add key**, click another time on the graph, and change strength to create a second key. Drag points to retime them. The first and last values hold outside the curve. Use the checkbox under the presets to enable simulation on other visible candles and fireplaces in one edit.
-4. Choose **Apply firelight**. If you started in Layers, finish with **Apply layers**. Wind and fire settings are stored in the project and follow undo and redo. Turn off **Simulate this candle** or **Simulate this fireplace** to restore the original animations and smoke choices.
+4. Choose **Apply firelight**. If you started in Layers, finish with **Apply layers**. Wind and fire settings are stored in the project and follow undo and redo. Turn off **Simulate this candle** to restore the original wick animation. Turn off **Simulate this fireplace** to return to the smoke preset and local firelight.
 
 ![Candle controls, snuff cue and wind keyframes in the Firelight dialog](firelight.png)
 
-Firelight uses the same native filter for playback, frame capture and export. A candle has a procedural flame. Fireplace motion uses wind deflection inside the existing firebox animation. The filmed iron grate keeps its recorded flame motion. Particle trails follow past wind and fuel, and a cooling burn gradually loses light. Illumination affects the source and layers below it. Soft shadows use the silhouettes of separate props projected onto a local surface. This is a 2D compositor, so objects painted into a background have no independent depth or shadow geometry.
+Firelight uses the same native filter for playback, frame capture and export. During playback, Embercut softens fine detail in large fireplace close-ups to keep the motion smooth. Click a frame on the timeline to inspect the bark and flame edges at the preview resolution. Exports retain full detail. A candle has a procedural flame. Wood fires respond to changing drafts as hot gases rise. Smoke curls and disperses above the wood, and sparks leave short trails. The filmed iron grate keeps its recorded flame motion. Particle trails follow past wind and fuel, and a cooling burn gradually loses light. Illumination affects the source and layers below it. Soft shadows use the silhouettes of separate props projected onto a local surface. This is a 2D compositor, so objects painted into a background have no independent depth or shadow geometry.
 
-On Linux, simulation requires FFmpeg with the frei0r filter and a C++17 compiler for the first build. Run `python3 firelight.py` to prebuild. Embercut caches the native filter under the user's XDG cache directory and rebuilds it when its sources change. On a slower machine, allow time for the first preview to start. The original animation mode does not use this filter.
+On Linux, the native fire renderer requires FFmpeg with the frei0r filter and a C++17 compiler with OpenMP for the first build. Run `python3 firelight.py` to prebuild. Embercut caches the native filter under the user's XDG cache directory and rebuilds it when its sources change. On a slower machine, allow time for the first preview to start. If the compiler or filter is unavailable, fireplaces with simulation disabled use the bundled animation clips.
+
+## Choose a mantel and firewood
+
+[Open the 36-second comparison](../WinterHearth/Mantels-and-Embers.ember) with **Ctrl+O**. Each room cuts to a close-up of the logs breaking apart. Jump to 00:30 for the glowing coals.
+
+Open **Props → Mantels**. Select **Close-up** to inspect the grain, then pick a species under **Wood**. **Auto** follows the mantel. A specific wood stays selected as you compare designs.
+
+| Mantel | Automatic pairing | Detail to look for |
+| --- | --- | --- |
+| Chestnut & brick | Shagbark hickory | Torn fibers and a knot in the split face |
+| Calacatta marble | Black cherry | Fine growth rings and cracks in the cut ends |
+| Walnut & tile | Red cedar | Shaggy bark around pale, angled splits |
+
+To change an existing fireplace, select its layer in **Layers** and use the mantel menu. In a room with built-in masonry, keep **Firebox insert** and change **Wood**. For a scheduled fire, select the wood in **Burn schedule** instead.
+
+Choose **Glowing embers** for a bed of coals or **Keep glowing embers** to hold the warmth after a scheduled burn. In **Firelight & wind**, enable simulation and adjust **Ember glow** from 0 to 200% without changing the flame height. Try a gentle draft and watch separate pockets brighten under the ash. When a log lands, nearby coals flare briefly and reflect off the ledge. **Cool to black** lets the glow die away.
+
+The new wood textures and animated glow use the native renderer. If the renderer is unavailable and simulation is off, hickory, cherry and cedar fall back to the original oak, birch and pine animations. [View the artwork and prompts](../hearth/PROMPTS.md).
+
+[Compare the mantels, grain and ember bed side by side](mantels-and-embers.jpg)
 
 ## Program a fireplace
 
-1. In **Layers** (Ctrl+L), select the fireplace on the canvas or in the layer stack. Pick the Yule, Gothic or granite surround. You can change the surround later without losing its burn settings.
-2. Open **Burn schedule**. Choose birch, pine or oak first. Switching wood redistributes the existing total time. Choose a preset from 30 minutes to 12 hours, enter hours, minutes and seconds, or select **Fit clip**. Edit any individual phase to change the total.
-3. Select a phase in the chart or choose **Preview in 30 s** to see the whole progression silently. The preview compresses the fuel schedule and leaves the flames moving at their regular speed. Changes stop the preview. Set flame level from 10% to 150%. Original mode offers five smoke motions and a density control. Simulated fires use the particle settings in **Firelight & wind**.
-4. Choose **Keep glowing embers** or **Cool to black**. The last state holds if the clip outlasts the fire. **Match fire sound to the burn** raises and lowers a library fire recording that starts with this hearth. Wind and music keep their own levels.
-5. Leave **Extend the clip and timeline** on for a long fire. It extends the ending picture, ambient beds and props that reach the end of the project. Shorter titles keep their timing. Choose **Apply schedule**, then **Apply layers**. Right-click the fireplace on T1 and use **Jump to fire stage** to review a phase in the complete scene with sound.
-6. Use **Export → Timeline only** for a single continuous burn. A full 12-hour render processes over a million frames at 24 fps. Allow plenty of time and tens of gigabytes on the export drive. Choosing a longer **Repeat to** duration starts the entire edit over, including ignition.
+Open [Three wood fires](../WinterHearth/Three-Wood-Fires.ember) in the editor to compare blue over oak, green over birch and violet over pine. Each shot runs for 18 seconds.
 
-![The five stages of the 12-hour oak fire](fire.png)
+1. In **Layers** (Ctrl+L), select the fireplace or firebox insert and open **Burn schedule**. Choose a wood first. Switching wood redistributes the current total. Try a preset, enter a total or choose **Fit clip**.
+2. Edit the six **Duration** fields in hours, minutes, seconds and milliseconds. **Smolder** sets how long the wood warms before the first flames. **Flame rise** sets how long those flames take to reach full height. Adjust **Full blaze**, **Log collapse**, **Glowing coals** and **Cooling** independently. Choose **Keep glowing embers** or **Cool to black** for the finish.
+
+   Set **Smolder** to zero for an immediate rise. **Start at full blaze** transfers both opening durations to the blaze, keeping later stages in place. Clear it to restore the opening. Older projects keep their original ignition timing.
+3. Select **Flame color** and leave **Color mix** at 100% for color throughout the flame. Lower it to blend in amber. **Aurora** shifts between colors. The native renderer lights the bark, stone and smoke with the flame. Use **Firelight & wind** for room lighting and particle smoke. For a steady fire, choose any of the six woods in Layers and use its **Flame color** menu.
+4. Turn on **Match fire sound to the burn** to shape the roar and crackles of a library fire recording that starts with this hearth. If there is no matching recording, **Add Quiet Hearth and match the burn** adds an editable audio clip when you apply the schedule. **Log breaks** adjusts the stereo snaps, impacts and falling fragments independently. Set it to zero for the recording alone. The recording’s mute, volume, fades and EQ apply to both.
+
+   Select a phase for a still or use **Preview in 30 s** to watch and hear the whole burn. The preview changes the stage lengths while the flames move at normal speed. Editing a setting stops playback.
+5. Leave **Extend the clip and timeline** on for a long fire. It extends the ending picture, ambient beds and props that reach the end of the project. Shorter titles keep their timing. Choose **Apply schedule**, then **Apply layers**. Right-click the fireplace on T1 and use **Jump to fire stage** to review a phase in the complete scene with sound.
+6. Use **Export → Timeline only** for a single continuous burn. A full 12-hour render processes over a million frames at 24 fps. Allow plenty of time and tens of gigabytes on the export drive. Choosing a longer **Repeat to** duration restarts the entire edit with the selected opening stage.
+
+![Blue oak fire with six timed stages and controls for color and log sounds](fire-progression.png)
 
 [View the compressed burn preview](live.png) · [Inspect the overnight timeline](overnight.png)
 
 The [overnight example](../WinterHearth/Winter-Chamber-12h.ember) reaches full flame at 01:19:30, begins to collapse at 06:00:00, reaches coals at 07:33:00 and starts cooling at 10:48:00. It ends with warm embers. This is an editable 12-hour timeline. The [24-second demo](https://github.com/hipstereclipse/EmberCut/releases/download/media-v1/Fire-Progression.mp4) uses birch.
 
-Each species has 1,145 simulated fuel poses. Grain, surface cracks, ash, thickness and the placement of individual pieces affect how the wood chars, breaks apart and settles. The renderer times these poses once across the burn. Firelight, flames, smoke, room motion, animal actions and recordings use shorter repeating sources. For a steady fire, turn **Use burn schedule** off and select a wood loop, glowing coals, an empty grate or the [filmed iron grate](../library/props/credits.md).
+The native renderer uses a separate high-resolution texture for each of the six woods. As the bark chars, cracks brighten, the logs shift and break apart, and the exposed coals cool under ash. You can jump to any frame of a long burn without playing it from the start. For a steady fire, turn **Use burn schedule** off and select a wood species, glowing coals, an empty grate or the [filmed iron grate](../library/props/credits.md).
 
 ## Browse the scene collection
 
-Choose **Generate → Browse 36 scenes**. The gallery previews a moving shot. Filter by collection, select **Glacier chalet**, and change the window view. Try a different wood or a holiday decoration, then choose **New variation** to change the timing of the motion. Check **Replace timeline** before adding a scene. Leave it off to keep your existing edit.
+Choose **Project menu → Open scene sampler** for twelve four-second shots. Pause at 00:24 to edit the astronomer's tower. Select the room on **V1** to change the view through the windows, or the fire on **T1** to change the wood.
+
+![Astronomer's tower above the twelve-shot timeline in the scene sampler](sampler.png)
+
+Choose **Generate → Browse 54 scenes**. Filter by collection or fireplace position, then select **Glacier chalet** to watch a silent preview. Choose **New variation** to change the motion. **Replace timeline** starts a fresh edit. Leave it unchecked to append the scene.
 
 ![Glacier chalet and its window, firewood, décor and snow controls in the scene browser](scenes.png)
 
-Use **Add scene**, then select the room on **V1** for **Window & holiday décor** or select the firebox on **T1** to edit the fire. A fireplace scene pairs the picture with a full fire recording. For a shorter visual loop, try **Firefly meadow** or **Midnight fjord**. Select the new V1 clip and use **Motion & weather** to change the loop.
+**Frame the fireplace.** The 34 fireplace rooms have a separate fire layer. Filter for a left, center, right or angled fireplace. **Mirror room** moves the fire and garland with the room. Mirror before splitting the clip and keep the V1 camera fixed in a 16∶9 project so the layers stay aligned. The **Holiday** menu adds one of six garlands as an editable T1 image.
+
+**Change the view.** In a fireplace room or **Christmas Eve**, keep the original landscape, select one of 18 animated exteriors or four classic stills, or import a local PNG or JPEG. Windows in the same room share a continuous view. Try the [five-room aurora project](../WinterHearth/Aurora-Through-the-Glass.ember) to see how the glass frames the sky.
+
+For northern lights, try **Starlit Rockies** under **Outside** and select **Emerald**, **Violet** or **Ice blue** under **Aurora**. Adjust **Brightness** independently of the weather, or set the weather to **Clear**. **New variation** changes how the lights move. This 16-second loop works with the original view, a library scene or a custom image. Dark, open skies show it best. **Off** leaves lights already in the landscape intact.
+
+Use **Add scene**, then select the room on **V1** for **Window, weather & décor** or select the firebox on **T1** to edit the fire. A fireplace scene pairs the picture with a full fire recording. For a shorter visual loop, try **Firefly meadow** or **Midnight fjord**. Select the new V1 clip and use **Motion & weather** to change the loop.
 
 ## Build and animate a room
 
@@ -56,7 +112,7 @@ Choose **Build editable winter room** or **Build alpine cabin** in the project m
 
 ![Positioning a fireplace in the winter chamber](layers.png)
 
-- **Window & weather** changes the exterior in either room. Keep its original view, choose Arctic lights, Forest at dawn, Moonlit Alps or Coastal sunset, or supply a local PNG or JPEG. Choose clear, snow, rain, fog, blizzard or storm. Adjust intensity from 0 to 100. The editor creates a 16-second room clip when you apply it.
+- **Window & weather** changes the exterior in either room. Choose a view or supply a local PNG or JPEG. Set **Aurora** and **Brightness** separately from weather intensity. Use **Window detail** to inspect the frame. **Apply view** renders a new 16-second room clip. Reapply an older classic view to use the new frame blending.
 - **Animation sequence** assigns up to 12 actions to one prop, image or title. Set the state, motion, strength and number of six-second cycles for each action. Layer speed ranges from 0.5× to 2×. Sequences repeat until their clip ends. Split a clip to change actions at a specific time.
 - The [cat](cat.png) can sleep, twitch an ear, flick its tail or nestle. Plants, linen and velvet have gentle and gust states. Candles can flicker or hold still. Other layers can sway, lift, drift, rise and settle or pulse in brightness. Scheduled fireplaces use the separate one-way control above. Press **Space** on the main timeline to review motion and audio together.
 

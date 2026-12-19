@@ -1,6 +1,7 @@
 #pragma once
 #include "frame.hpp"
-#include "panes.hpp"
+#include "glazing.hpp"
+#include "window_aurora.hpp"
 #include <random>
 
 namespace scenery {
@@ -19,7 +20,9 @@ struct Particle { float x,y,z,phase,speed,size; };
 // The same coordinates are used at every resolution. Indoor precipitation
 // lives behind the glass, including behind the foreground furniture.
 class Weather {
-    int w,h,scene;
+    int w,h,scene,variation;
+    Aperture box{};
+    std::vector<int> edges;
     std::vector<uint8_t> window;
     std::array<float,64*64> noise;
     float sample(float x,float y) const {
@@ -30,16 +33,42 @@ class Weather {
     }
 public:
     std::vector<Particle> motes;
-    Weather(const Pixel* src,int width,int height,int id,int seed) : w(width), h(height), scene(id) {
+    Weather(const Pixel* src,int width,int height,int id,int seed)
+        : w(width), h(height), scene(id), variation(seed) {
         std::minstd_rand rng(1789+seed*37+scene);
         auto unit=[&](){return std::generate_canonical<float,23>(rng);};
         for(auto& p:noise) p=unit()-.5f;
         for(int i=0;i<5800;++i) motes.push_back({unit(),unit(),sq(unit()),unit(),unit(),unit()});
-        if(scene==4 || scene>=15) {
-            window.resize(w*h);
-            for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
-                float u=(x+.5f)/w,v=(y+.5f)/h;
-                window[y*w+x]=glass(scene,u,v) && glassDetail(scene,u,v,src[y*w+x]);
+        if(scene==4 || (scene>=15 && scene<=48)) {
+            box=bounds(id,w,h);
+            glassMask(window,box,src,w,h,id);
+            for(int y=box.top;y<box.top+box.height;++y)
+                for(int i=y*w+box.left;i<y*w+box.left+box.width;++i)
+                    if(window[i] && window[i]<255) edges.push_back(i);
+        }
+    }
+
+    Aperture aperture() const { return box; }
+    const std::vector<uint8_t>& mask() const { return window; }
+
+    void softenEdges(const Pixel* src,Pixel* dst) const {
+        for(int i:edges) {
+            auto& p=src[i];
+            tint(dst[i],1-window[i]/255.f,p.r,p.g,p.b);
+        }
+    }
+
+    void northernLights(Pixel* dst,float t,int palette,float strength) const {
+        if(!box.width) return;
+        northern::Aurora sky(palette,strength,variation,t);
+        if(!sky.active()) return;
+        sky.mask(dst+box.top*w+box.left,w,box.width,box.height);
+        for(int y=0;y<box.height;++y) {
+            float v=(y+.5f)/box.height;
+            if(v>=.54f) break;
+            for(int x=0;x<box.width;++x) {
+                int i=(box.top+y)*w+box.left+x;
+                if(window[i]) sky.illuminate(dst[i],(x+.5f)/box.width,v);
             }
         }
     }
@@ -71,6 +100,13 @@ public:
                     weight=.52f*ease((u-.52f)*9)*ease((.94f-u)*9)*ease((.84f-v)*3);
                 } else if(scene==11) {
                     weight=.36f*ease(1-std::abs(v-.65f)*5)*ease(1-std::abs(u-.5f)*2.4f);
+                } else if(scene==51) {
+                    // The two valleys pass behind the central castle and headland.
+                    float slope=std::abs(u-.511f);
+                    weight=.47f*ease(1-std::abs(v-.32f-.34f*slope)*3.3f)
+                                *ease((slope-.02f-.26f*std::max(0.f,v-.16f))*20);
+                } else if(scene==52) {
+                    weight=.26f*ease(1-std::abs(v-.48f)*4.4f)*ease(1-std::abs(u-.51f)*3.8f);
                 } else {
                     float ridge=u<.47f ? .39f-.07f*u : .66f-.52f*u;
                     weight=.51f*ease(1-std::abs(v-ridge)*6.8f);
@@ -78,7 +114,7 @@ public:
             }
             grid[j*(nx+1)+i]=amount*weight*ease(.46f+1.65f*d);
         }
-        bool warm=local && scene==14, dusk=scene==11 || scene<=3 || scene==24;
+        bool warm=local && scene==14, dusk=scene==11 || scene<=3 || scene==24 || scene==49 || scene==52;
         float r=warm?255:dusk?108:211, g=warm?156:dusk?133:219, b=warm?71:dusk?156:224;
         for(int y=0;y<h;++y) {
             float gy=float(y)*ny/h;
@@ -93,6 +129,7 @@ public:
                 auto& p=dst[i];
                 // Backlit ground fog is occluded by the dark foreground canopy.
                 if(local && (scene==8 || scene==10)) a*=ease((p.r+p.g+p.b-120.f)/250);
+                if(local && (scene==51 || scene==52)) a*=ease((p.b-p.r-3.f)/23)*ease((p.b-42.f)/75);
                 if(local && scene==14) a*=ease((p.r-66.f)/77);
                 tint(p,a,r,g,b);
             }

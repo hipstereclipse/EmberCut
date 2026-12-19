@@ -225,3 +225,33 @@ Make a single uncropped 16:9 horizontal 2048x1152 photograph. Genuine extreme ph
 ## bakery.png
 
 Make a single uncropped 16:9 horizontal 2048x1152 photograph. Genuine extreme photographic realism. Documentary work of a seasoned interiors photographer on location, 35mm full frame lens at f/5.6. Soft directional existing light, honest in-camera dynamic range, normal ungraded contrast, tactile irregular detail, minute blemishes and traces of domestic life. Let the shadows fall toward black. Restrained natural colors, white balance true to the space. No orange color cast, no illustration or CGI aesthetic, no HDR, no bloom or halation, no perfectly staged showroom symmetry. A quiet candid moment. A functional open fireplace is a dominant subject. IMPORTANT: black empty unlit recessed opening in the fireplace, no flames, no grate, no logs, no screen, no glass doors, the empty dark interior and base of fireplace fully visible, kept clear for inserting real fire and log footage in post. One separate fully visible clear glass window with a view outside, no plants, furniture or objects over the glass. No candles or lit objects near hearth. Nobody in frame. No lettering, logos, signs or borders. A quiet Tyrolean country kitchen before dawn, tiled hearth seen from the side at left, a traditional large soot-black fireplace with broad arched opening and a wood beam above it. In right foreground a half-cut loaf of crusty rye bread on a weathered worktop. A small four pane cottage window in the right wall with an alpine village outside just waking under fresh snow. Flour on the table, an old linen cloth, two copper pans hanging away from window, warm reflected light.
+
+## City, country and coast
+
+Shared brief for these six exteriors
+
+Make a single 16:9 2048x1152 horizontal location photograph. Photographed outdoors, NO interior, NO window or framing, edge to edge. Unusually convincing photojournalism, lifelike as an unretouched RAW photo from an actual place. 50mm full frame prime lens, f/5.6. True natural colors, realistic dynamic range, sharp focus with subtle grain and atmospheric perspective. Understated and real. No oversaturated color grade, no HDR, no bloom, no CGI, no fantasy illustration, no legible text, no people or watermarks. Protected central composition reads well both wide and cropped to middle third.
+
+### midtown.png
+
+An unforgettable late-night New York City skyline from a high floor in Midtown Manhattan, the iconic ivory crown and slim antenna of the Empire State Building at the center of the image rising to about 14% from the top. Dense layered rooftops, dark water towers, specks of tungsten office and apartment lights in old brown brick buildings at different depths, deep indigo evening sky still slightly lighter at the horizon. Just a breath of humidity in the distance, beautiful dark negative spaces. Municipal lights, muted sodium vapor, hints of red aircraft lights. Nothing in front of the view.
+
+### montmartre.png
+
+Paris in a quiet November twilight, overlooking layers of worn zinc rooftops punctuated by terracotta chimney pots, limestone apartment buildings, dormers and scattered lit golden apartment windows. Dense rooftops with the Eiffel Tower in the middle distance very near the center of the shot. A dull pale pearly lavender sky with a faint glow of peach left from sunset, long thin layers of low clouds. Wet slate roofs in cool grey ambient light after a rain shower, tiny glimpses of balconies and oddly placed antennas. The atmosphere of an authentic French arthouse film. No snow, no rain in the air.
+
+### citadel.png
+
+A modest old lived-in medieval stone castle perched on a crag above a steeply wooded river valley in Bavaria at dawn, the weathered grey castle exactly in the center some distance away, a cluster of towers with dark slate conical roofs and small warm window lights. The forest stretches all the way into the foreground at the bottom. Gentle low tendrils of morning fog lie amongst the treetops and partially obscure layered distant hills. Dark autumn fir trees and a few ochre beech trees. Soft natural diffuse light, deep blue-green shadows, low grey sky, believable historical architecture. A photograph from a trail on the opposite mountain, authentic quietly dramatic alpine landscape.
+
+### snowwood.png
+
+An immersive view across real, slightly uneven snowy terrain in a secluded pine forest at blue hour, just after a snowstorm. Intimate depth into the blue forest, near dark spruce branches weighed down with a heavy blanket of white snow at the edges, little firs in the foreground and taller trees fading away in the middle distance. A small log cabin very far away partly obscured by the trees dead center, with two glowing amber windows, a tiny warm spot sheltered in the trees. Soft reflected blue ambient skylight, no direct sun. NO falling snow. Absolute stillness, slightly underexposed. No road or paths.
+
+### skerries.png
+
+A wild Scottish coastline on an overcast evening. A distant working white stone lighthouse with a deep red cap and one tiny warm lantern sits on the weathered black rock headland exactly at center, small croft beside it, band of storm clouds above a shaft of faint pale golden light along a low horizon at 46 percent height. Foreground is entirely open steel-grey sea with faint wind ripples across the entire lower third of image. No land, no rocks, no surf in the bottom third. Moored in silence, dark Atlantic, photograph from a boat, not overly dramatic, salt in the air.
+
+### bellagio.png
+
+Lake Como in late spring just after sunrise, shot from the water. Ochre and blush lakeside villas, green shuttered houses and thin cypresses crowded around a single small stone campanile exactly at center, near shore running horizontally at about 55 percent height. Steep green hills behind fading to soft blue mountains. Pale warm directional sunlight across the village. The bottom 40 percent of the image is a continuous expanse of quiet muted blue-green lake and vertical broken reflections of the real houses stretching nearly to camera. Natural tiny ripples. No boats, no railings, absolutely nothing in foreground.

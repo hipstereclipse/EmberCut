@@ -10,15 +10,17 @@ from util import TRACKS
 import engine
 import behavior
 import flight
-from burn_ui import STAGES
+import transitions
+from transition_fx import STYLES
+from burn_ui import PHASES, phase_ends
 
 def fire_sections(clip):
     """Return only the portions of a burn visible after edits and cuts."""
     origin,offset=clip['start'],clip.get('offset',0)
     pace=clip.get('speed',1)
     start=origin-offset/pace
-    for name,(label,color,_) in STAGES.items():
-        end=start+clip['burn'][name]/pace
+    for (label,color,_), elapsed in zip(PHASES.values(), phase_ends(clip['burn'])):
+        end=origin+(elapsed-offset)/pace
         a,b=max(start,origin),min(end,origin+clip['duration'])
         if b>a:yield a,b,label,color
         start=end
@@ -79,9 +81,15 @@ class Timeline(QWidget):
         self.scroll.valueChanged.connect(self.update)
         self.setFocusPolicy(Qt.StrongFocus)
         self.p={'clips':[],'mix':{},'markers':[]}
+        self.joins={}
+        self.incoming={}
+    def update_joins(self):
+        self.joins=transitions.joins(self.p)
+        self.incoming={j.right:j for j in self.joins.values()}
     def load(self,p,index):
         self.p=p
         self.sel=index
+        self.update_joins()
         for c in p['clips']:
             if c['track']=='T1':continue
             key=(c['path'],c['track'][0])
@@ -157,6 +165,37 @@ class Timeline(QWidget):
         for i,r in self.clips_at(pos):
             return i,'left' if pos.x()<=r.left()+5 else 'right' if pos.x()>=r.right()-5 else 'move'
         return -1,'seek'
+    def join_at(self,pt):
+        track=self.track_at(pt.y())
+        if track not in ('V1','V2') or pt.x()<self.left:return
+        return min((j for i,j in self.joins.items() if self.p['clips'][i]['track']==track
+                    and abs(self.xpos(j.cut)-pt.x())<=(self.join_width(j) if j.settings else 5)),
+                   key=lambda j:abs(self.xpos(j.cut)-pt.x()),default=None)
+    def join_width(self,j):
+        return max(min(10,round(j.maximum*self.scale/2)),round(j.half*self.scale),2)
+    def paint_joins(self,p):
+        for i,j in self.joins.items():
+            if not j.settings:continue
+            x=self.xpos(j.cut)
+            width=self.join_width(j)
+            if x+width<self.left or x-width>self.width():continue
+            lane=self.p['clips'][i]['track']
+            y,h=self.rows[lane]
+            p.save()
+            if self.p['mix'].get(lane,{}).get('off'):p.setOpacity(.4)
+            r=QRect(x-width,y+3,width*2,max(6,h-6))
+            p.setBrush(QColor(17,24,35,185))
+            p.setPen(QPen(QColor('#ffc292'),1))
+            p.drawRoundedRect(r,3,3)
+            p.drawLine(r.topLeft(),r.bottomRight())
+            p.drawLine(r.bottomLeft(),r.topRight())
+            title=STYLES[j.settings['kind']]
+            if r.width()>p.fontMetrics().horizontalAdvance(title)+18 and r.height()>18:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(27,24,25,226))
+                p.drawRoundedRect(r.adjusted(5,(h-22)//2,-5,-((h-22)//2)),3,3)
+                p.setPen(QColor('#ffcca9'));p.drawText(r,Qt.AlignCenter,title)
+            p.restore()
     def paintEvent(self,event):
         p=QPainter(self)
         p.fillRect(self.rect(),'#17191f')
@@ -241,14 +280,22 @@ class Timeline(QWidget):
                     if stop-x>text_width+16 and x>x0+180 and r.height()>=18:
                         p.setPen(QColor('#f8f5f0'))
                         p.drawText(QRect(x,r.top(),stop-x,r.height()-4),Qt.AlignCenter,stage)
-            width=min(270,max(0,r.right()-x0-14))
+            edge=r.right()
+            if k.startswith('V'):
+                before,after=self.incoming.get(i),self.joins.get(i)
+                if before and before.settings:
+                    x0=max(x0,r.left()+self.join_width(before))
+                if after and after.settings:
+                    edge-=self.join_width(after)
+            width=min(270,max(0,edge-x0-14))
             level=''
             if k.startswith('A') and width>100:
                 level='   ·   '+('Muted' if c.get('muted') else f"{c.get('volume',1):.0%}")
             name=p.fontMetrics().elidedText(name,Qt.ElideRight,width-p.fontMetrics().horizontalAdvance(level))+level
             nr=QRect(x0+3,r.y()+2,p.fontMetrics().horizontalAdvance(name)+13,min(r.height()-3,18))
-            p.setPen(Qt.NoPen);p.setBrush(QColor(16,21,31,195));p.drawRoundedRect(nr,3,3)
-            p.setPen(QColor('#f3f6fa'));p.drawText(nr,Qt.AlignCenter,name)
+            if width>0:
+                p.setPen(Qt.NoPen);p.setBrush(QColor(16,21,31,195));p.drawRoundedRect(nr,3,3)
+                p.setPen(QColor('#f3f6fa'));p.drawText(nr,Qt.AlignCenter,name)
             if c.get('playlist'):
                 for t in c.get('cuts',[]):
                     x=self.xpos((t-c.get('offset',0))/c.get('speed',1)+c['start'])
@@ -257,6 +304,7 @@ class Timeline(QWidget):
             p.restore()
             p.setPen(QPen(QColor(ACCENT if self.sel==i else fg),2 if self.sel==i else .8))
             p.setBrush(Qt.NoBrush);p.drawRoundedRect(r.adjusted(1,1,-1,-1),4,4)
+        self.paint_joins(p)
         for m in self.p['markers']:icon('marker','#ffce7b',13).paint(p,self.xpos(m)-6,12,13,13)
         x=self.xpos(self.t)
         p.fillRect(x,15,2,self.height(),ACCENT)
@@ -268,6 +316,21 @@ class Timeline(QWidget):
         self.sel=index
         self.selected.emit(index)
         self.update()
+    def video_menu(self,menu,index):
+        menu.addAction('Extend to X hours…',lambda:self.command.emit('extend_scene'))
+        before=self.incoming.get(index)
+        after=self.joins.get(index)
+        for edit,side,cmd in ((after,'to next','transition'),(before,'from previous','previous_transition')):
+            if edit:
+                name='Transition '+side
+                if edit.settings:
+                    name+='   ·   '+STYLES[edit.settings['kind']]
+                menu.addAction(name+'…',lambda checked=False,k=cmd:self.command.emit(k))
+        if not before and not after:
+            menu.addAction('Transition requires adjacent videos').setEnabled(False)
+        if self.p['clips'][index].get('transition'):
+            menu.addAction('Remove outgoing transition',lambda:self.command.emit('remove_transition'))
+        menu.addSeparator()
     def mousePressEvent(self,event):
         pt=event.position().toPoint()
         track=self.track_at(pt.y())
@@ -291,6 +354,8 @@ class Timeline(QWidget):
                     title=c['name'].replace('&','&&')
                     menu.addAction(f"Clip {i+1}   ·   {title}   ·   {level}",lambda checked=False,n=i:self.select_clip(n))
                 menu.addSeparator()
+            if track in ('V1','V2'):
+                self.video_menu(menu,index)
             if track=='T1':
                 menu.addAction('Edit layers…',lambda:self.command.emit('layers'))
                 c=self.p['clips'][index]
@@ -309,11 +374,19 @@ class Timeline(QWidget):
             for title,cmd in [('Split at playhead','split'),('Duplicate','copy'),('Fill to end','fill'),('Remove','delete')]:
                 menu.addAction(title,lambda checked=False,k=cmd:self.command.emit(k))
             menu.exec(event.globalPosition().toPoint())
+            menu.deleteLater()
             return
         self.drag=(pt,mode,self.p)
         if mode=='seek':self.seek.emit(min(engine.length(self.p),self.time_at(pt.x())))
     def mouseDoubleClickEvent(self,event):
-        index,_=self.hit(event.position().toPoint())
+        pt=event.position().toPoint()
+        join=self.join_at(pt)
+        if join and event.button()==Qt.LeftButton:
+            self.drag=None
+            self.select_clip(join.left)
+            self.command.emit('transition')
+            return
+        index,_=self.hit(pt)
         if index>=0 and self.p['clips'][index]['track']=='T1':
             self.drag=None
             self.selected.emit(index)
@@ -323,6 +396,13 @@ class Timeline(QWidget):
         pt=e.position().toPoint()
         if not self.drag:
             _,mode=self.hit(pt)
+            join=self.join_at(pt)
+            tip=''
+            if join:
+                if join.settings:
+                    tip=STYLES[join.settings['kind']]+f"   ·   {join.settings['duration']:.2f} s\n"
+                tip+='Double-click to edit the video transition'
+            self.setToolTip(tip)
             self.setCursor(Qt.SizeHorCursor if mode in ('left','right') else Qt.OpenHandCursor if mode=='move' else Qt.ArrowCursor)
             return
         origin,mode,before=self.drag
@@ -359,6 +439,8 @@ class Timeline(QWidget):
                 c.pop('phase',None);c.pop('phase_length',None)
         if flight.enabled(c):
             self.flights[self.sel]=flight_bars(c,self.scale)
+        if c['track'] in ('V1','V2'):
+            self.update_joins()
         self.update()
     def mouseReleaseEvent(self,e):
         if self.drag and self.drag[2]!=self.p:self.changed.emit(self.p)

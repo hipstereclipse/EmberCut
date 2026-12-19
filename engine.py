@@ -6,7 +6,9 @@ the filter graph. Public project and clip dictionaries are never mutated.
 from __future__ import annotations
 
 import functools
+from copy import copy
 from fractions import Fraction
+from itertools import count
 import json
 import math
 import os
@@ -20,9 +22,9 @@ import subprocess
 import tempfile
 import zlib
 try:
-    from . import behavior, firelight, equalizer, scenery, scenery_native, flight
+    from . import behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
 except ImportError:
-    import behavior, firelight, equalizer, scenery, scenery_native, flight
+    import behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
 
 RATE = 48_000
 STEM_FRAMES = RATE // 100  # One 10 ms stereo block per placement for live EQ.
@@ -207,7 +209,7 @@ def _particles(kind, layer, portrait):
 
 
 class _Graph:
-    def __init__(self, project, directory, start, duration, audio, preview, live, stems=None):
+    def __init__(self, project, directory, start, duration, audio, preview, live, stems=None, playback=False):
         self.project, self.live = project, live
         self.plugin_paths = set()
         self.dir = Path(directory).absolute()
@@ -216,13 +218,15 @@ class _Graph:
         self.fps = _fps(project)
         self.start, self.end = start, start + duration
         self.audio, self.preview = audio, preview
+        self.playback = preview and playback
         self.stems = stems
         self.samples = max(1, round(duration * RATE))
         self.proxies = project.get('_prop_proxies', {}) if preview else {}
         self.size = f"{self.w}x{self.h}"
         self.scale = "bilinear" if preview else "lanczos"
         self.inputs, self.lines, self.mix = [], [], []
-        self.input_count = 0
+        self.inputs_counter = count()
+        self.slot = 0
         frames = _frames(duration, self.fps)
         self.video = self.add(f"color=c=black:s={self.size}:r={self.fps},trim=end_frame={frames}")
         if audio and stems is None:
@@ -235,10 +239,9 @@ class _Graph:
         return label
 
     def source(self, path, options=()):
-        number = self.input_count
+        number = next(self.inputs_counter)
         self.inputs.extend(['-threads', '2', '-protocol_whitelist', 'file,pipe',
                             *options, '-i', str(path)])
-        self.input_count += 1
         return number
 
     def caption(self, c, delay, skip, span, fade, duration):
@@ -316,7 +319,7 @@ class _Graph:
             times='0'
             for (l,start),(r,finish) in zip(keys,keys[1:]):
                 step=(finish-start)/(r-l)
-                if clock>=start:index=min(r,l+int((clock-start)/step+1e-7))
+                if clock>=start:index=r if not step else min(r,l+int((clock-start)/step+1e-7))
                 times+=f'+clip(K-{l},0,{r-l})*{_fmt(step)}'
             target=times.replace('K',f'(N+{index})')
             if index:
@@ -422,7 +425,7 @@ class _Graph:
             filters += ['settb=AVTB', f"setpts=(N*{_fmt(pace)}/{fps}+{_fmt(clock)})/TB"]
             if cue.get('ramp'):
                 a,b,d,e=cue['ramp']
-                filters.append(f"fade=in:st={_fmt(a)}:d={_fmt(b-a)}:alpha=1")
+                if b>a:filters.append(f"fade=in:st={_fmt(a)}:d={_fmt(b-a)}:alpha=1")
                 if d is not None:filters.append(f"fade=out:st={_fmt(d)}:d={_fmt(e-d)}:alpha=1")
             if cue.get('dim'):
                 a,b=cue['dim']
@@ -441,7 +444,18 @@ class _Graph:
         if effect=='pulse':
             filters.append(f"format=yuva444p,eq=brightness='-{_fmt(strength*.15)}*sin(PI*(t+{_fmt(clock/pace-first/fps)})*{_fmt(pace)}/6)^2':eval=frame,format=rgba")
         n = self.source(path, options)
-        layer = self.add(f"[{n}:{stream['index']}]" + ",".join(filters))
+        source = f"[{n}:{stream['index']}]"
+        if c.get('prop') in behavior.MANTELS and path == behavior.surround(c['prop']):
+            # These cutouts have no surrounding room. Soften their silhouette
+            # twice for wall shadow and close contact with the floor. Composite
+            # once before the still is transformed, faded and looped.
+            art, wall, foot = (f'[mantel{n}{k}]' for k in range(3))
+            self.lines.append(source + f'format=gbrap,split=3{art}{wall}{foot}')
+            soft = self.add(wall + 'lutrgb=r=10:g=5:b=3:a=val*0.68,gblur=sigma=29:sigmaV=23:planes=8')
+            edge = self.add(foot + 'lutrgb=r=6:g=3:b=2:a=val*0.88,gblur=sigma=7:sigmaV=6:planes=8')
+            shadow = self.add(soft + edge + 'overlay=y=5:format=gbrp:alpha=straight')
+            source = self.add(shadow + art + 'overlay=format=gbrp:alpha=straight')
+        layer = self.add(source + ",".join(filters))
         local=f'({ _fmt(clock)}+(t-{_fmt(first/fps)})*{_fmt(pace)})'
         enable=f'gte(n,{first})*lt(n,{end})'
         if cue.get('period'):
@@ -512,12 +526,13 @@ class _Graph:
             skip = elapsed + _number(c.get('phase'))
             settings = scenery.settings(c)
             if (settings['strength'] or settings['atmosphere'] or (settings['weather'] and settings['intensity'])
+                    or (settings.get('aurora') and settings['aurora_strength'])
                     or settings.get('view', 'original') != 'original'):
                 self.plugin_paths.add(scenery_native.module())
                 # Source in already includes the time before a split.
                 offset = (_number(c.get("offset")) + elapsed * speed) % scenery.SECONDS
                 filters.extend(["format=rgba", *timing, scenery_native.filter_expression(
-                    scene.index, settings, offset, speed, self.dir, index, sw, sh)])
+                    scene.index, settings, offset, speed, self.dir, self.slot + index, sw, sh)])
                 timing = []
             if scene.fireplace and c.get('mirror'):
                 filters.append('hflip')
@@ -532,7 +547,14 @@ class _Graph:
                             f"scale={w}:{h}:flags={self.scale},setsar=1"])
         filters.extend(timing)
         if moving:
-            p = f"min(1,(on/{fps}+{_fmt(skip)})/{_fmt(max(1/fps, duration-1/fps))})"
+            if index in self.plan.picture:
+                # The camera belongs to the original clip. Extra source
+                # frames at a join hold its first or last camera pose.
+                origin = self.originals[index]
+                phase = _number(origin.get('phase'))
+                skip = self.start + first/fps - origin.get('start', 0) + phase
+                duration = max(origin['duration'] + phase, _number(origin.get('phase_length')))
+            p = f"clip((on/{fps}+{_fmt(skip)})/{_fmt(max(1/fps, duration-1/fps))},0,1)"
             x = "(iw-iw/zoom)/2"
             if motion == 'Drift':
                 z, x = f"{_fmt(zoom)}*1.14", f"(iw-iw/zoom)*({p})"
@@ -555,35 +577,48 @@ class _Graph:
             video = self.weather(video, effect, skip, frames)
         filters = ["format=yuva420p"]
         if fade:
-            filters += [f"setpts=PTS+{_fmt(skip)}/TB", f"fade=t=in:d={_fmt(fade)}:alpha=1",
-                        f"fade=t=out:st={_fmt(duration-fade)}:d={_fmt(fade)}:alpha=1"]
+            head, tail = self.plan.picture.get(index, (0., 0.))
+            filters.append(f"setpts=PTS+{_fmt(skip)}/TB")
+            if not head:
+                filters.append(f"fade=t=in:d={_fmt(fade)}:alpha=1")
+            if not tail:
+                filters.append(f"fade=t=out:st={_fmt(duration-fade)}:d={_fmt(fade)}:alpha=1")
         filters += [f"setpts=PTS-STARTPTS+{first}"]
         video = self.add(video + ",".join(filters))
         self.video = self.add(
             f"{self.video}{video}overlay=eof_action=pass:repeatlast=0"
             f":enable='gte(t,{_fmt(delay)})*lt(t,{_fmt(delay+span)})'")
 
-    def sound(self, label, volume, delay, skip, span, speed, fade, duration, fire=None, eq=None):
+    def sound(self, label, volume, delay, skip, span, speed, fade, duration, fire=None, eq=None,
+              cross=(0., 0.), phase=0., envelope=None):
         filters = [f"aresample={RATE}", "aformat=sample_fmts=fltp:channel_layouts=stereo",
                    "asetpts=N/SR/TB"]
         if speed != 1:
             filters.append(f"atempo={_fmt(speed)}")
-        filters += [f"atrim=end_sample={max(1, round(span * RATE))}", f"volume={_fmt(volume)}"]
+        samples = max(1, round(span * RATE))
+        filters.append(f"atrim=end_sample={samples}")
         if fire:
-            _,ignite,blaze,collapse,coals,cool=map(_fmt,behavior.burn_times(fire['burn']))
-            speed=_number(fire.get('speed'),1,.5,2)
-            start=(self.start+delay-fire['start'])*speed+_number(fire.get('offset'))
-            now=f'(t*{_fmt(speed)}+{_fmt(start)})'
-            tail=.0 if fire['burn'].get('end')=='cold' else .115
-            gain=(f'.14+.86*clip({now}/{ignite},0,1)'
-                  f'-.7*clip(({now}-{blaze})/({collapse}-{blaze}),0,1)'
-                  f'-.12*clip(({now}-{collapse})/({coals}-{collapse}),0,1)'
-                  f'-{_fmt(.18-tail)}*clip(({now}-{coals})/({cool}-{coals}),0,1)')
-            filters.append(f"volume='max(0,{gain})':eval=frame")
-        if fade:
-            filters += [f"asetpts=PTS+{_fmt(skip)}/TB", f"afade=t=in:d={_fmt(fade)}",
-                        f"afade=t=out:st={_fmt(duration-fade)}:d={_fmt(fade)}",
-                        "asetpts=PTS-STARTPTS"]
+            # Group the moving wood and the recording before the clip's
+            # volume, fades and EQ. The mixer still sees one stereo stem.
+            pace = _number(fire.get('speed'), 1, .5, 2)
+            start = (self.start + delay - fire['start']) * pace + _number(fire.get('offset'))
+            source = self.add(label + ','.join(filters))
+            label = fire_audio.render(self, source, fire['burn'], start, pace, samples, RATE)
+            filters = []
+        filters.append(f"volume={_fmt(volume)}")
+        if fade or any(cross):
+            filters.append(f"asetpts=PTS+{_fmt(skip)}/TB")
+            for side, ramp in zip(('in', 'out'), cross):
+                length = ramp or fade
+                if length:
+                    begin = (duration if ramp else envelope) - length if side == 'out' else 0.
+                    curve = ':curve=qsin' if ramp else ''
+                    if not ramp and phase:
+                        filters.append(f"asetpts=PTS+{_fmt(phase)}/TB")
+                    filters.append(f"afade=t={side}:st={_fmt(begin)}:d={_fmt(length)}{curve}")
+                    if not ramp and phase:
+                        filters.append(f"asetpts=PTS-{_fmt(phase)}/TB")
+            filters.append("asetpts=PTS-STARTPTS")
         # Keep the envelope and EQ in the same order in live playback and export.
         if self.stems is None:
             filters.extend(equalizer.filters(eq))
@@ -591,7 +626,7 @@ class _Graph:
             filters.append(f"adelay={round(delay*RATE)}S:all=1")
         self.mix.append(self.add(label + ",".join(filters)))
 
-    def clip(self, c, index):
+    def clip(self, c, index, *, picture_only=False, sound_only=False, cross=(0., 0.)):
         begin, duration = _number(c.get("start")), _number(c.get("duration"))
         skip = max(0., self.start - begin)
         delay = max(0., begin - self.start)
@@ -606,10 +641,10 @@ class _Graph:
         if track == "T1":
             if flight.enabled(c):
                 self.plugin_paths.add(firelight.module())
-                self.video = self.add(self.video + flight.configure(self.dir, c, index, self.start, self.end))
+                self.video = self.add(self.video + flight.configure(self.dir, c, self.slot + index, self.start, self.end))
                 return
             if c.get('layer') in ('text', 'image', 'prop'):
-                lit = firelight.enabled(c)
+                lit = firelight.enabled(c) or firelight.native_hearth(c)
                 parts = firelight.instances(c, self.dir) if lit else behavior.instances(c)
                 for part,cue in parts:
                     self.overlay(part,delay,skip,span,fade,envelope,cue)
@@ -617,7 +652,8 @@ class _Graph:
                     # Light reaches the room and the layers below the source.
                     # Later overlays, including titles, stay in the foreground.
                     self.plugin_paths.add(firelight.module())
-                    effect = firelight.configure(self.dir, self.project, index, self.start, self.live)
+                    effect = firelight.configure(self.dir, self.project, index, self.start, self.live,
+                                                 slot=self.slot + index, width=self.w, playback=self.playback)
                     self.video = self.add(self.video + effect)
             else:
                 self.caption(c, delay, skip+phase, span, fade, envelope)
@@ -625,12 +661,14 @@ class _Graph:
         if track not in TRACKS:
             raise ValueError(f"Unknown track {track}.")
         volume = _number(c.get("volume"), 1, 0, 2)
-        video = track.startswith('V')
-        audio = self.audio and not c.get("muted") and volume > 0
+        video = track.startswith('V') and not sound_only
+        audio = self.audio and not picture_only and not c.get("muted") and volume > 0
         if not video and not audio:
             return
         path = Path(c.get("path", "")).expanduser().absolute()
         meta, v, a = _info(path)
+        if sound_only and not a:
+            return
         if (video and not v) or (not video and not a):
             raise ValueError(f"{path.name} has no {'video' if video else 'audio'} stream for {track}.")
         speed = _number(c.get("speed"), 1, .5, 2)
@@ -645,7 +683,7 @@ class _Graph:
             # A demuxer seek inside the last GOP of a looping short movie
             # can discard frames on its first wrap. Decode the initial tail
             # using the filter clock in that case, including linked audio.
-            if video and 0 < offset < 90 and offset + span * speed + .25 >= meta['duration']:
+            if (video or sound_only) and 0 < offset < 90 and offset + span * speed + .25 >= meta['duration']:
                 trim = offset
             elif offset > 0:
                 options += ["-ss", _fmt(offset)]
@@ -659,11 +697,13 @@ class _Graph:
         if audio and a:
             linked=None
             if c.get('bed') and path.parent.resolve()==(behavior.LIB/'recordings').resolve():
-                linked=next((f for f in self.fires if abs(f['start']-begin)<.04),None)
+                origin = self.originals[index].get('start', 0)
+                linked=next((f for f in self.fires if abs(f['start']-origin)<.04),None)
             label = f"[{n}:{a['index']}]"
             if trim:
                 label = self.add(f"{label}atrim=start={_fmt(trim)}")
-            self.sound(label, volume, delay, skip+phase, span, speed, fade, envelope, linked, c.get('eq'))
+            self.sound(label, volume, delay, skip, span, speed, fade, duration, linked,
+                       c.get('eq'), cross, phase, envelope)
             if self.stems is not None:
                 self.stems.append(index)
 
@@ -684,12 +724,96 @@ class _Graph:
         return self.add("".join(blocks) + f"ainterleave=n={len(blocks)},"
                         f"asettb=1/{RATE},asetpts=N/{len(blocks)}")
 
+    def transition_plate(self, clips, plan, index, start, frames, incoming):
+        """Render just the visible handle, even when seeking hours into a shot.
+
+        Share the filter list and input numbering with the parent graph, but
+        keep the two picture clocks and native configuration files separate.
+        """
+        fps = self.fps
+        c = clips[index]
+        layers = plan.layers[index]
+        period = probe(c['path'])['duration']
+        before, after = plan.handles(c, plan.picture[index], period)
+        before, after = (before, 0.) if incoming else (0., after)
+        if layers:
+            # Scheduled props start on a specific frame. Don't play the end
+            # of a burn or a one-shot visit under the incoming first frame.
+            before = 0.
+        begin = c.get('start', 0) - before
+        end = c.get('start', 0) + c['duration'] + after
+        # Clamp missing handles to the first or last real frame of the shot.
+        # Match the grid of the full render when a still is requested mid-cut.
+        low = math.ceil((begin - start)*fps - 1e-7)
+        high = math.ceil((end - start)*fps - 1e-7) - 1
+        first = min(high, max(low, 0))
+        last = min(high, max(low, frames - 1))
+        count_frames = last - first + 1
+        branch = copy(self)
+        branch.start = start + first/fps
+        branch.end = branch.start + count_frames/fps
+        branch.slot = len(clips)*(1 if incoming else 2)
+        branch.video = branch.add(f"color=c=black@0:s={self.size}:r={fps},"
+                                  f"format=yuva420p,trim=end_frame={count_frames}")
+        sources = list(clips)
+        for i in (index, *layers):
+            original = clips[i]
+            source_in = original.get('offset', 0) - before*original.get('speed', 1)
+            if source_in < 0:
+                source_in %= period or scenery.SECONDS
+            sources[i] = dict(original, start=begin, duration=end-begin,
+                              offset=source_in, fade=0.)
+        branch.project = dict(self.project, clips=sources)
+        for i in (index, *layers):
+            branch.clip(sources[i], i, picture_only=True)
+        prefix = min(frames-1, max(0, first))
+        return self.add(f"{branch.video}format=rgba,tpad=start_mode=clone:start={prefix}:"
+                        f"stop_mode=clone:stop={frames-count_frames-prefix},"
+                        f"settb=1/{fps},setpts=N")
+
+    def transition(self, clips, plan, edit):
+        start, stop = edit.cut - edit.half, edit.cut + edit.half
+        first = max(0, math.ceil((start - self.start)*self.fps - 1e-7))
+        end = math.ceil((min(stop, self.end) - self.start)*self.fps - 1e-7)
+        if end <= first:
+            return
+        at = self.start + first/self.fps
+        a = self.transition_plate(clips, plan, edit.left, at, end-first, False)
+        b = self.transition_plate(clips, plan, edit.right, at, end-first, True)
+        self.plugin_paths.add(transition_fx.module())
+        data = edit.settings
+        effect = transition_fx.filter_expression(data['kind'], data['curve'], data['direction'],
+                                                 at - start, data['duration'])
+        layer = self.add(f"{a}{b}vstack=inputs=2:shortest=1,{effect},"
+                         f"settb=1/{self.fps},setpts=N+{first}")
+        self.video = self.add(f"{self.video}{layer}overlay=eof_action=pass:repeatlast=0:"
+                              f"enable='gte(n,{first})*lt(n,{end})'")
+
     def build(self, clips):
+        self.originals = clips
         self.fires=[c for c in clips if c.get('burn') and not c.get('hidden') and c['burn'].get('sound',True)]
+        self.plan = plan = transitions.Plan(self.project)
+        if plan.edits:
+            body = [plan.body(c, i) if i in plan.picture else c for i, c in enumerate(clips)]
+            self.project = dict(self.project, clips=body)
         # Stable ordering keeps later clips on top within a track.
         order = {'V1': 0, 'V2': 1, 'T1': 3}
         for index, c in sorted(enumerate(clips), key=lambda item: order.get(item[1].get('track', 'V1'), 2)):
-            self.clip(c, index)
+            if index in plan.picture:
+                self.clip(body[index], index, picture_only=True)
+                if index in plan.edits:
+                    self.transition(clips, plan, plan.edits[index])
+            elif index not in plan.audio:
+                self.clip(c, index)
+                continue
+            # Audio has a separate overlap, but retains the original stem
+            # index for live EQ, mute and solo during playback.
+            if self.audio and c.get('track') != 'T1' and not c.get('muted'):
+                head, tail = plan.audio.get(index, (0., 0.))
+                begin = c.get('start', 0)
+                if begin - head < self.end and begin + c['duration'] + tail > self.start:
+                    sound, cross = plan.sound(c, index, probe(c['path'])['duration'])
+                    self.clip(sound, index, sound_only=True, cross=cross)
         maps = ["-map", self.video]
         if self.audio:
             if self.stems is not None:
@@ -707,7 +831,8 @@ class _Graph:
                 "-/filter_complex", "graph.txt", *maps]
 
 
-def command(project, tempdir, *, start=0, preview=True, audio=True, duration=None, live=None, stems=None):
+def command(project, tempdir, *, start=0, preview=True, audio=True, duration=None, live=None, stems=None,
+            playback=False):
     """Build a mapped FFmpeg command. Append output flags and run in tempdir.
 
     Each concurrent call needs its own directory for auxiliary files. A start
@@ -719,7 +844,7 @@ def command(project, tempdir, *, start=0, preview=True, audio=True, duration=Non
     room = max(0, length(project) - start)
     span = room if duration is None else min(room, _number(duration))
     span = max(span, 1 / _fps(project) if span <= 0 else 1 / RATE)
-    graph = _Graph(project, tempdir, start, span, audio, preview, live, stems)
+    graph = _Graph(project, tempdir, start, span, audio, preview, live, stems, playback)
     return graph.build(project.get("clips", ()))
 
 
@@ -789,6 +914,8 @@ def _destination(project, output):
         sources.update(song.get('path') for song in clip.get('playlist', ()) if isinstance(song,dict))
         if clip.get('layer')=='prop':
             sources.update(part.get('path') for part,_ in behavior.instances(clip))
+            for wood in firelight.fuels(clip):
+                sources.add(behavior.texture_path(wood))
             if firelight.enabled(clip) and clip.get('prop') in firelight.CANDLES:
                 sources.add(behavior.ART/'source'/(clip['prop']+'.png'))
     for item in filter(None,sources):

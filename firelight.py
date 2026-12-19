@@ -3,6 +3,7 @@
 Only numeric scene data crosses the boundary. Every command has its own working
 directory, including during live tuning. The project never names executable code.
 """
+import ctypes
 from functools import lru_cache
 import hashlib
 import math
@@ -26,7 +27,7 @@ _build_lock = Lock()
 FIELDS = dict(power=(1, .25, 1.6), flicker=(.52, 0, 1), light=(.77, 0, 1.5),
               radius=(1, .3, 2), shadows=(.66, 0, 1), density=(.45, 0, 1),
               linger=(3.5, .5, 12), turbulence=(.5, 0, 1), sparks=(.25, 0, 1),
-              snuff=(-1, -1, 86400), seed=(73, 1, 65535))
+              snuff=(-1, -1, 86400), seed=(73, 1, 65535), ember_glow=(1, 0, 2))
 
 
 def number(value, default=0, low=0, high=86400):
@@ -40,6 +41,47 @@ def number(value, default=0, low=0, high=86400):
 def enabled(c):
     return (c.get('layer') == 'prop' and c.get('prop') in SOURCES
             and isinstance(c.get('firelight'), dict) and c['firelight'].get('enabled') is True)
+
+
+def fuels(c):
+    """Textures needed across the entire clip, including its final coal bed."""
+    if c.get('prop') not in behavior.HEARTHS:
+        return set()
+    if c.get('burn'):
+        wood = c['burn']['wood']
+        if wood not in behavior.FIREWOOD:
+            raise ValueError('Choose a type of firewood')
+        return {wood, 'embers'}
+    return {behavior.fire_state(c, row['state']) for row in behavior.program(c)}.intersection(behavior.FUEL)
+
+
+@lru_cache(maxsize=1)
+def _supported():
+    # Older installations without the optional filter can still play their
+    # bundled loops and one-way schedules with the original plate renderer.
+    if not shutil.which('c++') or not shutil.which('ffmpeg'):
+        return False
+    result = subprocess.run(['ffmpeg', '-hide_banner', '-filters'], capture_output=True, timeout=10)
+    return b' frei0r ' in result.stdout
+
+
+def native_hearth(c):
+    if c.get('layer') != 'prop' or c.get('prop') not in behavior.HEARTHS:
+        return False
+    return bool(fuels(c) or c.get('smoke', 'none') != 'none') and _supported()
+
+
+@lru_cache(maxsize=12)
+def _texture(wood, width):
+    """Prefilter in premultiplied alpha, preserving fine bark without shimmer."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage
+    art = QImage(str(behavior.texture_path(wood)))
+    if art.isNull():
+        raise ValueError(f'Missing {wood} firewood artwork.')
+    art = art.scaled(width, width//3, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    art = art.convertToFormat(QImage.Format_RGBA8888)
+    return bytes(art.constBits())
 
 
 def settings(c):
@@ -98,13 +140,18 @@ def module():
         return _build_module()
 
 
-def _build_module():
+@lru_cache(maxsize=1)
+def _folder():
     """Cache by source content. No project-supplied path, flags or shell."""
-    files = ['firelight.cpp', 'frame.hpp', 'smoke.hpp', 'flame.hpp',
+    files = ['firelight.cpp', 'frame.hpp', 'smoke.hpp', 'flame.hpp', 'hearth.hpp', 'blaze.hpp',
              'flight.hpp', 'meteor.hpp', 'sky_lantern.hpp', 'saucer.hpp']
     digest = hashlib.sha256(b''.join((ROOT/name).read_bytes() for name in files)).hexdigest()[:16]
     cache = Path(os.environ.get('XDG_CACHE_HOME') or (Path.home()/'.cache'))
-    folder = cache.absolute()/'Embercut'/('firelight-'+digest)
+    return cache.absolute()/'Embercut'/('firelight-'+digest)
+
+
+def _build_module():
+    folder = _folder()
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     target = folder/(MODULE+'.so')
     if target.is_file():
@@ -115,6 +162,7 @@ def _build_module():
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         staged = Path(tmp)/target.name
         proc = subprocess.run([compiler, '-std=c++17', '-O3', '-fPIC', '-shared',
+                               '-fopenmp', '-Wl,-z,nodelete',
                                str(ROOT/'firelight.cpp'), '-o', str(staged)],
                               capture_output=True, timeout=90)
         if proc.returncode:
@@ -124,7 +172,7 @@ def _build_module():
 
 
 def instances(c, directory):
-    """Keep the existing action/burn graph, replace pre-baked plume and wick."""
+    """Keep only the layers below the native flame, fuel and plume."""
     if c['prop'] in CANDLES:
         # Both candle masters already contain a flame. Start at the original
         # unlit artwork and reproduce the padding of render-props.sh.
@@ -164,11 +212,7 @@ def instances(c, directory):
         for part, cue in behavior.instances(c):
             yield dict(part, path=str(path)), cue
     else:
-        # Do not modify the saved choice. It returns when Firelight is disabled.
-        muted = dict(c, smoke='none')
-        if c.get('burn'):
-            muted['burn'] = dict(c['burn'], smoke='none')
-        yield from behavior.instances(muted)
+        yield from behavior.instances(c, native=True)
 
 
 def _line(*values):
@@ -191,25 +235,25 @@ class Live:
 
     def register(self, index, path, data):
         with self.lock:
-            self.paths[index] = path, data
+            self.paths[path] = index, data
             if self.latest:
-                self._write(index, *self.latest)
+                self._write(path, *self.latest)
 
-    def _write(self, index, data, air):
-        path, original = self.paths[index]
+    def _write(self, path, data, air):
+        index, original = self.paths[path]
         try:
             scratch = path.with_suffix('.new')
             scratch.write_text(_controls(data if index == self.selected else original, air))
             scratch.replace(path)
         except FileNotFoundError:
             # The stream has already completed and retired its directory.
-            self.paths.pop(index, None)
+            self.paths.pop(path, None)
 
     def update(self, data, air):
         with self.lock:
             self.latest = data, air
-            for index in list(self.paths):
-                self._write(index, data, air)
+            for path in list(self.paths):
+                self._write(path, data, air)
 
 
 def _placement(c):
@@ -225,7 +269,11 @@ def _placement(c):
     end = 0
     for row in rows:
         end += 6*row['cycles']
-        state = {'empty': 1, 'embers': 2, 'tavern': 3, 'still': 4}.get(behavior.fire_state(c,row['state']), 0)
+        wood = (c.get('burn') or {}).get('wood', behavior.fire_state(c, row['state']))
+        if wood in behavior.FIREWOOD:
+            state = 5 + behavior.FUEL.index(wood)
+        else:
+            state = {'empty': 1, 'embers': 2, 'tavern': 3, 'still': 4}.get(wood, 0)
         result += _line(end, state, list(behavior.MOTION).index(row['effect']), row['amount']/100)
     return result
 
@@ -253,16 +301,57 @@ def _silhouette(key):
     return _line(art.height()/art.width(), bytes(mask.constBits()).hex())
 
 
-def configure(directory, project, index, start, live):
+def _hearth_controls(c, project):
+    """Use the chosen smoke motion when scene simulation is switched off."""
+    data = settings(c)
+    if data['enabled']:
+        return data, wind(project), 0
+    obj = c.get('burn') or c
+    presets = {'wisp': (1, .03, 3.6, .47), 'draft': (2, .65, 4.2, .56),
+               'billow': (3, .01, 4.6, .82), 'updraft': (4, -.045, 3.5, .68),
+               'smoulder': (5, .02, 5., .38)}
+    style, drift, linger, turbulence = presets.get(obj.get('smoke'), (0, 0, 3.5, .5))
+    # Keep preset smoke independent from the scene wind and the disabled
+    # Firelight settings. A side draft moves smoke, not the flame roots.
+    data = settings({})
+    data.update(light=0, shadows=0, sparks=.4, turbulence=turbulence, linger=linger,
+                density=number(obj.get('density'), .55, 0, 1) if style else 0)
+    return data, wind({'wind': dict(strength=drift, gust=.12)}), style
+
+
+def _scene(c, start, live, size, style, playback=False):
+    skew = number(c.get('skew'), 0, -.12, .12)/.44 if c['prop'] == 'inset' else 0
+    burn = c.get('burn') or {}
+    times = behavior.burn_times(burn)[1:] if burn else [0]*5
+    events = behavior.break_events(burn) if burn else []
+    color = behavior.flame_color(c)
+    _, edge, core = behavior.FLAMES[color]
+    return (_line(start, SOURCES.index(c['prop']), int(live is not None)) + _placement(c)
+            + _line(*times, int(burn.get('end') == 'cold'), number(burn.get('intensity'), 1, .1, 1.5))
+            + _line(size, skew, style, int(enabled(c)), int(playback))
+            + _line(int(color != 'natural'), int(color == 'aurora'), int(edge[1:], 16), int(core[1:], 16),
+                    number((burn or c).get('color_strength'), 1, 0, 1))
+            + _line(behavior.smolder_time(burn) if burn else 0, len(events))
+            + ''.join(_line(*event) for event in events))
+
+
+def configure(directory, project, index, start, live, *, slot=None, width=1920, playback=False):
     """Serialize fixed geometry and dynamic controls for a single native pass."""
     clips = project['clips']
     c = clips[index]
-    data = settings(c)
-    burn = c.get('burn') or {}
-    times = behavior.burn_times(burn)[1:] if burn else [0]*5
-    fixed = (_line(start, SOURCES.index(c['prop']), int(live is not None)) + _placement(c)
-             + _line(*times, int(burn.get('end') == 'cold'), number(burn.get('intensity'), 1, .1, 1.5)))
-    for other in clips:
+    data, air, style = _hearth_controls(c, project)
+    if not enabled(c):
+        live = None
+    woods = fuels(c)
+    # Share one texture per species and resolution across the whole graph.
+    pixels = width * number(c.get('w'), .25, 0, 32) * (402/960)
+    size = next(n for n in (240, 384, 576, 864, 1296, 1728, 2172) if n >= min(pixels, 2172))
+    for wood in woods:
+        target = directory/f'fuel-{size}-{behavior.FUEL.index(wood)}.rgba'
+        if not target.exists():
+            target.write_bytes(_texture(wood, size))
+    fixed = _scene(c, start, live, size if woods else 0, style, playback)
+    for other in clips if enabled(c) else ():
         if (other is c or other.get('hidden') or other.get('layer') != 'prop'
                 or other['start'] >= c['start']+c['duration']
                 or other['start']+other['duration'] <= c['start']):
@@ -270,12 +359,73 @@ def configure(directory, project, index, start, live):
         mask = _silhouette(other.get('prop'))
         if mask:
             fixed += mask + _placement(other)
-    (directory/f'light-{index}.scene').write_text(fixed)
-    path = directory/f'light-{index}.controls'
-    path.write_text(_controls(data, wind(project)))
+    # The same light can appear on both sides of an edit with different clocks.
+    if slot is None:
+        slot = index
+    (directory/f'light-{slot}.scene').write_text(fixed)
+    path = directory/f'light-{slot}.controls'
+    path.write_text(_controls(data, air))
     if live is not None:
         live.register(index, path, data)
-    return f'format=rgba,frei0r=filter_name={MODULE}:filter_params={index}'
+    return f'format=rgba,frei0r=filter_name={MODULE}:filter_params={slot}'
+
+
+@lru_cache(maxsize=1)
+def _poster_function():
+    draw = ctypes.CDLL(str(module()/(MODULE+'.so'))).hearth_poster
+    draw.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
+    draw.restype = ctypes.c_bool
+    return draw
+
+
+@lru_cache(maxsize=len(behavior.HEARTHS))
+def _surround(prop):
+    """Keep one clean square per prop so scrubbing only redraws the fire."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage
+    fmt = QImage.Format_RGBA8888_Premultiplied
+    if prop == 'inset':
+        image = QImage(960, 960, fmt)
+        image.fill(Qt.transparent)
+        return image
+    image = QImage(str(behavior.surround(prop)))
+    if not image.isNull():
+        return image.scaled(960, 960, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).convertToFormat(fmt)
+
+
+@lru_cache(maxsize=8)
+def _poster(prop, wood, size, params):
+    plate = _surround(prop)
+    if plate is None:
+        return None
+    image = plate.copy()
+    addr = ctypes.addressof(ctypes.c_char.from_buffer(image.bits()))
+    if _poster_function()(addr, 960, _texture(wood, size), _texture('embers', size), params.encode()):
+        return image
+
+
+def poster_ready():
+    return (_folder()/(MODULE+'.so')).is_file()
+
+
+def poster(c, clock, project=None):
+    """Render just the local hearth, leaving the Layers transform to Qt."""
+    wood = (c.get('burn') or {}).get('wood', behavior.fire_state(c, c.get('wood', 'default')))
+    # Never compile the filter inside a paint event. The installed stills
+    # remain available while the player builds the library for the first time.
+    if wood not in behavior.FUEL or not poster_ready():
+        return None
+    speed = number(c.get('speed'), 1, .5, 2)
+    time = number(c.get('start')) + max(0., clock - number(c.get('offset'))) / speed
+    local = dict(layer='prop', prop=c['prop'], wood=wood, burn=c.get('burn'), offset=clock,
+                 flame_color=behavior.flame_color(c), color_strength=c.get('color_strength'),
+                 firelight=c.get('firelight'), smoke=c.get('smoke'), density=c.get('density'),
+                 start=time, duration=1, w=1, speed=speed)
+    data, air, style = _hearth_controls(local, project or {})
+    data.update(light=0, shadows=0)
+    size = 384
+    params = _scene(local, time, None, size, style) + _controls(data, air)
+    return _poster(c['prop'], wood, size, params)
 
 
 if __name__ == '__main__':

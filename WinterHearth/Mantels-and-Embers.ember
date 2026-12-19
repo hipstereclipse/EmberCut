@@ -1,0 +1,459 @@
+{
+  "title": "Mantels and embers",
+  "width": 1600,
+  "height": 900,
+  "fps": 24,
+  "quality": "High",
+  "clips": [
+    {
+      "track": "V1",
+      "name": "Alpine cabin",
+      "start": 0,
+      "duration": 3,
+      "path": "../library/props/cabin.mp4",
+      "room": "cabin",
+      "offset": 0
+    },
+    {
+      "track": "A1",
+      "name": "Cabin Embers",
+      "bed": true,
+      "path": "../library/recordings/cabin-embers.flac",
+      "start": 0,
+      "duration": 3,
+      "volume": 0.78,
+      "offset": 11,
+      "fade": 0.15
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "timber",
+      "name": "Chestnut & brick",
+      "start": 0,
+      "duration": 3,
+      "path": "../hearth/timber.png",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.237,
+      "y": 0.502,
+      "w": 0.458,
+      "program": [],
+      "wood": "hickory",
+      "smoke": "wisp",
+      "density": 0.53,
+      "firelight": {
+        "enabled": true,
+        "power": 1.02,
+        "light": 1,
+        "flicker": 0.61,
+        "density": 0.19,
+        "linger": 2.3,
+        "turbulence": 0.54,
+        "sparks": 0.39,
+        "seed": 180
+      }
+    },
+    {
+      "track": "A1",
+      "name": "Cabin Embers",
+      "bed": true,
+      "path": "../library/recordings/cabin-embers.flac",
+      "start": 3,
+      "duration": 7,
+      "volume": 0.83,
+      "offset": 14,
+      "fade": 0.15
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "timber",
+      "name": "Shagbark hickory",
+      "start": 3,
+      "duration": 7,
+      "path": "../hearth/timber.png",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.5,
+      "y": 0.098,
+      "w": 1.52,
+      "program": [],
+      "wood": "hickory",
+      "smoke": "wisp",
+      "density": 0.53,
+      "firelight": {
+        "enabled": true,
+        "power": 1.02,
+        "light": 1,
+        "flicker": 0.61,
+        "density": 0.19,
+        "linger": 2.3,
+        "turbulence": 0.54,
+        "sparks": 0.39,
+        "seed": 180
+      },
+      "offset": 0,
+      "burn": {
+        "enabled": true,
+        "wood": "hickory",
+        "ignite": 1,
+        "skip_ignite": true,
+        "blaze": 1.5,
+        "collapse": 2.5,
+        "coals": 1,
+        "cool": 1,
+        "smoke": "wisp",
+        "density": 0.26,
+        "end": "embers",
+        "sound": true,
+        "break_volume": 0.81,
+        "intensity": 1,
+        "extend": true
+      }
+    },
+    {
+      "track": "V1",
+      "name": "Winter chamber",
+      "start": 10,
+      "duration": 3,
+      "path": "../library/props/room.mp4",
+      "room": "room",
+      "offset": 2
+    },
+    {
+      "track": "A1",
+      "name": "Quiet Hearth",
+      "bed": true,
+      "path": "../library/recordings/quiet-hearth.flac",
+      "start": 10,
+      "duration": 3,
+      "volume": 0.78,
+      "offset": 17,
+      "fade": 0.15
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "marble",
+      "name": "Calacatta marble",
+      "start": 10,
+      "duration": 3,
+      "path": "../hearth/marble.png",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.245,
+      "y": 0.506,
+      "w": 0.458,
+      "program": [],
+      "wood": "cherry",
+      "smoke": "wisp",
+      "density": 0.53,
+      "firelight": {
+        "enabled": true,
+        "power": 1.02,
+        "light": 1,
+        "flicker": 0.61,
+        "density": 0.19,
+        "linger": 2.3,
+        "turbulence": 0.54,
+        "sparks": 0.39,
+        "seed": 253
+      }
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "beeswax",
+      "name": "Beeswax & brass",
+      "start": 10,
+      "duration": 3,
+      "path": "../library/props/beeswax.mov",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.693,
+      "y": 0.692,
+      "w": 0.104,
+      "program": [],
+      "firelight": {
+        "enabled": true,
+        "light": 0.65,
+        "density": 0.08
+      }
+    },
+    {
+      "track": "A1",
+      "name": "Quiet Hearth",
+      "bed": true,
+      "path": "../library/recordings/quiet-hearth.flac",
+      "start": 13,
+      "duration": 7,
+      "volume": 0.83,
+      "offset": 20,
+      "fade": 0.15
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "marble",
+      "name": "Black cherry",
+      "start": 13,
+      "duration": 7,
+      "path": "../hearth/marble.png",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.5,
+      "y": 0.098,
+      "w": 1.52,
+      "program": [],
+      "wood": "cherry",
+      "smoke": "wisp",
+      "density": 0.53,
+      "firelight": {
+        "enabled": true,
+        "power": 1.02,
+        "light": 1,
+        "flicker": 0.61,
+        "density": 0.19,
+        "linger": 2.3,
+        "turbulence": 0.54,
+        "sparks": 0.39,
+        "seed": 253
+      },
+      "offset": 0,
+      "burn": {
+        "enabled": true,
+        "wood": "cherry",
+        "ignite": 1,
+        "skip_ignite": true,
+        "blaze": 1.5,
+        "collapse": 2.5,
+        "coals": 1,
+        "cool": 1,
+        "smoke": "wisp",
+        "density": 0.26,
+        "end": "embers",
+        "sound": true,
+        "break_volume": 0.81,
+        "intensity": 1,
+        "extend": true
+      }
+    },
+    {
+      "track": "V1",
+      "name": "Alpine cabin",
+      "start": 20,
+      "duration": 3,
+      "path": "../library/props/cabin.mp4",
+      "room": "cabin",
+      "offset": 4
+    },
+    {
+      "track": "A1",
+      "name": "Cabin Embers",
+      "bed": true,
+      "path": "../library/recordings/cabin-embers.flac",
+      "start": 20,
+      "duration": 3,
+      "volume": 0.78,
+      "offset": 23,
+      "fade": 0.15
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "walnut",
+      "name": "Walnut & tile",
+      "start": 20,
+      "duration": 3,
+      "path": "../hearth/walnut.png",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.237,
+      "y": 0.502,
+      "w": 0.458,
+      "program": [],
+      "wood": "cedar",
+      "smoke": "wisp",
+      "density": 0.53,
+      "firelight": {
+        "enabled": true,
+        "power": 1.02,
+        "light": 1,
+        "flicker": 0.61,
+        "density": 0.19,
+        "linger": 2.3,
+        "turbulence": 0.54,
+        "sparks": 0.39,
+        "seed": 727
+      }
+    },
+    {
+      "track": "A1",
+      "name": "Cabin Embers",
+      "bed": true,
+      "path": "../library/recordings/cabin-embers.flac",
+      "start": 23,
+      "duration": 7,
+      "volume": 0.83,
+      "offset": 26,
+      "fade": 0.15
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "walnut",
+      "name": "Red cedar",
+      "start": 23,
+      "duration": 7,
+      "path": "../hearth/walnut.png",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.5,
+      "y": 0.098,
+      "w": 1.52,
+      "program": [],
+      "wood": "cedar",
+      "smoke": "wisp",
+      "density": 0.53,
+      "firelight": {
+        "enabled": true,
+        "power": 1.02,
+        "light": 1,
+        "flicker": 0.61,
+        "density": 0.19,
+        "linger": 2.3,
+        "turbulence": 0.54,
+        "sparks": 0.39,
+        "seed": 727
+      },
+      "offset": 0,
+      "burn": {
+        "enabled": true,
+        "wood": "cedar",
+        "ignite": 1,
+        "skip_ignite": true,
+        "blaze": 1.5,
+        "collapse": 2.5,
+        "coals": 1,
+        "cool": 1,
+        "smoke": "wisp",
+        "density": 0.26,
+        "end": "embers",
+        "sound": true,
+        "break_volume": 0.81,
+        "intensity": 1,
+        "extend": true
+      }
+    },
+    {
+      "track": "A1",
+      "name": "Cabin Embers",
+      "bed": true,
+      "path": "../library/recordings/cabin-embers.flac",
+      "start": 30,
+      "duration": 6,
+      "volume": 0.24,
+      "offset": 33,
+      "fade": 0.45
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "timber",
+      "name": "Glowing embers",
+      "start": 30,
+      "duration": 6,
+      "path": "../hearth/timber.png",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "x": 0.5,
+      "y": 0,
+      "w": 1.43,
+      "program": [],
+      "wood": "embers",
+      "smoke": "none",
+      "density": 0.53,
+      "firelight": {
+        "enabled": true,
+        "power": 1.13,
+        "light": 0.92,
+        "flicker": 0.61,
+        "density": 0.17,
+        "linger": 3.4,
+        "turbulence": 0.54,
+        "sparks": 0.58,
+        "seed": 173
+      }
+    }
+  ],
+  "media": [
+    "../library/props/cabin.mp4",
+    "../library/recordings/cabin-embers.flac",
+    "../library/props/room.mp4",
+    "../library/recordings/quiet-hearth.flac"
+  ],
+  "markers": [
+    3,
+    5.5,
+    8,
+    13,
+    15.5,
+    18,
+    23,
+    25.5,
+    28,
+    30
+  ],
+  "mix": {},
+  "description": "Three mantel and firewood pairings, each followed by a close look at the grain and the glowing coals. The final shot holds on the ember bed. AI-assisted artwork, animated fire and stereo hearth recordings.",
+  "tags": "",
+  "prompt": "",
+  "wind": {
+    "strength": -0.04,
+    "gust": 0.18,
+    "period": 4.7,
+    "keys": [
+      [
+        0,
+        0
+      ],
+      [
+        5.5,
+        -0.25
+      ],
+      [
+        8,
+        0.3
+      ],
+      [
+        14.2,
+        0.01
+      ],
+      [
+        18.5,
+        -0.16
+      ],
+      [
+        24,
+        0.17
+      ],
+      [
+        30,
+        0.05
+      ],
+      [
+        33,
+        -0.52
+      ],
+      [
+        35,
+        0.23
+      ],
+      [
+        36,
+        0
+      ]
+    ]
+  }
+}

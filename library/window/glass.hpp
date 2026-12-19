@@ -24,39 +24,79 @@ inline RGB bytes(Color c){
             (unsigned char)clamp(c.b+.5f,0.f,255.f)};
 }
 struct Surface{
-    float coverage=0,lead=0,bevel=0,reflection=0,shade=1;
+    float coverage=0,lead=0,bevel=0,reflection=0,shade=1,rim=0;
+
+    Color composite(Color room,Color view,const Buffer& outside,Gate g,int x,int y)const{
+        // Reflect broad areas of the new view in the original blue highlights
+        // and the bevel of the lead. Sample before rain and snow to avoid
+        // making individual drops and flakes flash on the trim.
+        Color pane=view*shade+Color{10.7f,6.3f,3.4f}*reflection;
+        if(rim>0 || lead>0){
+            auto sample=[&](int u,int v){
+                return color(outside[clamp(v,0,g.h-1)*g.w+clamp(u,0,g.w-1)]);
+            };
+            Color light=(sample(x-4,y)+sample(x+4,y)+sample(x,y-4)+sample(x,y+4))*.25f;
+            float cold=ramp(5,35,room.b-room.r);
+            Color reflected=(Color{66,64,64}+light*.65f)*(room.luma()/(128+.35f*light.luma()));
+            room=mix(room,reflected,rim*cold);
+            Color metal=Color{15,14,16}+Color{18,20,22}*bevel+light*(.025f+.11f*bevel);
+            pane=mix(pane,metal,lead);
+        }
+        return mix(room,pane,coverage);
+    }
 };
 struct Point{float x,y;};
 struct Mask {
     Gate g;
     vector<Surface> panes;
+    // The chamber photo already has lead in the upper left and middle
+    // lancets. Use the dark strokes in that photo for weather occlusion.
+    // Reapplying the replacement grid doubles the slightly irregular lines.
+    float originalLead(const Buffer& room,int i,int x,int y)const{
+        if(g.cabin || x>=415 || y<4 || y>=455)return 0;
+        float sky=max(min(room[i-4].b,room[i+4].b),
+                      min(room[i-4*W].b,room[i+4*W].b));
+        return ramp(.15f,.78f,(sky-room[i].b)/max(sky,40.f))*ramp(455,335,y);
+    }
     explicit Mask(Gate gate):g(gate),panes(g.w*g.h){
         if(g.cabin){
             // All coordinates are local to the 880 x 752 picture window.
             // The bottom-right contour follows the chair and folded blanket.
-            aperture({{6,8},{873,9},{873,498},{852,506},{838,508},{808,506},
-                {783,504},{760,506},{749,512},{741,522},{735,530},{728,541},
-                {725,550},{681,550},{643,553},{626,559},{620,565},{616,574},
-                {613,590},{613,744},{5,744}});
+            aperture({{6,8},{873,9.5f},{873,501},{864,506},{849,504},{841,505},
+                {831,508.5f},{821,506.5f},{791,507},{778,504},{766,504},
+                {757,506},{748,510},{741,517},{731,533},{724,550},{683,550},
+                {658,551},{643,554},{632,557},{623,562},{620,566},{616,578},
+                {614,590},{613.5f,610},{613.5f,743},{5,743}});
         }else room();
-        // The glass softens toward its lead and stone edges. Keep the
-        // surrounding furniture and dark mullions untouched.
-        auto copy=panes;
-        for(int j=2;j<g.h-2;j++)for(int x=2;x<g.w-2;x++){
-            int i=j*g.w+x;
-            float sum=0;
-            for(int v=-1;v<=1;v++)for(int u=-1;u<=1;u++){
-                sum+=copy[i+v*g.w+u].coverage*(u==0?2:1)*(v==0?2:1);
+        // Measure the open area around each pixel once. The matte needs a
+        // much narrower feather than the shadow of the recessed frame.
+        int stride=g.w+1;
+        vector<int> integral(stride*(g.h+1));
+        for(int y=0;y<g.h;y++){
+            int row=0;
+            for(int x=0;x<g.w;x++){
+                row+=int(255*panes[y*g.w+x].coverage+.5f);
+                integral[(y+1)*stride+x+1]=row+integral[y*stride+x+1];
             }
-            panes[i].coverage=sum*.0625f;
-            float avg=0;
-            for(int v=-2;v<=2;v++)for(int u=-2;u<=2;u++)
-                avg+=copy[i+v*g.w+u].coverage;
-            panes[i].shade=.54f+.46f*(avg/25);
         }
+        auto open=[&](int x,int y,int radius){
+            int l=max(0,x-radius),r=min(g.w,x+radius+1);
+            int t=max(0,y-radius),b=min(g.h,y+radius+1);
+            int sum=integral[b*stride+r]-integral[b*stride+l]
+                   -integral[t*stride+r]+integral[t*stride+l];
+            return sum/(255.f*(r-l)*(b-t));
+        };
         for(int y=0;y<g.h;y++)for(int x=0;x<g.w;x++){
             Surface& m=panes[y*g.w+x];
+            // The chamber has a broad stone bevel below the lancets.
+            float light=open(x,y,g.cabin?8:16);
+            if(light==0)continue;
+            float exposure=open(x,y,8);
+            m.rim=ramp(0,.22f,light)*ramp(1,.55f,exposure);
+            float local=open(x,y,1);
+            m.coverage=mix(m.coverage,local,.58f);
             if(m.coverage==0)continue;
+            m.shade=1-.35f*(1-local)-.19f*(1-ramp(.3f,1,exposure));
             float u=float(x)/g.w,v=float(y)/g.h;
             float glint=expf(-sq((u-.119f-.013f*v)*16))+ .55f*expf(-sq((u-.914f+.011f*v)*27));
             m.reflection=(.4f+.6f*v)*(.28f+.53f*glint+.16f*sine(1.9f*v+.61f*u));
@@ -86,95 +126,93 @@ struct Mask {
             }
         }
     }
-    void line(Point a,Point b,float width,float gain){
+    void line(Point a,Point b,float width,float gain,int left=0,int right=W){
         float dx=b.x-a.x,dy=b.y-a.y,inv=1.f/(sq(dx)+sq(dy));
-        int l=max(0,int(min(a.x,b.x)-3)),r=min(g.w-1,int(max(a.x,b.x)+3));
+        int l=max(left,int(min(a.x,b.x)-3)),r=min(min(right,g.w)-1,int(max(a.x,b.x)+3));
         int start=max(0,int(min(a.y,b.y)-3)),end=min(g.h-1,int(max(a.y,b.y)+3));
         for(int y=start;y<=end;y++)for(int x=l;x<=r;x++){
             auto& m=panes[y*g.w+x];
             if(m.coverage==0)continue;
             float u=x+.5f-a.x,v=y+.5f-a.y,t=saturate((u*dx+v*dy)*inv);
             float d=sqrtf(sq(u-t*dx)+sq(v-t*dy));
-            float strength=ramp(width+.56f,width-.5f,d)*gain;
+            float strength=ramp(width+.94f,width-.72f,d)*gain;
             if(strength>m.lead){
                 m.lead=strength;
-                m.bevel=ramp(-.1f,width+.37f,(v*dx-u*dy)*sqrtf(inv));
+                m.bevel=ramp(-width,width,(v*dx-u*dy)*sqrtf(inv));
             }
         }
     }
     void room(){
         // Three Gothic lancets and the small stained-glass openings above.
         // Coordinates relative to (1080, 0) on the 1920 x 1080 room plate.
-        aperture({{39,664},{39,248},{45,248},{46,238},{39,235},{41,215},
-            {46,200},{53,190},{64,182},{76,179},{70,171},{69,160},
-            {74,149},{84,140},{95,135},{105,135},{104,124},{110,109},
-            {120,97},{128,91},{139,101},{149,118},{153,135},{163,135},
-            {173,139},{181,147},{186,157},{186,167},{179,180},{189,183},
-            {197,190},{203,203},{206,215},{207,234},{207,665}});
-        aperture({{236,665},{235,228},{236,209},{239,197},{246,187},{254,182},
-            {265,179},{255,173},{252,161},{253,149},{259,140},{269,134},
-            {278,132},{273,122},{273,112},{278,103},{287,100},{287,94},
-            {295,81},{306,67},{312,62},{322,72},{333,88},{335,99},{344,102},
-            {349,110},{351,119},{345,132},{356,134},{367,140},{373,149},
-            {374,160},{371,170},{362,179},{374,182},{382,192},{387,205},
-            {389,227},{387,665}});
-        aperture({{419,665},{417,221},{419,207},{425,193},{431,185},{444,179},
-            {437,168},{436,156},{440,146},{449,139},{458,135},{467,135},
-            {465,127},{469,115},{476,102},{488,90},{499,98},{508,110},
-            {514,125},{511,135},{522,135},{532,139},{541,147},{546,157},
-            {545,169},{537,180},{551,184},{560,193},{567,207},{571,222},
-            {573,235},{566,238},{567,249},{574,247},{574,665}});
-        aperture({{158,72},{170,67},{184,60},{197,57},{202,63},{206,53},
-            {216,50},{226,51},{236,57},{238,46},{246,36},{257,29},
-            {269,28},{277,35},{280,46},{277,54},{267,59},{258,60},
-            {260,69},{257,80},{250,88},{237,95},{240,108},{236,120},
-            {223,149},{217,149},{211,133},{199,112},{198,104},{203,96},
-            {188,95},{181,92},{171,83}});
-        aperture({{345,39},{349,30},{356,27},{366,28},{377,35},{384,45},
-            {386,55},{396,51},{408,51},{418,56},{421,63},{427,56},
-            {439,60},{451,66},{462,72},{452,83},{440,93},{424,96},
-            {427,106},{424,116},{411,137},{406,149},{402,147},{394,131},
-            {385,111},{385,102},{389,96},{377,89},{369,80},{364,70},
-            {368,59},{358,59},{349,53},{346,46}});
-        aperture({{260,26},{284,20},{278,30},{272,28}});
-        aperture({{340,21},{359,26},{352,28},{348,33}});
-        // Match lead cames to their measured crossing points. Spacing varies
-        // along each pane, particularly near the curved tops of the arches.
+        aperture({{39.5f,662.5f},{39.5f,250},{44,251},{46,246},{46,238},
+            {40,235},{42,218},{46,206},{52,196},{61,186},{69,182},{76,179},
+            {71,173},{68,166},{68,158},{73,149},{82,141},{94,136},{105,135},
+            {104,124},{106,115},{113,106},{127.5f,91},{140,103},{149,113},
+            {153,127},{153,135},{164,136},{174,140},{182,149},{186,158},
+            {185,169},{178,180},{189,184},{197,192},{203,204},{206,218},
+            {206.3f,662.5f}});
+        aperture({{236.8f,662.5f},{236,228},{238,209},{243,196},{251,185},
+            {264,179},{256,172},{252,163},{253,152},{259,141},{269,134},
+            {278,132},{273,122},{273,112},{279,103},{289,100},{288,93},
+            {293,82},{306,68},{312,62},{322,73},{333,89},{335,101},{344,103},
+            {349,111},{351,121},{345,132},{356,136},{366,143},{372,154},
+            {373,164},{370,172},{362,179},{374,186},{382,199},{387,215},
+            {387.2f,662.5f}});
+        aperture({{419,662.5f},{418,221},{420,206},{426,191},{435,183},{444,179},
+            {437,167},{436,156},{440,146},{449,139},{458,136},{467,135},
+            {465,126},{469,113},{476,102},{488,90},{499,100},{508,112},
+            {513,125},{511,135},{522,136},{532,141},{541,149},{546,158},
+            {545,169},{537,180},{549,184},{559,194},{566,207},{570,222},
+            {572,235},{566,238},{566,246},{569,251},{573,250},{573.7f,662.5f}});
+        // Clip the lead to each lancet, not to the ends of the segments.
+        // Draw the upper openings afterwards so no grid leaks into them.
         struct Row{float center,y,pitch;};
-        auto grid=[&](const vector<Row>& rows){
+        auto grid=[&](const vector<Row>& rows,int left,int right){
             for(size_t i=1;i<rows.size();i++){
                 auto a=rows[i-1],b=rows[i];
                 for(int j=-3;j<=3;j++)for(int sign:{-1,1}){
                     float p=j+((i-1)%2)*.5f;
                     float x=a.center+p*a.pitch;
                     float other=b.center+(p+sign*.5f)*b.pitch;
-                    if(x<215&&other>225)continue;
-                    if(x>223&&other<220)continue;
-                    if(a.center<200&&max(x,other)>239)continue;
-                    if(a.center>200&&(min(x,other)<206||max(x,other)>424))continue;
-                    float gain=.94f-.33f*ramp(350,550,a.y);
-                    line({x,a.y},{other,b.y},.94f,gain);
+                    float gain=.97f-.11f*ramp(350,600,a.y);
+                    line({x,a.y},{other,b.y},.96f,gain,left,right);
                 }
             }
         };
         grid({{128,91,48},{128,122,48},{128,155,48},{127,187,48},
               {127,219,49},{127,253,50},{127,287,51},{127,324,53},
               {128,361,53},{128,401,54},{128,440,54},{128,481,54},
-              {128,523,54},{128,567,55},{128,611,55},{128,656,56},{128,701,56}});
+              {128,523,54},{128,567,55},{128,611,55},{128,656,56},{128,701,56}},0,220);
         grid({{312,120,44},{312,151,43},{312,184,44},{312,217,45},
               {312,248,45},{312,280,45},{312,314,46},{312,351,48},
               {312,387,49},{312,425,49},{312,463,50},{312,501,51},
-              {312,540,51},{312,580,51},{312,620,52},{312,663,52},{312,706,52}});
+              {312,540,51},{312,580,51},{312,620,52},{312,663,52},{312,706,52}},220,402);
         line({284,79},{312,120},.84f,.91f);line({342,77},{312,120},.84f,.91f);
+
+        aperture({{158,72},{170,67},{184,60},{196,56},{202,62},{206,54},
+            {214,50},{225,51},{236,57},{236,46},{246,35},{255,29},
+            {265,29},{275,38},{279,46},{276,54},{267,59},{257,60},
+            {260,69},{257,80},{249,89},{232,96},{239,106},{236,118},
+            {222,149},{219,149},{210,130},{199,112},{198,104},{203,96},
+            {188,95},{181,92},{171,83}});
+        aperture({{346,39},{349,31},{357,27},{366,29},{377,36},{384,47},
+            {385,56},{397,52},{409,51},{418,56},{421,63},{427,56},
+            {439,60},{451,66},{462,72},{452,83},{440,93},{421,96},
+            {426,106},{423,116},{411,137},{406,149},{403,147},{394,131},
+            {385,111},{385,102},{390,96},{377,89},{369,80},{364,70},
+            {369,60},{357,59},{349,53},{346,46}});
+        aperture({{261,26},{285,20},{278,32},{272,30}});
+        aperture({{339,20},{356,26},{348,32}});
         for(float side:{0.f,1.f}){
             auto detail=[&](Point a,Point b){
-                if(side){a.x=465-a.x;b.x=465-b.x;}
-                a.x+=80;b.x+=80;
+                if(side){a.x=625-a.x;b.x=625-b.x;}
                 line(a,b,.76f,.86f);
             };
-            detail({111,52},{159,102});detail({135,79},{111,108});
-            detail({156,42},{175,63});detail({132,77},{165,111});
-            detail({135,79},{156,52});detail({108,161},{173,78});detail({124,96},{157,145});detail({168,27},{192,59});
+            detail({190,49},{242,106});
+            detail({192,106},{234,52});
+            detail({230,36},{260,67});
+            detail({257,23},{285,47});
         }
     }
 };

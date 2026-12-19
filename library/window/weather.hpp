@@ -1,5 +1,6 @@
 #pragma once
 #include "glass.hpp"
+#include "window_aurora.hpp"
 namespace glass{
 struct Rand{
     uint32_t s;
@@ -95,7 +96,7 @@ struct Atmosphere{
         float u=float(x%4)*.25f,v=float(y%4)*.25f;
         return mix(mix(mist[i],mist[i+1],u),mix(mist[i+mw],mist[i+mw+1],u),v);
     }
-    void environment(const Buffer& room,const Buffer& outside,float t){
+    void environment(const Buffer& room,const Buffer& outside,float t,const northern::Aurora& sky){
         scatter(t);
         // Broad, cloud-diffused thunderhead light, with long afterglow.
         float flash=storm?amount*(.43f*expf(-sq((t-.286f)*54))
@@ -106,7 +107,9 @@ struct Atmosphere{
         #pragma omp parallel for num_threads(4) schedule(static)
         for(int y=0;y<g.h;y++)for(int x=0;x<g.w;x++){
             int i=y*g.w+x;
-            Color c=original?color(room[(y+g.top)*W+x+g.left]):color(outside[i]);
+            RGB pixel=original?room[(y+g.top)*W+x+g.left]:outside[i];
+            if(sky.active())sky.illuminate(pixel,(x+.5f)/g.w,(y+.5f)/g.h);
+            Color c=color(pixel);
             float m=fogDensity(x,y);
             float brightness=.59f+.46f*ramp(16,169,c.luma());
             Color shade=light*brightness;
@@ -181,25 +184,24 @@ struct Atmosphere{
             }
         }
     }
-    void compose(const Buffer& room,const Buffer& outside,Buffer& frame,float t){
-        if(original&&amount==0)return;
-        environment(room,outside,t);
+    void compose(const Buffer& room,const Buffer& outside,Buffer& frame,float t,int aurora,float brightness){
+        northern::Aurora sky(aurora,brightness,73,t);
+        if(original&&amount==0&&!sky.active())return;
+        if(sky.active())sky.mask(original?room.data()+g.top*W+g.left:outside.data(),
+                                 original?W:g.w,g.w,g.h);
+        environment(room,outside,t,sky);
         precipitation(t);
         if(rain)droplets(t);
         #pragma omp parallel for num_threads(4) schedule(static)
         for(int y=0;y<g.h;y++)for(int x=0;x<g.w;x++){
             int i=y*g.w+x,k=(y+g.top)*W+x+g.left;
             const Surface& glass=mask.panes[i];
-            if(glass.coverage==0)continue;
-            Color c=scene[i];
+            if(glass.coverage==0 && (original || glass.rim==0))continue;
             if(original){
-                frame[k]=bytes(mix(color(room[k]),c,glass.coverage*(1-glass.lead)));
+                float transmission=glass.coverage*(1-mask.originalLead(room,k,x,y));
+                frame[k]=bytes(mix(color(room[k]),scene[i],transmission));
             }else{
-                c=c*glass.shade+Color{10.7f,6.3f,3.4f}*glass.reflection;
-                Color metal={20,22,25};
-                metal=metal+Color{24,29,34}*glass.bevel;
-                c=mix(c,metal,glass.lead);
-                frame[k]=bytes(mix(color(room[k]),c,glass.coverage));
+                frame[k]=bytes(glass.composite(color(room[k]),scene[i],outside,g,x,y));
             }
         }
     }

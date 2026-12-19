@@ -12,6 +12,9 @@ STYLES=[
     ('candlestick','Crimson taper','Candle',.104,.693,.692),
     ('lodge','Granite lodge','Fireplace',.458,.237,.502),
     ('cat','Sleeping ginger cat','Animal',.186,.416,.897),
+    ('timber','Chestnut & brick','Fireplace',.458,.245,.506),
+    ('marble','Calacatta marble','Fireplace',.458,.245,.506),
+    ('walnut','Walnut & tile','Fireplace',.458,.245,.506),
     ('curtain','Velvet curtain','Curtain',.228,.938,.38),
     ('cloth','Sheer linen','Curtain',.219,.927,.374),
     ('evergreen','Christmas fir','Plant',.176,.483,.635),
@@ -27,6 +30,7 @@ STYLES=[
 def asset(key):
     if key in flight.MOTIONS:return flight.ART/(key+'.png')
     if key=='inset':return ART/(behavior.INSET_WOOD+'.mov')
+    if key in behavior.MANTELS:return behavior.surround(key)
     if key in behavior.HEARTHS or key in ('beeswax','candlestick'):return ART/(key+'.mov')
     if key=='cat':return LIB/'animals/breathing.mov'
     if key in behavior.BOTANICAL:return LIB/'breeze'/(key+'-calm.mov')

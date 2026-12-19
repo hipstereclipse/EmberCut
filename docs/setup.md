@@ -65,11 +65,11 @@ Run these commands after following the [Python setup](../README.md#install-on-li
 source .venv/bin/activate
 bash library/window/build.sh
 python firelight.py
-python -c 'import scenery_native, live_mixer; scenery_native.module(); live_mixer.module()'
+python -c 'import scenery_native, live_mixer, transition_fx; scenery_native.module(); live_mixer.module(); transition_fx.module()'
 python library/window/smoke_test.py
 ```
 
-The application builds firelight, scenery and the live mixer as needed. Compiled modules are cached under `$XDG_CACHE_HOME/Embercut`, normally `~/.cache/Embercut`. A source change creates a new cache entry. The [viewer copies](../library/proxies/README.md) speed up some previews. Exports and full-size thumbnails use the original media.
+The application builds firelight, scenery, transitions and the live mixer as needed. Compiled modules are cached under `$XDG_CACHE_HOME/Embercut`, normally `~/.cache/Embercut`. A source change creates a new cache entry. Run `bash library/window/build.sh` again after updating the window compositor. The [viewer copies](../library/proxies/README.md) speed up some previews. Exports and full-size thumbnails use the original media.
 
 ## Project files and recovery
 
@@ -78,7 +78,7 @@ The application builds firelight, scenery and the live mixer as needed. Compiled
 | Your `.ember` file | Timeline, edit settings, markers, references to media and project metadata |
 | Imported source paths | Original audio, images and footage |
 | `~/.local/share/Embercut/` | Generated scenes, mixed music queues, created artwork and `last-draft.ember` |
-| `library/`, `scenes/`, `sky/` and `WinterHearth/` | Installed and bundled assets used by the examples |
+| `library/`, `scenes/`, `hearth/`, `sky/` and `WinterHearth/` | Installed and bundled assets used by the examples |
 
 The data location follows `XDG_DATA_HOME`. Use **Project menu → Restore local draft** after a crash. The draft is shared across projects, so keep separate saves. A regular project uses absolute source paths. If you move it to another computer, bring the original media and generated files too, then select each missing clip and use **Replace source**.
 

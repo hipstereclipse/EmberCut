@@ -35,6 +35,7 @@ def demo():
         tags='medieval Christmas, fireplace, snowfall, castle ambience, cozy winter, sleep sounds')
     return p
 def loadproject(path):
+    import behavior
     p=baseproject()
     raw=json.loads(Path(path).read_text(encoding='utf-8'))
     if not isinstance(raw,dict) or not isinstance(raw.get('clips'),list):raise ValueError('Select an Embercut project.')
@@ -42,11 +43,16 @@ def loadproject(path):
     # Only the bundled examples have paths relative to their project folder.
     # Normal user projects keep their original absolute-path validation.
     if Path(path).resolve().parent == EXAMPLE:
+        import scenery
+        artwork = {behavior.surround(key) for key in behavior.MANTELS}
+        artwork.update(scene.path for scene in scenery.SCENES)
+        artwork.update(scenery.ART / 'decor' / (key + '.png') for key in scenery.DECOR if key)
         def example_path(value):
             if Path(value).is_absolute():
                 return value
             resolved = (EXAMPLE / value).resolve()
-            if not (resolved.is_relative_to(LIB) or resolved.is_relative_to(EXAMPLE / 'studio')):
+            if not (resolved.is_relative_to(LIB) or resolved.is_relative_to(EXAMPLE / 'studio')
+                    or resolved in artwork):
                 raise ValueError('This example must use bundled media.')
             return str(resolved)
         p['media'] = [example_path(item) for item in p['media']]
@@ -63,10 +69,9 @@ def loadproject(path):
         for song in c.get('playlist') or []:
             if isinstance(song,dict) and 'eq' in song:equalizer.apply(song,song['eq'])
         if c.get('burn'):
-            import behavior
             burn=c['burn']
             if (c.get('prop') not in behavior.HEARTHS or c.get('layer')!='prop'
-                    or not isinstance(burn,dict) or burn.get('wood') not in ('oak','pine','birch')
+                    or not isinstance(burn,dict) or burn.get('wood') not in behavior.FIREWOOD
                     or not .5<=c.get('speed',1)<=2):
                 raise ValueError('Invalid fireplace settings.')
             if behavior.burn_times(burn)[-1]>43200.0005:

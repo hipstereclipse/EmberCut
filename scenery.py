@@ -1,5 +1,6 @@
 """Offline animated scenes. Stable IDs belong to clips, never to library order."""
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 from uuid import uuid4
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 ART = Path(__file__).resolve().parent / 'scenes'
 SECONDS = 16
 WEATHER = ('Clear', 'Snow', 'Rain', 'Fog', 'Blizzard', 'Storm')
+AURORAS = ('Off', 'Emerald', 'Violet', 'Ice blue')
 PATTERNS = ('Twinkle', 'Waves', 'Chase')
 
 
@@ -25,7 +27,7 @@ class Scene:
 
     @property
     def fireplace(self):
-        return self.index >= 15
+        return self.key in HEARTHS
 
     @property
     def windows(self):
@@ -39,6 +41,10 @@ class Scene:
     def lights(self):
         return self.group == 'Christmas' or self.key == 'noel'
 
+    @property
+    def uses_seed(self):
+        return bool(self.primary) and self.key not in ('lagoon', 'bellagio', 'skerries')
+
     def clip(self):
         return dict(name=self.name, track='V1', start=0, duration=SECONDS, path=str(self.path),
                     scene=self.key, animation=settings({'scene': self.key}))
@@ -46,16 +52,16 @@ class Scene:
 
 # These numeric IDs also select the native renderer's per-photograph geometry.
 SCENES = (
-    Scene(15, 'chalet', 'Glacier chalet', 'Fireplaces', '', '', 0, 0, 1, .72),
-    Scene(16, 'noel', 'Christmas hearth', 'Fireplaces', 'Christmas lights', '', .68, 0, 1, .70),
-    Scene(17, 'study', 'Rainy library', 'Fireplaces', '', '', 0, 0, 2, .73),
-    Scene(18, 'adobe', 'Santa Fe sunset', 'Fireplaces', '', '', 0, 0),
-    Scene(19, 'nordic', 'Birch hideaway', 'Fireplaces', '', '', 0, 0, 1, .41),
-    Scene(20, 'inn', 'Old stone inn', 'Fireplaces', '', '', 0, 0, 3, .37),
-    Scene(21, 'coast', 'Keeper’s cottage', 'Fireplaces', '', '', 0, 0, 2, .78),
-    Scene(22, 'manor', 'Autumn château', 'Fireplaces', '', '', 0, 0, 3, .32),
-    Scene(23, 'tea', 'Bamboo retreat', 'Fireplaces', '', '', 0, 0, 2, .62),
-    Scene(24, 'loft', 'Manhattan loft', 'Fireplaces', '', '', 0, 0, 1, .52),
+    Scene(15, 'chalet', 'Glacier chalet', 'Cabins & retreats', '', '', 0, 0, 1, .72),
+    Scene(16, 'noel', 'Christmas hearth', 'Cabins & retreats', 'Christmas lights', '', .68, 0, 1, .70),
+    Scene(17, 'study', 'Rainy library', 'City & office', '', '', 0, 0, 2, .73),
+    Scene(18, 'adobe', 'Santa Fe sunset', 'Cabins & retreats', '', '', 0, 0),
+    Scene(19, 'nordic', 'Birch hideaway', 'Cabins & retreats', '', '', 0, 0, 1, .41),
+    Scene(20, 'inn', 'Old stone inn', 'Cabins & retreats', '', '', 0, 0, 3, .37),
+    Scene(21, 'coast', 'Keeper’s cottage', 'Cabins & retreats', '', '', 0, 0, 2, .78),
+    Scene(22, 'manor', 'Autumn château', 'Cabins & retreats', '', '', 0, 0, 3, .32),
+    Scene(23, 'tea', 'Bamboo retreat', 'Cabins & retreats', '', '', 0, 0, 2, .62),
+    Scene(24, 'loft', 'Manhattan loft', 'City & office', '', '', 0, 0, 1, .52),
     Scene(25, 'keep', 'Castle great hall', 'Castles & fantasy', '', '', 0, 0, 1, .68),
     Scene(26, 'tower', 'Astronomer’s tower', 'Castles & fantasy', '', '', 0, 0),
     Scene(27, 'shire', 'Hillside burrow', 'Castles & fantasy', '', '', 0, 0, 2, .51),
@@ -66,8 +72,20 @@ SCENES = (
     Scene(30, 'brownstone', 'Brooklyn brownstone', 'City & office', '', '', 0, 0, 2, .68),
     Scene(31, 'executive', 'Art Deco office', 'City & office', '', '', 0, 0, 2, .61),
     Scene(32, 'studio', 'Architect’s studio', 'City & office', '', '', 0, 0, 3, .33),
-    Scene(33, 'captain', 'Captain’s quarters', 'Fireplaces', '', '', 0, 0, 5, .74),
-    Scene(35, 'conservatory', 'Garden orangery', 'Fireplaces', '', '', 0, 0, 2, .58),
+    Scene(33, 'captain', 'Captain’s quarters', 'Cabins & retreats', '', '', 0, 0, 5, .74),
+    Scene(35, 'conservatory', 'Garden orangery', 'Cabins & retreats', '', '', 0, 0, 2, .58),
+    Scene(37, 'crofter', 'Hebrides fireside', 'Close to the fire', '', '', 0, 0, 2, .54),
+    Scene(38, 'linen', 'Provence morning', 'Close to the fire', '', '', 0, 0),
+    Scene(39, 'ryokan', 'Autumn ryokan', 'Cabins & retreats', '', '', 0, 0, 2, .59),
+    Scene(40, 'mariner', 'Fjord boathouse', 'Close to the fire', '', '', 0, 0, 1, .45),
+    Scene(41, 'piano', 'Central Park piano', 'City & office', '', '', 0, 0, 1, .64),
+    Scene(42, 'newsroom', 'City desk at midnight', 'City & office', '', '', 0, 0, 2, .77),
+    Scene(43, 'chapel', 'Stone monastery', 'Close to the fire', '', '', 0, 0),
+    Scene(44, 'dungeon', 'Castle guardroom', 'Castles & fantasy', '', '', 0, 0, 5, .58),
+    Scene(45, 'observatory', 'Prague attic', 'City & office', '', '', 0, 0, 1, .58),
+    Scene(46, 'jardin', 'Marrakesh riad', 'Close to the fire', '', '', 0, 0),
+    Scene(47, 'desert', 'Joshua Tree', 'Close to the fire', '', '', 0, 0),
+    Scene(48, 'bakery', 'Tyrolean kitchen', 'Close to the fire', '', '', 0, 0, 1, .56),
     Scene(8, 'highlands', 'Carpathian dawn', 'Forests', 'Tree sway', 'Valley mist', .68, .56),
     Scene(9, 'larches', 'Golden larches', 'Forests', 'Tree sway', 'Drifting pollen', .60, .30),
     Scene(10, 'redwoods', 'Redwood cathedral', 'Forests', 'Sunlit mist', 'Forest motes', .58, .58),
@@ -82,6 +100,12 @@ SCENES = (
     Scene(12, 'lagoon', 'South Seas lagoon', 'Land & water', 'Wavelets', 'Sun glitter', .60, .55),
     Scene(13, 'garden', 'Kyoto in rain', 'Land & water', 'Pond ripples', '', .60, 0, 2, .51),
     Scene(14, 'dunes', 'Namib sunrise', 'Land & water', 'Sand haze', 'Blowing sand', .66, .52),
+    Scene(49, 'midtown', 'Midtown after dark', 'City & countryside', 'City lights', '', .73, 0, 1, .27),
+    Scene(50, 'montmartre', 'Paris rooftops', 'City & countryside', 'City lights', '', .71, 0, 2, .42),
+    Scene(51, 'citadel', 'Bavarian citadel', 'City & countryside', 'Valley fog', '', .61, 0),
+    Scene(52, 'snowwood', 'Cabin in the pines', 'City & countryside', 'Forest mist', '', .44, 0, 1, .67),
+    Scene(53, 'skerries', 'Hebrides lighthouse', 'Land & water', 'Sea swell', 'Beacon', .78, .78, 2, .44),
+    Scene(54, 'bellagio', 'Lake Como', 'Land & water', 'Wavelets', 'Sun glitter', .61, .33),
 )
 BY_NAME = {s.name: s for s in SCENES}
 BY_KEY = {s.key: s for s in SCENES}
@@ -108,12 +132,16 @@ def settings(clip):
     view = raw.get('view')
     if not (scene and scene.windows and isinstance(view, str) and view):
         view = 'original'
-    return dict(view=view, strength=number('strength', scene.strength) if scene and scene.primary else 0,
+    data = dict(view=view, strength=number('strength', scene.strength) if scene and scene.primary else 0,
                 weather=int(number('weather', scene.weather if scene else 0, 0, len(WEATHER)-1)),
                 intensity=number('intensity', scene.intensity if scene else 0),
                 atmosphere=number('atmosphere', scene.atmosphere) if scene and scene.secondary else 0,
                 mode=int(number('mode', 0, 0, len(PATTERNS)-1)) if scene and scene.lights else 0,
                 seed=int(number('seed', 73, 1, 65535)))
+    if scene and scene.windows:
+        data.update(aurora=int(number('aurora', 0, 0, len(AURORAS)-1)),
+                    aurora_strength=number('aurora_strength', .72))
+    return data
 
 
 # Centre of the hearth, floor and size of the square fire plate, measured
@@ -151,6 +179,18 @@ HEARTHS = {
     'captain': Hearth(522, 308, 170, 'embers', 'cast-iron-woodstove', -.084),
     'winterhall': Hearth(324, 265, 232, 'pine', 'carolina-pine'),
     'conservatory': Hearth(148, 293, 253, 'birch', 'cabin-embers', .09),
+    'crofter': Hearth(209, 288, 442, 'oak', 'close-to-the-fire', .061),
+    'linen': Hearth(519, 274, 353, 'birch', 'quiet-hearth', -.034),
+    'ryokan': Hearth(89, 267, 248, 'oak', 'cabin-embers', .073),
+    'mariner': Hearth(428, 302, 364, 'birch', 'brick-hearth', -.102, 2),
+    'piano': Hearth(493, 292, 316, 'oak', 'aachen-fireside', -.085),
+    'newsroom': Hearth(159, 296, 258, 'pine', 'rolling-flame', .11, -3),
+    'chapel': Hearth(476, 298, 362, 'oak', 'log-cabin-fire', -.012),
+    'dungeon': Hearth(202, 295, 431, 'birch', 'close-to-the-fire', -.02),
+    'observatory': Hearth(490, 267, 329, 'pine', 'carolina-pine', -.084),
+    'jardin': Hearth(138, 301, 357, 'oak', 'log-cabin-fire', .085),
+    'desert': Hearth(520, 232, 343, 'birch', 'cabin-embers', -.055),
+    'bakery': Hearth(153, 252, 410, 'pine', 'rolling-flame', .055),
     'bedchamber': Hearth(506, 264, 302, 'oak', 'log-cabin-fire', -.11, 2),
 }
 
@@ -166,13 +206,19 @@ def placement(clip):
                 rotation=direction*box.rotation, skew=direction*box.skew)
 
 
+@lru_cache(maxsize=1)
+def _recordings():
+    import util
+    return {r['file']: r for r in util.stock() if r['file'].startswith('recordings/')}
+
+
 def fireplace_project(clip, wood=None, decor=""):
     """Use the full recording so its loop closes with the fire and weather."""
     import props
     import util
     scene = spec_for(clip)
     box = HEARTHS[scene.key]
-    sound = next(row for row in util.stock() if row['file'] == 'recordings/'+box.sound+'.flac')
+    sound = _recordings()['recordings/'+box.sound+'.flac']
     duration = sound['duration']
     p = util.baseproject(scene.name)
     p.update(media=[clip['path'], sound['path']],
@@ -181,7 +227,8 @@ def fireplace_project(clip, wood=None, decor=""):
     tag = uuid4().hex
     p['clips'] = [
         dict(clip, duration=duration, scene_id=tag),
-        dict(track='A1', name=sound['name'], path=sound['path'], duration=duration, start=0, bed=True),
+        dict(track='A1', name=sound['name'], path=sound['path'], duration=duration, start=0,
+             bed=True, muted=wood == 'empty'),
         dict(track='T1', name='Firebox insert', layer='prop', prop='inset', start=0, scene_id=tag,
              duration=duration, path=str(props.asset('inset')), wood=wood or box.wood,
              opacity=1., smoke='none', **placement(clip),
@@ -200,7 +247,7 @@ DECOR = {'': 'No extra décor', 'yule': 'Christmas', 'harvest': 'Thanksgiving',
 MANTELS = {
     'chalet': (207, 92, 277, 0), 'noel': (317, 89, 324, 0),
     'study': (498, 112, 225, -2), 'adobe': (485, 225, 202, 0),
-    'nordic': (484, 62, 233, 0), 'inn': (311, 48, 305, 0),
+    'nordic': (484, 62, 233, 0), 'inn': (311, 58, 277, 0),
     'coast': (203, 66, 259, 0), 'manor': (437, 122, 245, 0),
     'tea': (242, 91, 247, 0), 'loft': (188, 103, 228, 0),
     'keep': (123, 86, 185, 22), 'tower': (532, 100, 185, -21),
@@ -208,6 +255,12 @@ MANTELS = {
     'penthouse': (549, 140, 140, -6), 'brownstone': (108, 120, 166, 7),
     'executive': (508, 103, 137, -4), 'studio': (105, 107, 137, 10),
     'captain': (517, 118, 169, -4), 'winterhall': (323, 104, 221, 0),
+    'crofter': (216, 46, 205, 5), 'linen': (510, 73, 214, -5),
+    'ryokan': (96, 116, 168, 8), 'mariner': (403, 57, 188, -13),
+    'piano': (500, 80, 230, -6), 'newsroom': (207, 45, 160, 8),
+    'chapel': (472, 92, 242, -1), 'dungeon': (202, 54, 232, 2),
+    'observatory': (483, 67, 230, -8), 'jardin': (134, 51, 197, 4),
+    'desert': (518, 83, 170, -10), 'bakery': (545, 205, 166, 0),
     'conservatory': (148, 85, 201, 12), 'bedchamber': (491, 64, 199, -18),
 }
 
@@ -240,3 +293,44 @@ def set_decor(clip, layers, key):
             previous.update({k: new[k] for k in ('name', 'path', 'decoration')})
     elif key:
         layers.append(decoration(clip, key))
+
+
+def sampler():
+    """Construct a portable copy of the example using this installation's media."""
+    import util
+    p = util.baseproject('Embercut by firelight')
+    p.update(width=1280, height=720, description='Twelve editable shots with original AI-generated '
+             'backgrounds and local sound recordings. Select V1 for the view or T1 for the fire and garland.')
+    stock = {r['file']: r for r in util.stock()}
+
+    def shot(key, *, decor='', view='original', wood=None, mirror=False, ambient=None, **motion):
+        scene = BY_KEY[key]
+        clip = scene.clip()
+        clip['animation'].update(view=view, **motion)
+        if mirror:
+            clip['mirror'] = True
+        layers = fireplace_project(clip, wood, decor)['clips'] if scene.fireplace else [clip]
+        if ambient:
+            sound = stock[ambient+'.flac']
+            layers.append(dict(track='A2', name=sound['name'], path=sound['path'],
+                               volume=.31 if scene.fireplace else .65))
+        start = p['clips'][-1]['start']+4 if p['clips'] else 0
+        for layer in layers:
+            layer.update(start=start, duration=4, fade=.25 if layer['track'].startswith('A') else .125)
+            if layer['path'] not in p['media']:
+                p['media'].append(layer['path'])
+        p['clips'].extend(layers)
+
+    shot('crofter', ambient='ambience/drops-on-the-window')
+    shot('highlands', ambient='wind/willow-leaves', strength=.93)
+    shot('shire', view='highlands', weather=0, ambient='wind/willow-leaves')
+    shot('keep', decor='yule', view='peaks', intensity=.87)
+    shot('penthouse', mirror=True, weather=1, intensity=.80)
+    shot('executive', ambient='ambience/drops-on-the-window', intensity=.90)
+    shot('tower', view='fjord')
+    shot('arches', ambient='wind/the-open-moor', strength=.96)
+    shot('observatory', decor='midnight', view='village')
+    shot('bulbs', mode=1, ambient='wind/pines-under-snow', strength=.90)
+    shot('parlor', view='solstice', ambient='wind/pines-under-snow', intensity=.92)
+    shot('noel', wood='oak', intensity=.75)
+    return p

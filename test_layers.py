@@ -125,6 +125,32 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(d.idx, 0)
         self.assertEqual([c['layer'] for c in d.project['clips']], ['image', 'text'])
 
+    def test_scheduled_fire_adds_missing_bed_once_and_undo_restores_loop(self):
+        from burn_ui import BurnDialog
+        fire = props.winter_scene(duration=40)['clips'][2]
+        self.project['clips'] = [fire]
+        d = self.editor(idx=0)
+        d.flame_color.activated.emit(d.flame_color.findData('blue'))
+        self.assertEqual(d.current()['flame_color'], 'blue')
+        def apply(dialog):
+            dialog.accept()
+            return dialog.result()
+        with patch.object(BurnDialog, 'exec', apply):
+            d.set_burn()
+            self.assertEqual(d.current()['burn']['flame_color'], 'blue')
+            self.assertEqual(len(d.base), 1)
+            self.assertTrue(d.base[0]['bed'])
+            self.assertEqual(d.base[0]['duration'], 40)
+            d.undo()
+            self.assertFalse(d.base)
+            self.assertFalse(d.current().get('burn'))
+            d.redo()
+            d.set_burn()
+        d.accept()
+        bed, fire = d.project['clips']
+        self.assertIn(bed['path'], d.project['media'])
+        self.assertEqual(bed['start'], fire['start'])
+
     def test_mouse_drag_resize_rotate_and_nudge(self):
         d = self.editor('text')
         canvas = d.canvas

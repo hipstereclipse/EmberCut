@@ -154,6 +154,20 @@ class FirelightUI(unittest.TestCase):
             self.assertEqual(clip['firelight']['density'], .66)
             dlg.reject()
 
+    def test_ember_control_is_specific_to_rendered_wood_and_survives_presets(self):
+        with patch('player.Stream.start'):
+            candle = FirelightDialog(None, self.project, 3, 0)
+            self.assertNotIn('ember_glow', candle.controls)
+            candle.reject()
+            self.project['clips'][2]['wood'] = 'embers'
+            d = FirelightDialog(None, self.project, 2, 0)
+            self.assertEqual(d.settings()['ember_glow'], 1)
+            d.controls['ember_glow'][0].setValue(145)
+            next(b for b in d.presets if b.text() == 'Quiet').click()
+            d.edit(self.project)
+            self.assertEqual(firelight.settings(self.project['clips'][2])['ember_glow'], 1.45)
+            d.reject()
+
 
 if __name__ == '__main__':
     unittest.main()

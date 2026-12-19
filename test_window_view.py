@@ -66,6 +66,25 @@ class SceneWindowTests(unittest.TestCase):
                 other = scenery_native.Preview(source, scene.index, 182)
                 self.assertNotEqual(a, other.frame(1.25, scene.strength, 0, 0))
 
+    def test_frame_core_and_soft_glass_shadow(self):
+        # Flat colours isolate the glass from any texture in the source photograph.
+        room = QImage(1600, 900, QImage.Format_RGBA8888)
+        room.fill(QColor('#161616'))
+        view = QImage(240, 130, QImage.Format_RGBA8888)
+        view.fill(QColor('#f6f6f6'))
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'daylight.png'
+            self.assertTrue(view.save(str(path)))
+            preview = scenery_native.Preview(room, scenery.BY_KEY['loft'].index, 73, str(path))
+            frame = preview.frame(0, 0, 0, 0)
+            # Thin metal strip, thick post, crossbar and the leather sofa.
+            for x, y in [(1002, 100), (1100, 100), (1130, 257), (1440, 560)]:
+                self.assertEqual(frame.pixel(x, y), room.pixel(x, y))
+            profile = [frame.pixelColor(x, 100).red() for x in range(1100, 1140)]
+            self.assertGreater(profile[-1], 220)
+            self.assertLess(max(abs(b-a) for a, b in zip(profile, profile[1:])), 120)
+            self.assertGreater(profile[-1]-profile[12], 10)
+
     def test_custom_view_crop_and_export_without_other_motion(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "my [local] view; it's blue.png"

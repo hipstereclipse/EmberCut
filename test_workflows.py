@@ -63,6 +63,10 @@ class WorkflowTests(unittest.TestCase):
         # Match the phase in the eight-minute stereo source.
         hot=samples(9600)
         warm=samples(42720)
+        self.assertLess(samples(0),.16*hot)
+        fire['burn']['skip_ignite']=True
+        self.assertAlmostEqual(float(samples(0)/hot),1,delta=.01)
+        self.assertAlmostEqual(float(samples(42720)/warm),1,delta=.01)
         self.assertGreater(hot,0)
         self.assertLess(warm,.16*hot)
         self.assertGreater(warm,.09*hot)

@@ -1,0 +1,95 @@
+{
+  "title": "Oak at full blaze",
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "quality": "High",
+  "clips": [
+    {
+      "track": "A1",
+      "path": "../library/recordings/close-to-the-fire.flac",
+      "name": "Close to the Fire",
+      "start": 0,
+      "duration": 19,
+      "bed": true,
+      "volume": 0.83,
+      "fade": 0.23
+    },
+    {
+      "track": "T1",
+      "layer": "prop",
+      "prop": "stone",
+      "name": "Yule hearth",
+      "path": "../library/props/stone.mov",
+      "start": 0,
+      "duration": 19,
+      "x": 0.5,
+      "y": 0.1832711111111111,
+      "w": 1.36,
+      "wood": "oak",
+      "opacity": 1.0,
+      "rotation": 0.0,
+      "program": [],
+      "burn": {
+        "enabled": true,
+        "wood": "oak",
+        "ignite": 3,
+        "blaze": 5,
+        "collapse": 6,
+        "coals": 3,
+        "cool": 2,
+        "skip_ignite": true,
+        "intensity": 1.08,
+        "smoke": "wisp",
+        "density": 0.68,
+        "end": "embers",
+        "sound": true,
+        "extend": true
+      },
+      "firelight": {
+        "enabled": true,
+        "light": 0.94,
+        "density": 0.47,
+        "turbulence": 0.61,
+        "sparks": 0.52,
+        "linger": 4,
+        "flicker": 0.66,
+        "seed": 73
+      }
+    }
+  ],
+  "media": [
+    "../library/recordings/close-to-the-fire.flac"
+  ],
+  "markers": [],
+  "mix": {},
+  "description": "",
+  "tags": "",
+  "prompt": "",
+  "wind": {
+    "gust": 0.235,
+    "period": 3.84,
+    "keys": [
+      [
+        0.0,
+        -0.06
+      ],
+      [
+        3,
+        0.09
+      ],
+      [
+        6,
+        0.06
+      ],
+      [
+        8,
+        -0.12
+      ],
+      [
+        11,
+        0.085
+      ]
+    ]
+  }
+}

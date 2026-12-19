@@ -14,7 +14,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
 import behavior
-from burn_ui import BurnDialog
+from burn_ui import BurnDialog, Hearth
 import engine
 import firelight
 from layers import LayerEditor
@@ -36,7 +36,8 @@ class FireboxTests(unittest.TestCase):
         for wood in behavior.WOOD:
             with self.subTest(wood=wood):
                 names = [Path(path).name for path, _ in behavior.files(dict(c, wood=wood))]
-                expected = 'tavern' if wood == 'default' else wood
+                expected = {'default': 'tavern', 'hickory': 'oak', 'cherry': 'birch',
+                            'cedar': 'pine'}.get(wood, wood)
                 self.assertEqual(names, [] if wood == 'empty' else [expected+'.mov'])
         c.update(burn=dict(wood='oak', smoke='draft', ignite=1, blaze=4, collapse=1, coals=2, cool=1))
         paths = [Path(path) for path, _ in behavior.files(c)]
@@ -44,6 +45,35 @@ class FireboxTests(unittest.TestCase):
         self.assertIn(behavior.LIB / 'smoke' / 'draft.mov', paths)
         self.assertTrue(all(p.is_file() and p.suffix == '.mov' for p in paths))
         self.assertEqual(behavior.fire_state(c, 'default'), 'default')
+
+    def test_mantel_defaults_and_alternate_burn_footage(self):
+        for prop, wood in behavior.MANTELS.items():
+            with self.subTest(prop=prop):
+                clip = dict(layer='prop', prop=prop, wood='default')
+                self.assertEqual(firelight.fuels(clip), {wood})
+                self.assertEqual(list(behavior.files(clip, native=True)), [(str(behavior.surround(prop)), {})])
+                self.assertEqual(firelight.fuels(dict(clip, wood='empty')), set())
+                shape = behavior.log_shape(wood)
+                burn = dict(wood=wood, ignite=1, blaze=3, collapse=2, coals=1, cool=1)
+                clip.update(burn=burn)
+                self.assertEqual(firelight.fuels(clip), {wood, 'embers'})
+                files = [Path(name) for name, _ in behavior.files(clip)]
+                self.assertEqual(files[0], behavior.surround(prop))
+                self.assertIn(behavior.ART / (shape+'-burn.mov'), files)
+                self.assertIn(behavior.ART / (shape+'-light.mov'), files)
+                self.assertTrue(all(path.is_file() for path in files))
+
+    def test_unlit_loop_in_the_schedule_editor_before_first_build(self):
+        with patch.object(firelight, 'poster_ready', return_value=False):
+            for prop in behavior.HEARTHS:
+                with self.subTest(prop=prop):
+                    preview = Hearth(prop, dict(wood='empty'))
+                    self.addCleanup(preview.deleteLater)
+                    empty = preview.normal
+                    alpha = empty.pixelColor(480, 690).alpha()
+                    self.assertAlmostEqual(alpha, 0 if prop == 'inset' else 255, delta=8)
+                    preview.clip['wood'] = 'default'
+                    self.assertNotEqual(preview.normal, empty)
 
     def test_add_reset_and_preview_in_the_active_room(self):
         project = util.baseproject()

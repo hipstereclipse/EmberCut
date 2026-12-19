@@ -25,6 +25,7 @@ class FirelightDialog(QDialog):
         self.original = project
         self.clip = project['clips'][index]
         self.candle = self.clip['prop'] in firelight.CANDLES
+        self.has_coals = bool(firelight.fuels(self.clip))
         self.fps = int(project['fps'])
         self.duration = engine.length(project)
         self.values = firelight.settings(self.clip)
@@ -121,7 +122,7 @@ class FirelightDialog(QDialog):
             button = style.button(title, style='tab')
             button.setCheckable(True)
             self.presets[button] = {k: v for k, v in values.items() if k in firelight.FIELDS
-                                    and k not in ('snuff', 'seed') and (not self.candle or k != 'sparks')}
+                                    and k not in ('snuff', 'seed', 'ember_glow') and (not self.candle or k != 'sparks')}
             button.installEventFilter(self)
             button.clicked.connect(lambda _, b=button: self.choose(b))
             bar.addWidget(button, 1)
@@ -146,6 +147,10 @@ class FirelightDialog(QDialog):
         form.addWidget(group)
         self.slider(form, 'power', 'Flame size')
         self.slider(form, 'flicker', 'Flicker')
+        if self.has_coals:
+            self.slider(form, 'ember_glow', 'Ember glow')
+            self.controls['ember_glow'][0].setToolTip(
+                'Adjust glowing cracks, coals and their reflections independently of flame size.')
         self.slider(form, 'light', 'Room light')
         self.slider(form, 'radius', 'Light reach')
         self.slider(form, 'shadows', 'Cast shadows')

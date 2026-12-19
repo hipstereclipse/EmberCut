@@ -21,9 +21,10 @@ def pixel(data, x, y):
     return data[i:i+3]
 
 
-def run(out, foreground, background, weather, intensity, ok=True):
+def run(out, foreground, background, weather, intensity, ok=True, aurora=None):
+    options = ['--aurora', *map(str, aurora)] if aurora else []
     code = subprocess.run([compose, foreground, background, weather, str(intensity), out,
-                           "--still"], capture_output=True, timeout=12)
+                           *options, "--still"], capture_output=True, timeout=12)
     if ok:
         assert code.returncode == 0, code.stderr
         return pixels(out)
@@ -41,6 +42,11 @@ with tempfile.TemporaryDirectory() as temp:
         source = pixels(plate)
         assert run(out, plate, "-", "none", 0) == source
         assert run(out, plate, "-", "snow", 0) == source
+        assert run(out, plate, "-", "none", 0, aurora=(1, 0)) == source
+        glow = run(out, plate, "-", "none", 0, aurora=(1, 72))
+        assert glow != source
+        for pos in guards:
+            assert pixel(glow, *pos) == pixel(source, *pos)
         states = set()
         for weather in ("snow", "rain", "blizzard", "fog", "storm"):
             frame = run(out, plate, "-", weather, 61)
@@ -55,6 +61,9 @@ with tempfile.TemporaryDirectory() as temp:
             for pos in guards:
                 assert pixel(frame, *pos) == pixel(source, *pos)
             assert run(out, plate, bg, "rain", 0) == frame
+            assert run(out, plate, bg, "rain", 0, aurora=(3, 78)) != frame
+    run(out, plate, "-", "none", 0, False, aurora=(4, 18))
+    run(out, plate, "-", "none", 0, False, aurora=(1, 101))
     run(out, plate, "-", "snow", "11x", False)
     run(out, plate, "-", "fog", 110, False)
     run(out, plate, "-", "unknown", 1, False)
