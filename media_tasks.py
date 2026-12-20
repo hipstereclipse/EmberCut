@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QWidget, QHBoxLayout
+from PySide6.QtWidgets import QAbstractSlider, QApplication, QWidget, QHBoxLayout
 import engine
 from style import Job, label, tool
 
@@ -54,7 +54,9 @@ class MediaTasks(QWidget):
         # Don't change the timeline underneath a drag or a modal draft.
         if job.cancel:
             return
-        if QApplication.activeModalWidget() or QApplication.mouseButtons():
+        if (QApplication.activeModalWidget() or QApplication.activePopupWidget()
+                or getattr(getattr(self.studio, 'timeline', None), 'drag', None)
+                or any(bar.isSliderDown() for bar in self.studio.findChildren(QAbstractSlider))):
             QTimer.singleShot(80, self, lambda: self.ready(job,callback))
         else:
             callback()

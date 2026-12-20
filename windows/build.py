@@ -48,10 +48,13 @@ def native(ffmpeg):
 
 def source_files():
     """Files shared by the Linux checkout and both Windows installers."""
-    patterns = ('*.py', '*.svg', 'room_catalog_data.csv.gz', 'room_catalog.md', 'ROOMS.md',
+    patterns = ('*.py', 'plugin_examples/*.py', 'PLUGINS.md',
+                '*.svg', 'room_catalog_data.csv.gz', 'room_stars.csv.gz', 'room_catalog.md', 'ROOMS.md',
+                'atelier/catalog.json', 'atelier/**/*.png', 'room_previews/*.png',
+                'botany/*.png', 'wildlife/*.png', 'window/mattes/*.png',
                 'media.json', 'hearth/*.png', 'sky/*.png',
                 'scenes/**/*.png', 'scenes/posters/*.jpg', 'WinterHearth/*.ember',
-                'WinterHearth/*.jpg', 'WinterHearth/README.md', 'library/index.json',
+                'WinterHearth/*.jpg', 'WinterHearth/README.md', 'library/index.json', 'library/score_tracks.json',
                 'library/LICENSE.txt', 'library/README.md', 'library/props/credits.md',
                 'library/originals.json', 'docs/guide.md', 'GEMINI.md', 'YOUTUBE.md')
     return sorted(p.relative_to(ROOT).as_posix() for pattern in patterns for p in ROOT.glob(pattern)

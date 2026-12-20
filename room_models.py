@@ -1,7 +1,7 @@
 """Parametric furniture in local metres, shared by the planner and Cycles.
 
-Models rest on z=0, face -Y, and are centred in X and Y. Raised decks put
-their walking surfaces at z=0 with supports below the deck. Door and
+Models rest on z=0, face -Y, and are centred in X and Y. The original gallery
+and exterior balcony put the walking surface at z=0, with supports below. Door and
 window origins sit on the interior face of the wall, at the cutout base.
 The placement view uses a reduced parts list. Small details and trims are
 reserved for the final render.
@@ -10,12 +10,16 @@ from functools import lru_cache
 from math import asin, atan2, cos, degrees, exp, hypot, radians, sin, sqrt, tau
 from random import Random
 
+import room_balconies
+import room_chandelier
 import room_heritage
 import room_holidays
+import room_stairs
 import room_shelving
 import room_pillows
 import room_throws
 import room_tree
+import room_life
 
 
 # Label, group, width, depth, height and editable finish.
@@ -71,22 +75,46 @@ SURFACES = {key: MODELS[key][4] for key in (
     'books', 'fireplace', 'bench', 'stool',
 )}
 SURFACES.update(gallery=0., balcony=0.)
+MODELS.update(room_stairs.MODELS)
+MODELS.update(room_balconies.MODELS)
+MODELS.update(room_chandelier.MODELS)
+SURFACES.update(dict.fromkeys(room_balconies.MODELS,room_balconies.DECK))
 MODELS.update(room_shelving.MODELS)
 MODELS.update(room_heritage.MODELS)
 MODELS.update(room_tree.MODELS)
 MODELS.update(room_holidays.MODELS)
+MODELS.update(room_life.MODELS)
 SURFACES.update(room_heritage.SURFACES)
 SHELVES = ('shelf', *room_shelving.MODELS)
 UPHOLSTERED = (*room_pillows.SEATS, 'pillow', 'bench', 'stool')
 FABRICS = {'fabric': 'Linen', 'velvet': 'Velvet', 'leather': 'Leather', 'boucle': 'Bouclé'}
 DECOR = dict.fromkeys(room_throws.SOFAS, room_throws.OPTIONS)
 DECOR.update(glb=room_throws.IMPORTED, tree=room_tree.OPTIONS)
+DECOR.update(room_stairs.OPTIONS)
+DECOR.update(dict.fromkeys(room_balconies.MODELS,room_balconies.OPTIONS))
+
+
+def local_dimensions(obj):
+    """Unscaled geometry dimensions, including models cut to fit the instance."""
+    kind = obj['kind']
+    if kind in ('pillow', 'glb'):
+        return tuple(obj[k] for k in 'wdh')
+    w,d,h = MODELS[kind][2:5]
+    if kind=='chandelier':
+        return w,d,max(room_chandelier.MIN_DROP,obj['h'])
+    return w,d,obj['h'] if kind in room_stairs.MODELS else h
 
 
 def decor_options(obj):
     """Stable, hashable settings for both renderers, including older documents."""
     kind = obj['kind']
     settings = {k:obj.get(k,choices[0]) for k,(_,choices) in DECOR.get(kind,{}).items()}
+    if kind in room_stairs.MODELS:
+        rise = obj['h']-room_stairs.GUARD
+        settings.update(rise=rise,steps=obj.get('steps',room_stairs.automatic_steps(rise)))
+        settings.update({k:obj.get(k,v) for k,v in room_stairs.COLORS.items()})
+    if kind=='chandelier':
+        settings['drop'] = local_dimensions(obj)[2]
     if room_throws.sofa(obj):
         settings.update({k:obj.get(k,v) for k,v in room_throws.COLORS.items()})
     if kind == 'pillow':
@@ -107,6 +135,7 @@ def shelf_levels(count):
 
 # Position, radiant power in watts, tint and radius in metres.
 LIGHTS = {
+    **room_chandelier.LIGHTS,
     **room_tree.LIGHTS,
     **room_holidays.LIGHTS,
     'fireplace': ((0, -.17, .53), 56, '#ff8033', .21),
@@ -136,9 +165,18 @@ def parts(kind, color=None, detail=False, shelves=0, stocked=True, spin=0, empty
     Dimensions are full extents before rotation and taper.
     """
     color = color or MODELS[kind][-1]
+    if kind in room_life.MODELS:
+        w,d,h=MODELS[kind][2:5]
+        return ((kind,(0,0,h*.5),(w,d,h),color,'organic',(0,0,0),0.,1.),)
     model = _Model(detail)
     if kind in SHELVES:
         room_shelving.build(model, kind, color, shelves, stocked, empty, rows, seed)
+    elif kind in room_stairs.MODELS:
+        room_stairs.build(model,kind,color,dict(decor))
+    elif kind in room_balconies.MODELS:
+        room_balconies.build(model,kind,color,dict(decor))
+    elif kind=='chandelier':
+        room_chandelier.build(model,kind,color,dict(decor))
     elif kind == 'tree':
         room_tree.build(model, kind, color, dict(decor))
     elif kind in room_holidays.MODELS:

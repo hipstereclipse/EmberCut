@@ -3,9 +3,11 @@ from copy import deepcopy
 import json
 import unittest
 
+import room_balconies
 import room_curves
 import room_data as data
 import room_looks
+import room_stairs
 from room_starters import STARTERS, make
 import room_surfaces
 import room_view
@@ -67,8 +69,54 @@ class RoomStarters(unittest.TestCase):
         room['cameras'][0]['lens'] += 5
         self.assertEqual(before, make('hanukkah'))
 
+    def test_foyer_wings_reach_gallery_and_upper_doors(self):
+        room = make('foyer')
+        items = room['objects']
+        stair = next(o for o in items if o['kind'] == 'imperial')
+        deck = next(o for o in items if o['kind'] == 'balcony_twin')
+        light = next(o for o in items if o['kind'] == 'chandelier')
+        self.assertAlmostEqual(light['z'] + light['h'], room['height'])
+        height = room_surfaces.heights(deck)[0]
+        self.assertAlmostEqual(stair['z'] + stair['h'] - room_stairs.GUARD, height)
+        offset, width = room_stairs.exit_edge(stair)
+        scale = deck['w'] / data.MODELS[deck['kind']][2]
+        opening = room_balconies.gap(deck['kind'], deck.get('access', 'Stair opening'))
+        self.assertLessEqual(width, scale * opening)
+        doors = sorted((o for o in items if o['kind'] == 'door' and o['z']), key=lambda o: o['x'])
+        for sign, door in zip((-1, 1), doors, strict=True):
+            x, y = room_surfaces.world(stair, sign*offset, stair['d']/2)
+            u, v = room_surfaces.local(deck, x, y)
+            self.assertAlmostEqual(u, sign*room_balconies.TWIN_OFFSET*scale)
+            self.assertAlmostEqual(v, -deck['d']/2)
+            self.assertAlmostEqual(x, door['x'])
+            self.assertAlmostEqual(y + deck['d'], door['y'])
+            self.assertAlmostEqual(height, door['z'])
+
+    def test_spiral_hall_landing(self):
+        room = make('stairhall')
+        items = room['objects']
+        stairs = next(i for i, o in enumerate(items) if o['kind'] == 'spiral')
+        balcony = next(i for i, o in enumerate(items) if o['kind'] == 'balcony_bow')
+        stair, deck = items[stairs], items[balcony]
+        offset, width = room_stairs.exit_edge(stair)
+        exit_point = room_surfaces.world(stair, offset, stair['d']/2)
+        entry = room_surfaces.world(deck, 0, -deck['d']/2)
+        for actual, expected in zip(exit_point, entry):
+            self.assertAlmostEqual(actual, expected)
+        self.assertAlmostEqual(stair['z'] + stair['h'] - room_stairs.GUARD,
+                               room_surfaces.heights(deck)[0])
+        opening = room_balconies.gap(deck['kind'], deck.get('access', 'Stair opening'))
+        self.assertLessEqual(width, opening * deck['w'] / data.MODELS[deck['kind']][2])
+        self.assertEqual({o['kind'] for o in items if o.get('support') == [balcony, 0]},
+                         {'chair', 'plant'})
+        view = room_view.Projection(room, 'camera', 320, 180)
+        _, ids = room_view.draw(room, view, 'camera')
+        self.assertIn(stairs, ids)
+        self.assertIn(balcony, ids)
+
     def test_opening_shots_show_their_decorations(self):
-        for key, accents in [('yuletide', ('sofa', 'tree', 'wreath', 'stocking')),
+        for key, accents in [('foyer', ('imperial', 'balcony_twin', 'chandelier')),
+                             ('yuletide', ('sofa', 'tree', 'wreath', 'stocking')),
                              ('diwali', ('diya', 'rangoli')),
                              ('hanukkah', ('dreidel', 'menorah')),
                              ('easter', ('tulips', 'bunny', 'eggbasket'))]:

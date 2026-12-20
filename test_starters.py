@@ -29,7 +29,7 @@ class StarterTests(unittest.TestCase):
     @unittest.skipUnless((util.ROOT/'scenery.py').is_file(), 'Classic edition')
     def test_full_catalog(self):
         import scenery
-        entries = starters.catalog(True)
+        entries = starters.originals(True)
         self.assertEqual(len({s.key for s in entries}), 72)
         self.assertEqual({item.spec for item in entries if item.spec}, set(scenery.SCENES))
         for item in entries:
@@ -47,3 +47,10 @@ class StarterTests(unittest.TestCase):
             else:
                 self.assertEqual(base, item.spec.clip())
                 self.assertFalse(layers)
+
+    def test_combined_collection(self):
+        with patch.object(util, 'stock', side_effect=AssertionError('catalog loaded stock')):
+            entries = starters.catalog(True)
+        self.assertEqual(len({s.key for s in entries}), len(entries))
+        self.assertEqual(tuple(s for s in entries if not s.layered), starters.originals(True))
+        self.assertGreaterEqual(sum(s.layered for s in entries), 30)

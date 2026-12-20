@@ -135,7 +135,7 @@ def apply(room, key, *, finishes=True, lighting=True):
                                   'library':'leather','harvest':'leather','nordic':'boucle',
                                   'frost':'boucle'}.get(key,'fabric')
         elif finishes and (kind in SHELVES or kind in ('chest','console','door','diningchair')
-                           or MODELS.get(kind, (None,None))[1] == 'Tables'):
+                           or MODELS.get(kind, (None,None))[1] in ('Tables','Staircases','Interior balconies')):
             obj['finish'] = style.wood
 
 
@@ -170,9 +170,14 @@ def _signals(room):
             for key,style in STYLES.items():
                 if ornaments==style.tree[0]:
                     cues[key]='tree palette'
-    if room.get('weather') == 'Snow':
+    weather = room.get('weather')
+    if weather in ('Snow','Blizzard'):
         cues['frost'] = 'snowfall'
-    if room.get('weather') == 'Storm' or room['daylight'] < .4:
+    if weather == 'Falling leaves':
+        cues['harvest'] = 'autumn leaves'
+    if weather == 'Cherry blossoms':
+        cues['rose'] = 'cherry blossoms'
+    if weather in ('Storm','Hurricane','Fireflies') or room['daylight'] < .4:
         cues['midnight'] = 'low light'
     return occasions, colors, cues
 

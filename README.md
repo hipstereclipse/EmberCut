@@ -4,6 +4,7 @@
 Arrange a room, time a meteor shower, mix a soundtrack and render an MP4 on your own machine.</p>
 
 <p align="center">
+  <a href="https://github.com/hipstereclipse/EmberCut/releases/tag/rooms-v2">Get rooms-v2</a> ·
   <a href="#install-on-windows">Windows</a> ·
   <a href="#install-on-linux">Linux</a> ·
   <a href="https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Embercut-by-Firelight.mp4">48-second tour (MP4)</a> ·
@@ -14,28 +15,35 @@ Arrange a room, time a meteor shower, mix a soundtrack and render an MP4 on your
   <a href="docs/setup.md">Troubleshooting</a>
 </p>
 
-[![Embercut’s winter chamber with a separate hearth, candle and sleeping cat above the video and audio tracks](docs/editor.png)](docs/editor.png)
+[![Snowbound with a book in the Embercut editor, with separate clock, cat, fireplace and sound tracks](docs/snowbound.png)](docs/snowbound.png)
 
-Start with a photo, video or blank timeline, or choose **Winter chamber** for an editable room. The [first-scene guide](docs/guide.md#start-a-scene) walks through the controls. Move the candle, change the wood, or make a gust of wind blow the flame out on cue. Each prop has its own timing. Import your own video, pictures and sound, or start with a [bundled example](WinterHearth/README.md).
+To try the scene above, open **Layered** on the start screen, search for **Snowbound with a book** and click the picture. Select the mantel clock, the sleeping cat or the fire to change its timing. Open **Suggested scores** to hear music for the scene. You can also [start from your own footage](docs/guide.md#start-a-scene) or [open an example project](WinterHearth/README.md).
 
-Embercut uses **Python, Qt 6, C++ and FFmpeg**. Once the media packs are installed, editing, playback, scene rendering and export work offline. You can use the editor without an account or API key.
+Embercut uses Python, Qt 6, C++ and FFmpeg. Editing, playback and export work offline after setup. You can use the editor without an account or API key.
+
+## What’s new in rooms-v2
+
+- **Scene starters** now include [56 layered arrangements](#direct-the-scene) among 128 scenes. Choose an arrangement to edit the view, props and sound separately.
+- **3D rooms** include [85 starting layouts](#build-a-3d-room-on-either-platform), new staircases and balconies, moving skies, and 33 animated animal and plant models.
+- **Animated objects** include 520 designs. [Schedule a cue](docs/guide.md#place-and-animate-catalog-objects) to change an action at an exact point on the timeline.
+- **Editing tools** include [color grading and timeline navigation](#color-and-timeline-tools), [suggested scores and music credits](#mix-the-soundtrack) and a [Python plugin API](PLUGINS.md).
 
 ## Install on Windows
 
 Use **Windows 10 or 11 x64** on an Intel or AMD PC. Allow **8 GB free** for the standard installation or **12 GB** with extra music. Setup installs Python, Qt, FFmpeg and the native renderers for your account. You can install without Git, a compiler or administrator access.
 
-1. [Download **Embercut-Setup-x64.exe**](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/Embercut-Setup-x64.exe). The installer is unsigned, so Windows may show an unknown-publisher warning. You can [verify the download](docs/windows.md#first-installation) against the [release checksums](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/SHA256SUMS.txt).
+1. [Download **Embercut-Setup-x64.exe** (359 MB)](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v2/Embercut-Setup-x64.exe). The installer is unsigned, so Windows may show an unknown-publisher warning. You can [verify the download](docs/windows.md#first-installation) against the [release checksums](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v2/SHA256SUMS.txt).
 2. Close any running copy of Embercut and double-click the installer. Leave the standard library selected or add **Additional music and atmospheres**. Choose whether to create a desktop shortcut.
 3. Select **Install** and stay connected while setup downloads and verifies about **4.6 GB** of runtime files and media. The extra music adds about **3.6 GB**.
 4. Select **Finish** to launch Embercut, or open it later from **Start → Embercut**. Choose **Build 3D room** to try a starter room, or open **Start → Embercut → Example projects** for sample timelines.
 
-**Already downloaded the [source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v1.zip)?** Choose **Extract All**, then run **Install-Embercut.exe** beside `embercut.py` and follow steps 2–4. This smaller installer reads the app and artwork from the extracted folder. Keep the files together until setup finishes. You only need one installer.
+**Already downloaded the [source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v2.zip)?** Choose **Extract All**, then run **Install-Embercut.exe** beside `embercut.py` and follow steps 2–4. This smaller installer reads the app and artwork from the extracted folder. Keep the files together until setup finishes. You only need one installer.
 
-To update or resume an interrupted installation, run setup again. It checks existing media and reuses complete packs. See [offline setup, troubleshooting and removal](docs/windows.md).
+The standard library includes 126 sounds and three suggested scores. With extra music you get 182 sounds and 21 scores. To update or resume an interrupted installation, run setup again. It checks existing media and reuses complete packs. See [offline setup, troubleshooting and removal](docs/windows.md).
 
 ## Install on Linux
 
-You'll need **Python 3.11+** with pip and venv, **Git**, **g++** with C++17 and OpenMP, and **FFmpeg** with ffprobe, libx264, AAC, drawtext and frei0r. Install the development headers for **libavfilter** and **libavutil** too. [Check your tools and disk space](docs/setup.md#system-requirements) before downloading the media.
+You'll need **Python 3.11+** with pip and venv, **Git**, **g++** with C++17 and OpenMP, and **FFmpeg** with ffprobe, libx264, AAC, drawtext, frei0r and the `-/filter_complex` option. Install the development headers for **libavfilter** and **libavutil** too. [Check your tools and disk space](docs/setup.md#system-requirements) before downloading the media.
 
 ```bash
 git clone https://github.com/hipstereclipse/EmberCut.git
@@ -52,25 +60,35 @@ The launcher finds `.venv` on subsequent runs. The first preview can take a litt
 
 | Media setup | Download | What's included |
 | --- | ---: | --- |
-| `python fetch_media.py` | 4.19 GB | All example projects, rooms, props, viewer copies and 126 sounds, including six songs |
-| `python fetch_media.py --all` | 7.76 GB total | Everything above plus Journeys, Concert, themed sets and Atmospheres, for 182 sounds and 62 music selections |
+| `python fetch_media.py` | 4.19 GB | All examples, rooms, props and preview files, plus 126 sounds (six songs) and three suggested scores |
+| `python fetch_media.py --all` | 7.76 GB total | Everything above plus Journeys, Concert, themed sets and Atmospheres, for 182 sounds (62 music selections) and 21 suggested scores |
 
 The installer checks SHA-256 hashes and skips complete packs. You can add the remaining music later and restart the editor. For a machine without internet access, use the [release ZIPs](https://github.com/hipstereclipse/EmberCut/releases/tag/media-v1) and [offline setup instructions](docs/setup.md#offline-media-installation).
 
-**Updating an existing clone?** Close Embercut, run `git pull --ff-only` in the checkout, then rebuild the window renderer with `bash library/window/build.sh`. Keep your installed media packs. Git includes the new scenes, wood textures and mantels.
+**Updating an existing clone?** Close Embercut, run `git pull --ff-only` in the checkout, then rebuild the window renderer with `bash library/window/build.sh`. Keep your existing media packs. Run `python fetch_media.py --check` in the activated environment to verify the standard installation. Add `--all` to check the extra music too.
 
 ## Build a 3D room on either platform
 
-Choose **Build 3D room** on the start screen, pick one of the 52 starter rooms and select **Create room**. Use **Draft · placement** to try a shot without any additional software. Windows setup includes the placement renderer. Linux compiles it on first use.
+Choose **Build 3D room** on the start screen, pick a layout such as [Grand foyer](ROOMS.md#add-a-staircase-and-balcony) and select **Create room**. The 85 layouts include four empty floor plans. Use **Draft · placement** to try a shot without any additional software. Windows setup includes the placement renderer. Linux compiles it on first use.
+
+Try **Magnolia Estate** to [edit a staircase or balcony](ROOMS.md#add-a-staircase-and-balcony). In **Furnish → Animals & plants**, add a [3D animal or seasonal tree](ROOMS.md#place-3d-animals-and-plants). Open **Room → Outside** to [animate the sky and weather](ROOMS.md#animate-the-view-outside).
 
 For **Cycles** previews and final shots, install Blender 4.2 or later. See the [rendering instructions](ROOMS.md#set-up-rendering) if Embercut cannot find it. The [3D model library](room_catalog.md) searches locally and downloads photos and selected models on demand.
+
+## Color and timeline tools
+
+Use **Ctrl+Shift+C** to [grade the timeline](docs/guide.md#grade-the-timeline), compare a look against the original or export an RGB LUT. Press **Ctrl+J** to [find a clip, marker or frame](docs/guide.md#navigate-a-long-edit).
+
+### Add an editor command
+
+Open **Tools → Plugins → Manage plugins**. Choose **Add example**, select **Scene markers** and review it with **View code**. Enable it to run **Mark picture cuts** on the current timeline. Only enable plugins you trust. They run with your account’s permissions. The [plugin guide](PLUGINS.md) covers custom commands, project events and recovery.
 
 ## Make your first cut
 
 [Watch the 24-second birch fire](https://github.com/hipstereclipse/EmberCut/releases/download/media-v1/Fire-Progression.mp4) and try its [editable timeline](WinterHearth/Fire-Progression.ember) before committing to an overnight render.
 
 1. Press **Ctrl+O** and open `WinterHearth/Fire-Progression.ember` from your checkout or the Windows example folder. Press **Space** to watch the logs burn down, then **Ctrl+Shift+S** to save your own copy.
-2. Press **Ctrl+L**. Select **Yule hearth** and open **Burn schedule**. Choose **Oak** and set **Smolder** and **Flame rise** separately. Try the [three colored fires](WinterHearth/Three-Wood-Fires.ember) for a 54-second example with synchronized log breaks. Choose **Apply schedule**, then **Apply layers**.
+2. Press **Ctrl+L**. Select **Yule hearth** and open **Edit burn schedule…**. Choose **Oak** and set **Smolder** and **Flame rise** separately. Try the [three colored fires](WinterHearth/Three-Wood-Fires.ember) for a 54-second example with synchronized log breaks. Choose **Apply schedule**, then **Apply layers**.
 3. Scrub to the brightest point. Press **Ctrl+Shift+T** and choose a frame for the cover. Add a title or choose **None** to save a clean still.
 4. Press **Ctrl+E**, select **Timeline only** and choose a destination. The exported MP4 should run for 24 seconds with a single ignition and a stereo fire recording.
 
@@ -78,7 +96,11 @@ For **Cycles** previews and final shots, install Blender 4.2 or later. See the [
 
 ## Direct the scene
 
-Browse [72 starters](docs/guide.md#browse-the-scene-collection) on the start screen or choose **Scenes** in the editor. Click a thumbnail to start. Click an object in the viewer to select it, or click a window, mantel or fire to preview changes before applying them. In any of the 46 fireplace rooms, you can mirror the room, change the fire and choose from 18 animated views through the glass. For a wider shot, open **All collections → Wide rooms**. Click the flames for the fire and sound controls, or the logs to choose wood. Revisit your own generated images in **My backgrounds**.
+Choose **New → Layered** for 56 scenes with editable props and sound. Try **Snowbound with a book** and use the sliders icon to change the weather before adding it to the timeline. Drag an [animated object](docs/guide.md#place-and-animate-catalog-objects) onto the picture or [place wildlife outside the window](docs/guide.md#place-wildlife-plants-and-trees).
+
+[![The Layered collection on the start screen, with room and wildlife scenes](docs/layered.png)](docs/layered.png)
+
+Browse [all 128 starters](docs/guide.md#browse-the-scene-collection) on the start screen. Click a thumbnail to start. Click an object in the viewer to select it, or click a window, mantel or fire to preview changes before applying them. In any of the 46 fireplace rooms, you can mirror the room, change the fire and choose from 18 animated views through the glass. For a wider shot, open **All collections → Wide rooms**. Click the flames for the fire and sound controls, or the logs to choose wood. Revisit your own generated images in **My backgrounds**.
 
 [![Glacier chalet with a stone fireplace and northern lights in the scene browser](docs/scenes.png)](docs/scenes.png)
 
@@ -113,12 +135,14 @@ For a long ambience video, right-click a V1 or V2 clip to [extend the scene to h
 
 ## Mix the soundtrack
 
+Open **Suggested scores** to find music for the current scene. The editor only suggests arrangements that use installed recordings. Choose **Use score** to load the tracks into the music queue. You can also append tracks to an existing queue. When the edit is ready, [copy the music credits](YOUTUBE.md#copy-a-music-track-list) with timestamps.
+
 The timeline has **two video lanes**, a **T1 layer stack** and **five audio lanes**. Use the monitor volume to change what you hear while editing. Use clip or lane volume to change the exported mix.
 
 [![A four-song queue with a two-second crossfade, song volume, EQ and lane selection](docs/playlist.png)](docs/playlist.png)
 
 - **Build a bed.** Put **Quiet Hearth** on A1 and **Through the Shutters** on A2. Start the wind at about a third of the fire level. Check the balance in the [mixer](docs/mixer.png) before adding music.
-- **Arrange songs.** Press **Ctrl+Shift+M**, search for `ballads` and queue two tracks. Drag to reorder them. The crossfade also connects the last track back to the first.
+- **Arrange songs.** Press **Ctrl+Shift+M**, choose **Individual songs**, search for `ballads` and queue two tracks. Drag to reorder them. The crossfade also connects the last track back to the first.
 - **Shape the sound.** Apply the [seven-band EQ](docs/equalizer.png) to one placement or queue entry. Use **Bypass EQ** to compare it with the original.
 
 The [sound catalog](library/README.md) lists artists, durations, recording sources, gain settings and rebuild instructions. The full collection runs for over 16 hours.
@@ -142,7 +166,9 @@ Video exports use **H.264 and 48 kHz stereo AAC** in MP4. Choose HD, Full HD, QH
 | Guide | Contents |
 | --- | --- |
 | [Windows installation](docs/windows.md) | Installer checksums, offline setup, updates and removal |
-| [3D room builder](ROOMS.md) | Room layouts, furniture, lighting, cameras and timeline shots |
+| [3D room builder](ROOMS.md) | Layouts, stairs, animals, weather, lighting, cameras and timeline shots |
+| [Plugin API](PLUGINS.md) | Example plugin, registration, timeline edits and safe mode |
+| [Music guide](library/README.md#find-and-arrange-music) | Installed collections, suggested scores, queues and credits |
 | [Editing guide](docs/guide.md) | Layer animation, keyframes, burn schedules, audio queues, shortcuts and export |
 | [Setup and troubleshooting](docs/setup.md) | Pack contents, offline installs, native builds, recovery and test commands |
 | [Example projects](WinterHearth/README.md) | Eight MP4 previews with editable timelines, two winter rooms, a 12-hour fire and the original castle sequence |
@@ -159,13 +185,16 @@ The local prompt builder works offline. Connected tools send the selected reques
 | [engine.py](engine.py) · [player.py](player.py) | FFmpeg filter graphs, transport, frame capture and MP4 output |
 | [scenery.py](scenery.py) · [scene_timing.py](scene_timing.py) · [transitions.py](transitions.py) | Scene catalog, duration changes and transitions between clips |
 | [layers.py](layers.py) · [firelight.py](firelight.py) · [flight.py](flight.py) | Layer placement, fire simulation and timed motion |
-| [sounds.py](sounds.py) · [live_mixer.py](live_mixer.py) | Sound catalog, queues, live EQ and audio mixing |
+| [room_ui.py](room_ui.py) · [room_render.py](room_render.py) · [room_view.cpp](room_view.cpp) | 3D builder, shot rendering and the interactive placement view |
+| [scene_recipes.py](scene_recipes.py) · [atelier.py](atelier.py) · [nature.py](nature.py) | Layered starters, animated props, wildlife and plants |
+| [sounds.py](sounds.py) · [score_sets.py](score_sets.py) · [live_mixer.py](live_mixer.py) | Sound catalog, scores, queues, live EQ and audio mixing |
+| [windows/build.py](windows/build.py) · [Windows build guide](docs/windows.md#rebuild-the-windows-packages) | Native Windows binaries and installer packaging |
 | [fetch_media.py](fetch_media.py) · [media.json](media.json) | Release downloads and per-file integrity checks |
 
 With the full media collection installed and the virtual environment active, run the offline regression suite with `QT_QPA_PLATFORM=offscreen python -m unittest discover -v`. Service tests use simulated responses.
 
 ## Credits and licensing
 
-Read the [audio terms](library/LICENSE.txt) and [collection credits](library/README.md) for the distinction between Embercut Originals and external recordings. The [filmed iron grate](library/props/credits.md) has its own credit. The artwork notes cover [rooms and props](library/props/PROMPTS.md), [landscapes](library/views/PROMPTS.md), [mantels and wood](hearth/PROMPTS.md) and [animated scenes](scenes/PROMPTS.md).
+Read the [audio terms](library/LICENSE.txt) and [collection credits](library/README.md) for the distinction between Embercut Originals and external recordings. The [filmed iron grate](library/props/credits.md) has its own credit. The artwork notes cover [rooms and props](library/props/PROMPTS.md), [landscapes](library/views/PROMPTS.md), [mantels and wood](hearth/PROMPTS.md), [animated scenes](scenes/PROMPTS.md) and [wildlife](wildlife/PROMPTS.txt).
 
 The audio license covers the materials it identifies. No separate software license has been specified for the application.

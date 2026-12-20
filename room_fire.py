@@ -94,14 +94,16 @@ def _project(room, source, width, height):
     return project
 
 
-def animate(room, source, width, height, job):
-    """Return an atomic six-second MP4, or the untouched still if no hearth fits."""
+def animate(room, source, width, height, job, duration=6):
+    """Keep the full celestial shot when adding looping flame and sound."""
     if job.cancel:
         raise engine.Cancelled('Render canceled.')
     source = Path(source)
     project = _project(room, str(source), width, height)
     if not project:
         return str(source)
+    for clip in project['clips']:
+        clip['duration'] = duration
     digest = hashlib.sha256(Path(__file__).read_bytes())
     digest.update(json.dumps(project, sort_keys=True).encode())
     for path in (source, Path(project['media'][1])):
@@ -112,7 +114,7 @@ def animate(room, source, width, height, job):
         try:
             info = engine.probe(target)
             if (info['video'] and info['audio'] and (info['width'], info['height']) == (width,height)
-                    and abs(info['duration']-6) < .042):
+                    and abs(info['duration']-duration) < .05):
                 return str(target)
         except (ValueError, OSError):
             pass

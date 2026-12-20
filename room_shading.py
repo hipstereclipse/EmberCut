@@ -7,6 +7,7 @@ from pathlib import Path
 from math import pi
 
 import bpy
+from room_data import outdoor_plate, weather_light
 
 SCENES = Path(__file__).resolve().parent / 'scenes'
 
@@ -84,14 +85,6 @@ class Graph:
         self.set(shader, 'Normal', bump.outputs[0])
 
 
-def weather_light(room):
-    """Overcast skies suppress direct sun more strongly than diffuse fill."""
-    sun, sky = {'Clear': (1., 1.), 'Rain': (.34, .76), 'Fog': (.12, .88),
-                'Snow': (.46, .95), 'Storm': (.04, .36)}[room.get('weather', 'Clear')]
-    amount = room.get('intensity', .6)
-    return 1-(1-sun)*amount, 1-(1-sky)*amount
-
-
 def weather(g, direction, color, room):
     """One continuous weather field on the sky, behind all scene geometry.
 
@@ -145,12 +138,30 @@ def outside(world, room):
     altitude = g.math('ARCTANGENT', g.math('MULTIPLY', z, 2.9))
     v = g.math('ADD', .48, g.math('MULTIPLY', altitude, .38))
     uv = g.node('CombineXYZ', u, v).outputs[0]
-    color = weather(g, direction, g.image(room['outside'], uv), room)
+    if outdoor_plate(room):
+        # Camera rays see transparent film. Curved and glossy surfaces
+        # sample the same landscape and sky at the start of the shot.
+        u = g.math('ADD', .5, g.math('MULTIPLY', angle, .5/pi))
+        v = g.math('ADD', .5, g.math('MULTIPLY', g.math('ARCSINE', z), 1/pi))
+        coords = g.node('CombineXYZ', u, v).outputs[0]
+        env = bpy.data.images.load(str(Path.cwd()/'outside.png'))
+        color = g.node('TexImage', coords, image=env, extension='REPEAT').outputs[0]
+    else:
+        color = weather(g, direction, g.image(room['outside'], uv), room)
     path = g.node('LightPath').outputs
     visible = g.math('MAXIMUM', path['Is Camera Ray'], path['Is Glossy Ray'])
     visible = g.math('MAXIMUM', visible, path['Is Transmission Ray'])
     _, fill = weather_light(room)
     strength = 3.2 * room['daylight'] * fill
+    from room_life import MODELS, outside as is_exterior
+    if any(obj['kind'] in MODELS and is_exterior(room,obj) for obj in room['objects']):
+        # Open-air subjects need a diffuse hemisphere even on overcast days.
+        # Shadow rays see a soft sky, glossy reflections keep the panorama.
+        fill_color=tint('#dfebff',.32*room['daylight']*fill)
+        background=g.node('Background',g.mix(visible,fill_color,g.vector('MULTIPLY',color,(strength,)*3)),1.)
+        world.cycles.sampling_method='AUTOMATIC'
+        g.node('OutputWorld',background.outputs[0])
+        return
     background = g.node('Background', color, g.math('MULTIPLY', visible, strength))
     g.node('OutputWorld', background.outputs[0])
     world.cycles.sampling_method = 'NONE'

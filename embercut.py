@@ -9,11 +9,13 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtGui import QImage, QPixmap, QShortcut, QKeySequence, QDesktopServices, QAction, QPalette
 import engine
 import behavior
+import nature
 import scenery
 import scene_timing
 import transitions
 import equalizer
 import flight
+import prop_cues
 import gemini
 from style import *
 from util import *
@@ -27,6 +29,8 @@ from controls import Inspector,FormatDialog
 from scene_start import SceneStart,SceneList
 from media_tasks import MediaTasks
 from weather_tasks import WeatherTasks
+from embercut_plugins import PluginHost
+import plugin_ui
 
 
 def picture_state(p):
@@ -34,7 +38,7 @@ def picture_state(p):
     clips=[{k:v for k,v in c.items() if k not in ('volume','muted','eq')}
            for c in p['clips'] if not c['track'].startswith('A')]
     hidden={k for k,m in p['mix'].items() if not k.startswith('A') and m.get('off')}
-    return (p['width'],p['height'],p['fps'],p.get('wind'),hidden,clips)
+    return (p['width'],p['height'],p['fps'],p.get('wind'),p.get('color_grade'),hidden,clips)
 
 
 class Studio(QMainWindow):
@@ -67,6 +71,7 @@ class Studio(QMainWindow):
         self.editor,body=box(False,0,0)
         self.workspace.addWidget(self.editor)
         self.timeline=Timeline()
+        self.plugins=PluginHost(self)
         body.addWidget(self.header())
         self.split=QSplitter(Qt.Vertical)
         self.split.setChildrenCollapsible(False);self.split.setHandleWidth(6)
@@ -118,6 +123,8 @@ class Studio(QMainWindow):
         self.timeline.drop.connect(self.drop_assets)
         self.timeline.changed.connect(self.commit)
         self.timeline.command.connect(self.command)
+        self.timeline.triggerCue.connect(self.trigger_cue)
+        self.timeline.editCue.connect(self.schedule_cues)
         self.player.position.connect(self.go)
         self.player.stopped.connect(self.ended)
         self.player.error.connect(self.note)
@@ -128,9 +135,10 @@ class Studio(QMainWindow):
             ('Ctrl+K',lambda:self.command('split')),('Ctrl+D',lambda:self.command('copy')),
             ('Ctrl+T',self.caption),('Ctrl+G',self.generate),('Ctrl+Shift+M',self.arrange),
             ('Ctrl+L',self.layers),('Ctrl+Shift+I',lambda:self.layers('image')),
-            ('Ctrl+Shift+T',self.thumbnail)]:
+            ('Ctrl+Shift+T',self.thumbnail),('Ctrl+Shift+C',self.color_studio),('Ctrl+J',self.jump)]:
             QShortcut(QKeySequence(seq),self,activated=fn)
         self.refresh()
+        self.plugins.rescan()
         if project:self.read(project)
         else:
             self.start_page.prepare(False)
@@ -164,6 +172,14 @@ class Studio(QMainWindow):
         if self.workspace.currentWidget()==self.editor and card.art.pixmap().isNull():
             self.pending_card=(card,self.player.generation)
             self.start_page.load_chosen(card)
+
+    def customize_preset(self,preset):
+        """Preview the complete arrangement privately, before adding it as one edit."""
+        self.stop()
+        project=preset.project()
+        frame=self.edit_scenery(project,0,starter=True)
+        if frame is not None:
+            self.place_scene(project,poster=frame)
 
     def place_scene(self,scene,replace=False,poster=None):
         """One undo step, including any synchronized sounds and props."""
@@ -249,6 +265,9 @@ class Studio(QMainWindow):
     def preview_edit(self,key,value):
         if self.idx<0:return
         draft=mixed(self.p)
+        clip=draft['clips'][self.idx]
+        if key=='w' and nature.placeable(clip):
+            clip.update(nature.resize(clip,value,draft['width']/draft['height']))
         draft['clips'][self.idx][key]=value
         self.play.setIcon(icon('play','#15151a'))
         self.player.seek(draft,self.t)
@@ -332,13 +351,20 @@ class Studio(QMainWindow):
         ]:
             if name in ('Restore local draft','Open castle example'):self.menu.addSeparator()
             self.menu.addAction(name,fn)
+            if fn==self.open:
+                self.recent_menu=self.menu.addMenu('Open recent')
+                self.recent_menu.aboutToShow.connect(self.fill_recent)
         tools=button('Tools',lambda:more.exec(tools.mapToGlobal(tools.rect().bottomLeft())),'flat')
         more=QMenu(self)
         for name,fn in [
             ('OpenAI connection…',self.connect_api),('Gemini connection  ·  Nano Banana…',self.connect_google),
+            ('Color studio…    Ctrl+Shift+C',self.color_studio),
+            ('Go to time or clip…    Ctrl+J',self.jump),
             ('Thumbnail studio…',self.thumbnail),
+            ('YouTube music credits…',self.music_credits),
             ('Sound library credits',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(LIB/'README.md'))))]:
             more.addAction(name,fn)
+        plugin_ui.add_menu(self,more)
         h.addWidget(tools)
         h.addSpacing(5)
         h.addWidget(divider())
@@ -382,12 +408,23 @@ class Studio(QMainWindow):
         top,b=box(True,(3,0,0,0),8)
 
         self.format=label('','format')
-        b.addWidget(self.format)
-        b.addStretch()
+        self.format.resizeEvent=lambda e:self.fit_format()
+        self.format.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        b.addWidget(self.format,1)
         self.weather_button=button('Weather',self.weather,'flat','Wind',tip='Edit the active scene and weather')
         b.addWidget(self.weather_button)
-        b.addWidget(button('Layers',self.layers,'flat','layers',tip='Select and edit props, images and titles   Ctrl+L'))
-        b.addWidget(button('Thumbnail',self.thumbnail,'flat','camera',tip='Create a cover   Ctrl+Shift+T'))
+        layer_button=button('Layers',self.layers,'flat','layers',tip='Select and edit props, images and titles   Ctrl+L')
+        b.addWidget(layer_button)
+        self.color_button=button('Color',self.color_studio,'flat','color',tip='Color studio   Ctrl+Shift+C')
+        self.color_button.setAccessibleName('Color studio')
+        b.addWidget(self.color_button)
+        cover_button=button('Thumbnail',self.thumbnail,'flat','camera',tip='Create a cover   Ctrl+Shift+T')
+        b.addWidget(cover_button)
+        actions=[(item,item.text()) for item in (self.weather_button,layer_button,self.color_button,cover_button)]
+        for item,title in actions:item.setAccessibleName(title if item!=self.color_button else 'Color studio')
+        def fit_viewer_controls(event):
+            for item,title in actions:item.setText(title if top.width()>=545 else '')
+        top.resizeEvent=fit_viewer_controls
         b.addWidget(tool('expand','Toggle large viewer   F',self.focus_view))
         l.addWidget(top)
         self.monitor=SceneMonitor(self)
@@ -422,7 +459,9 @@ class Studio(QMainWindow):
         self.tuning=False
         l.addWidget(self.monitor,1)
         bar,b=box(True,(4,3,4,0),5)
-        self.tc=label('','time')
+        self.tc=button('',self.jump,'flat',tip='Go to time, clip or marker   Ctrl+J')
+        self.tc.setAccessibleName('Go to time, clip or marker')
+        self.tc.setStyleSheet('QPushButton#flat {font-family:"Adwaita Mono","Consolas","DejaVu Sans Mono";font-size:12px;color:#e8c495;padding:3px;}')
         b.addWidget(self.tc)
         self.duration=label('','duration');b.addWidget(self.duration)
         b.addStretch()
@@ -466,26 +505,69 @@ class Studio(QMainWindow):
         b.addStretch()
         b.addWidget(tool('minus','Zoom out',lambda:self.zoom.setValue(self.zoom.value()-10)))
         self.zoom=QSlider(Qt.Horizontal);self.zoom.setRange(0,260);self.zoom.setMaximumWidth(100);self.zoom.setMinimumWidth(40)
-        self.zoom.valueChanged.connect(self.timeline.set_zoom);b.addWidget(self.zoom)
+        self.zoom.valueChanged.connect(self.timeline.set_zoom)
+        self.timeline.zoomChanged.connect(self.zoom.setValue)
+        self.zoom.setToolTip('Zoom around the playhead, or Ctrl+wheel around the pointer')
+        b.addWidget(self.zoom)
         b.addWidget(tool('plus','Zoom in',lambda:self.zoom.setValue(self.zoom.value()+10)))
-        b.addWidget(button('Fit',lambda:self.zoom.setValue(0),'flat'))
+        b.addWidget(button('Fit',lambda:self.zoom.setValue(0),'flat',tip='Fit timeline   Backslash'))
         l.addWidget(bar)
         l.addWidget(self.timeline,1)
         return w
     def help(self):
-        QMessageBox.information(self,'Keyboard shortcuts','Space    Play / pause\nLeft / Right    Step one frame\nHome / End    Jump\nF    Enlarge viewer\nM    Toggle marker\nDelete    Remove clip\nCtrl+K    Split clip\nCtrl+D    Duplicate clip\nCtrl+Z / Ctrl+Shift+Z    Undo / redo\nCtrl+I    Import files\nCtrl+T    Add title\nCtrl+Shift+I    Add image\nCtrl+L    Scene layers\nCtrl+G    Generate\nCtrl+Shift+M    Music queue\nCtrl+Shift+T    Thumbnail\nCtrl+E    Export video\nCtrl+N / O / S    New / open / save')
+        QMessageBox.information(self,'Keyboard shortcuts','Space    Play / pause\nLeft / Right    Step one frame\nHome / End    Jump\nF    Enlarge viewer\nM    Toggle marker\nShift+Left / Right    Previous / next marker\nCtrl+J    Go to time, clip or marker\nCtrl+wheel    Zoom at pointer\nBackslash    Fit timeline\nCtrl+Shift+C    Color studio\nDelete    Remove clip\nCtrl+K    Split clip\nCtrl+D    Duplicate clip\nCtrl+Z / Ctrl+Shift+Z    Undo / redo\nCtrl+I    Import files\nCtrl+T    Add title\nCtrl+Shift+I    Add image\nCtrl+L    Scene layers\nCtrl+G    Generate\nCtrl+Shift+M    Music queue\nCtrl+Shift+T    Thumbnail\nCtrl+E    Export video\nCtrl+N / O / S    New / open / save')
     def keyPressEvent(self,e):
         if self.workspace.currentWidget()==self.start_page:
             if e.key()==Qt.Key_Escape:self.show_editor()
             else:super().keyPressEvent(e)
             return
         if isinstance(self.focusWidget(),(QLineEdit,QPlainTextEdit,QDoubleSpinBox,QComboBox)):return super().keyPressEvent(e)
-        actions={Qt.Key_Space:self.toggle_play,Qt.Key_Left:lambda:self.step(-1),Qt.Key_Right:lambda:self.step(1),
-            Qt.Key_Home:lambda:self.seek(0),Qt.Key_End:lambda:self.seek(max(0,engine.length(self.p)-1/self.p['fps'])),
+        if e.modifiers()==Qt.ShiftModifier and e.key() in (Qt.Key_Left,Qt.Key_Right):
+            self.jump_marker(-1 if e.key()==Qt.Key_Left else 1)
+            return
+        if e.modifiers()!=Qt.NoModifier:return super().keyPressEvent(e)
+        actions={Qt.Key_Backslash:lambda:self.zoom.setValue(0),Qt.Key_Space:self.toggle_play,Qt.Key_Left:lambda:self.step(-1),Qt.Key_Right:lambda:self.step(1),
+            Qt.Key_Home:lambda:self.seek(0),Qt.Key_End:lambda:self.seek(self.last_frame()),
             Qt.Key_F:self.focus_view,Qt.Key_M:lambda:self.command('marker'),
             Qt.Key_Delete:lambda:self.command('delete'),Qt.Key_Backspace:lambda:self.command('delete')}
         if e.key() in actions:actions[e.key()]()
         else:super().keyPressEvent(e)
+    def jump_marker(self,step):
+        from navigate import marker_time
+        t=marker_time(self.timeline.markers,self.t,engine.length(self.p),step)
+        if t is None:
+            self.note('No marker in that direction. Press M to add one.')
+            return
+        self.seek(t)
+    def jump(self):
+        if self.workspace.currentWidget()!=self.editor:return
+        if not self.p['clips']:self.note('Add a clip before navigating the timeline.');return
+        from navigate import JumpDialog
+        self.stop()
+        dlg=JumpDialog(self,self.p,self.t,engine.length(self.p))
+        try:
+            if dlg.exec():
+                when,index=dlg.destination
+                if index>=0 and index<len(self.p['clips']):self.timeline.select_clip(index)
+                self.seek(when)
+                self.timeline.setFocus()
+        finally:dlg.deleteLater()
+    def color_studio(self):
+        if self.workspace.currentWidget()!=self.editor:return
+        if not any(not c['track'].startswith('A') for c in self.p['clips']):
+            self.note('Add a picture, video or title before grading.');return
+        from grade_ui import ColorStudio
+        import color_grade
+        self.stop()
+        dlg=ColorStudio(self,mixed(self.p),self.t)
+        try:
+            if not dlg.exec() or dlg.values==dlg.initial:return
+            new=dict(self.p)
+            if color_grade.active(dlg.values):new['color_grade']=dlg.values.copy()
+            else:new.pop('color_grade',None)
+            self.commit(new,inspect=False)
+            self.note('Color grade applied to the entire timeline.' if 'color_grade' in new else 'Timeline grade removed.')
+        finally:dlg.deleteLater()
     def focus_view(self):
         on=self.insp.isHidden()
         self.insp.setVisible(on);self.library.setVisible(on)
@@ -515,7 +597,12 @@ class Studio(QMainWindow):
         self.go(max(0,min(t,engine.length(self.p))))
         self.player.seek(mixed(self.p),self.t)
     def step(self,n):
-        self.seek(round(self.t*self.p['fps']+n)/self.p['fps'])
+        fps=self.p['fps']
+        self.seek(min(self.last_frame(),round(self.t*fps+n)/fps))
+    def last_frame(self):
+        import math
+        fps=self.p['fps']
+        return max(0,math.ceil(engine.length(self.p)*fps-1e-7)-1)/fps
     def listen(self,path):
         self.play.setIcon(icon('play','#15151a'))
         self.player.listen(path)
@@ -531,6 +618,11 @@ class Studio(QMainWindow):
         if self.loop.isChecked() and self.t>=engine.length(self.p)-.15:
             self.go(0)
             self.toggle_play()
+    def fit_format(self):
+        text=self.format.toolTip()
+        if self.format.fontMetrics().horizontalAdvance(text)>self.format.width():
+            text=f"{self.p['fps']} fps" if self.format.width()>=45 else ''
+        self.format.setText(text)
     def fit_title(self):
         self.project.setText(self.project.fontMetrics().elidedText(self.p['title'],Qt.ElideRight,max(40,self.project.width()-47))+('  •' if self.dirty else ''))
     def refresh(self,inspect=True,*,keep_transport=False):
@@ -538,7 +630,10 @@ class Studio(QMainWindow):
         self.project.setToolTip(self.p['title']+'  ·  Rename and edit project settings')
         self.fit_title()
         self.duration.setText(' /   '+stamp(engine.length(self.p)))
-        self.format.setText(f"{self.p['width']} × {self.p['height']}   ·   {self.p['fps']} fps")
+        self.format.setToolTip(f"{self.p['width']} × {self.p['height']}   ·   {self.p['fps']} fps")
+        self.fit_format()
+        self.color_button.setIcon(icon('color',ACCENT if self.p.get('color_grade') else GLYPH))
+        self.color_button.setToolTip(('Edit timeline grade' if self.p.get('color_grade') else 'Color studio')+'   Ctrl+Shift+C')
         self.undoBtn.setEnabled(bool(self.back));self.redoBtn.setEnabled(bool(self.next))
         self.timeline.load(self.p,self.idx)
         self.media_tasks.sync(self.p)
@@ -576,6 +671,7 @@ class Studio(QMainWindow):
         self.last=''
         self.autosave.start()
         self.refresh(inspect,keep_transport=keep_transport)
+        self.plugins.emit('project_changed')
     def undo(self):
         if self.back:
             self.next.append((self.p,self.idx))
@@ -604,6 +700,10 @@ class Studio(QMainWindow):
         if not 0<=index<len(self.p['clips']):return
         p=deepcopy(self.p)
         c=p['clips'][index]
+        if key=='outside':
+            c.update(nature.placement(c,nature.picture(p,self.t),value))
+        if key=='w' and nature.placeable(c):
+            c.update(nature.resize(c,value,p['width']/p['height']))
         if key=='fire_sound':
             if c['path'] in p['media'] and value['path'] not in p['media']:
                 p['media'].append(value['path'])
@@ -618,9 +718,18 @@ class Studio(QMainWindow):
             self.commit_audio(p)
             return
         if key=='prop':
-            from props import catalog
+            from props import catalog,default_actions
             r=next(r for r in catalog() if r['id']==value)
             c.update(name=r['name'],path=r['path'])
+            if r['group']=='Animal':
+                c.update(program=default_actions(value))
+            if prop_cues.enabled(c):
+                # Match named animations across compatible designs. A cue for
+                # an action absent on the replacement cannot run on that prop.
+                options=behavior.states(c)
+                if any(step.get('state') not in options for step in c.get('program',[])):
+                    c['program']=default_actions(value)
+                if 'cues' in c:c['cues']=prop_cues.cues(c)
             if flight.enabled(c):
                 c.update(w=r['w'],flight=flight.new_settings(value),offset=0)
                 c.pop('phase',None)
@@ -630,7 +739,7 @@ class Studio(QMainWindow):
             c.pop('phase_length',None)
             c.pop('phase',None)
         refresh_joins=c['track'] in ('V1','V2') and key in ('track','start','duration')
-        self.commit(p,inspect=key in ('color','prop') or refresh_joins)
+        self.commit(p,inspect=key in ('color','prop','outside') or refresh_joins)
     def commit_audio(self,new,inspect=False):
         # FFmpeg snapshots the project at playback start. Resume from the
         # current frame with the new balance when a fader is released.
@@ -642,7 +751,36 @@ class Studio(QMainWindow):
         new=deepcopy(self.p)
         new['mix'].setdefault(track,{})[key]=value
         self.commit_audio(new,inspect=key=='off')
+    def trigger_cue(self,state,seconds):
+        if not 0<=self.idx<len(self.p['clips']):return
+        draft=deepcopy(self.p)
+        clip=draft['clips'][self.idx]
+        try:
+            clip['cues']=prop_cues.trigger(clip,seconds,state)
+        except ValueError as exc:
+            self.note(str(exc))
+            return
+        playing=self.player.stream is not None
+        self.stop()
+        self.t=seconds
+        self.commit(draft)
+        if playing:self.toggle_play()
+        self.note(behavior.states(clip)[state]+' at '+stamp(seconds,self.p['fps'])+
+                  '. Double-click the amber bar on T1 to edit the cue.')
+    def schedule_cues(self,selected_start=None):
+        if not 0<=self.idx<len(self.p['clips']):return
+        clip=self.p['clips'][self.idx]
+        if not prop_cues.enabled(clip):return
+        self.stop()
+        result=prop_cues.edit(self,clip,self.t,self.p['fps'],selected_start=selected_start)
+        if result is None or result==clip.get('cues',[]):return
+        draft=deepcopy(self.p)
+        if result:draft['clips'][self.idx]['cues']=result
+        else:draft['clips'][self.idx].pop('cues',None)
+        self.commit(draft)
+        self.note('Schedule updated. Right-click the object on T1 to trigger a cue at the playhead.')
     def command(self,cmd):
+        if cmd=='prop_cues':self.schedule_cues();return
         if cmd=='room3d':
             self.build_room(self.idx)
             return
@@ -690,7 +828,7 @@ class Studio(QMainWindow):
         if cmd=='queue':self.arrange();return
         p=deepcopy(self.p)
         if cmd=='marker':
-            near=next((m for m in p['markers'] if abs(m-self.t)<.05),None)
+            near=next((m for m in p['markers'] if abs(m-self.t)<.5/self.p['fps']),None)
             if near is None:p['markers'].append(self.t)
             else:p['markers'].remove(near)
             self.commit(p,inspect=False,keep_transport=True);return
@@ -748,7 +886,7 @@ class Studio(QMainWindow):
                 updated=deepcopy(self.p)
                 clip=updated['clips'][i]
                 clip.update(path=path,name=Path(path).stem,offset=0)
-                for k in ('playlist','room','room3d','room_samples','window','scene','scene_id','animation','mirror'):
+                for k in ('playlist','room','room3d','room_samples','window','scene','scene_id','starter','animation','mirror'):
                     clip.pop(k,None)
                 if path not in updated['media']:updated['media'].append(path)
                 self.commit(updated)
@@ -806,19 +944,28 @@ class Studio(QMainWindow):
     def winter(self,replace=False,cabin=False):
         self.place_scene(winter_scene(cabin=cabin),replace)
     def scene_settings(self,idx):
-        from scene_ui import SceneDialog
         self.stop()
         p=deepcopy(self.p)
         clip=p['clips'][idx]
-        dialog=SceneDialog(self,scenery.spec_for(clip),clip=clip,layers=p['clips'])
-        if dialog.exec():
+        if self.edit_scenery(p,idx) is not None:
+            self.commit(p,p['clips'].index(clip))
+
+    def edit_scenery(self,p,idx,starter=False):
+        from scene_ui import SceneDialog
+        clip=p['clips'][idx]
+        dialog=SceneDialog(self,scenery.spec_for(clip),clip=clip,layers=p['clips'],
+                           starter=p if starter else None)
+        try:
+            if not dialog.exec():
+                return None
             clip.update(dialog.clip)
             dialog.decorate(clip,p['clips'])
             for layer in scenery.room_layers(clip,p['clips']):
                 if layer.get('decoration') and layer['path'] not in p['media']:
                     p['media'].append(layer['path'])
-            self.commit(p,p['clips'].index(clip))
-        dialog.deleteLater()
+            return dialog.preview.screen.frame
+        finally:
+            dialog.deleteLater()
     def weather(self):
         from weather import room_for
         self.stop()
@@ -973,8 +1120,11 @@ class Studio(QMainWindow):
         existing=self.p['clips'][idx] if idx>=0 else None
         end=self.picture_end()
         dlg=Playlist(self,self.library.stock+self.library.media,self.player,end,existing)
-        if not dlg.exec():return
-        c=dlg.clip
+        try:
+            if not dlg.exec():return
+            c=dlg.clip
+        finally:
+            dlg.deleteLater()
         p=deepcopy(self.p)
         new_end=c['duration']+c['start']
         if c['extend']:self.extend_picture(p,new_end)
@@ -999,7 +1149,9 @@ class Studio(QMainWindow):
         self.original=deepcopy(self.p)
         self.dirty=False
         self.fit_title()
+        self.remember(path)
         self.note('Saved  ·  '+str(path))
+        self.plugins.emit('project_saved')
         return True
     def confirm(self):
         if not self.weather_tasks.allow_leave():return False
@@ -1024,6 +1176,7 @@ class Studio(QMainWindow):
         self.dirty=False;self.last=''
         self.back=[];self.next=[]
         self.zoom.setValue(0);self.refresh()
+        self.plugins.emit('project_opened')
     def new(self):
         if self.confirm():
             self.switch(baseproject())
@@ -1057,11 +1210,41 @@ class Studio(QMainWindow):
             self.note('12-hour oak fire  ·  Edit the burn schedule in Layers. Export with Timeline only.')
         except Exception as exc:
             QMessageBox.warning(self,'Open fire example',str(exc))
+    def recents(self):
+        paths=QSettings().value('recentProjects',[],type=list)
+        return [p for p in paths if isinstance(p,str) and p][:10]
+    def remember(self,path):
+        name=str(Path(path).absolute())
+        QSettings().setValue('recentProjects',[name]+[p for p in self.recents() if p!=name][:9])
+    def fill_recent(self):
+        menu=self.recent_menu
+        menu.clear()
+        paths=self.recents()
+        if not paths:
+            menu.addAction('No recent projects').setEnabled(False)
+            return
+        for item in paths:
+            path=Path(item)
+            short=menu.fontMetrics().elidedText(str(path.parent),Qt.ElideMiddle,245)
+            action=menu.addAction(f'{path.name}     ·     {short}'.replace('&','&&'))
+            action.setToolTip(item)
+            action.triggered.connect(lambda checked=False,p=path:self.open_recent(p))
+        menu.addSeparator()
+        menu.addAction('Clear recent list',lambda:QSettings().remove('recentProjects'))
+    def show_recent(self):
+        control=self.start_page.recent
+        self.recent_menu.exec(control.mapToGlobal(control.rect().bottomLeft()))
+    def open_recent(self,path):
+        if self.confirm():self.read(path)
     def read(self,path,restore=False):
         try:
             data=loadproject(path)
+            for clip in data['clips']:
+                if 'name' not in clip:
+                    clip['name']=Path(clip.get('path','')).stem or 'Title'
             self.switch(data,None if restore else Path(path))
-            if restore:self.dirty=True
+            if restore:self.dirty=True;self.fit_title()
+            else:self.remember(path)
             self.note('Restored local draft' if restore else 'Opened '+str(path))
         except Exception as e:QMessageBox.warning(self,'Open project',str(e))
     def open(self):
@@ -1075,6 +1258,7 @@ class Studio(QMainWindow):
         if dlg.exec():self.commit(dlg.project)
     def closeEvent(self,e):
         if not self.confirm():e.ignore();return
+        self.plugins.close()
         self.player.stop()
         self.media_tasks.reset()
         self.weather_tasks.cancel()
@@ -1160,6 +1344,7 @@ class Studio(QMainWindow):
         if dlg.exec():
             self.last=dlg.output
             self.note('Video exported  ·  '+dlg.output)
+            self.plugins.emit('export_finished',Path(dlg.output))
             box=QMessageBox(self)
             box.setWindowTitle('Export complete')
             box.setText('Your video is ready.');box.setInformativeText(dlg.output)
@@ -1168,10 +1353,13 @@ class Studio(QMainWindow):
             box.addButton(QMessageBox.Close);box.exec()
             if box.clickedButton()==folder:QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(dlg.output).parent)))
             if box.clickedButton()==upload:self.publish()
+    def music_credits(self):
+        from credits_ui import MusicCreditsDialog
+        MusicCreditsDialog(self,self.p,self.library.stock).exec()
     def publish(self):
         from publish import PublishDialog
         self.stop()
-        dlg=PublishDialog(self,self.last,self.p['title'],self.p.get('description',''),self.p.get('tags',''),channel=self.channel)
+        dlg=PublishDialog(self,self.last,self.p['title'],self.p.get('description',''),self.p.get('tags',''),channel=self.channel,project=self.p)
         dlg.exec()
         dlg.deleteLater()
 

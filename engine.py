@@ -18,18 +18,21 @@ import re
 from queue import SimpleQueue, Empty
 from threading import Thread
 import shutil
+import stat
 import struct
 import subprocess
 import tempfile
 import zlib
 try:
-    from . import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
+    from . import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx, atelier, nature, nature_video
 except ImportError:
-    import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
+    import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx, atelier, nature, nature_video
 
 RATE = 48_000
 STEM_FRAMES = RATE // 100  # One 10 ms stereo block per placement for live EQ.
 MAX_REPEAT = 12 * 3600
+# Overall progress boundaries for the three phases of a repeat export.
+TIMELINE_DONE, MIX_DONE = .60, .70
 TRACKS = ('V1', 'V2', 'A1', 'A2', 'A3', 'A4', 'A5', 'T1')
 
 
@@ -84,7 +87,7 @@ _tool = media_runtime.tool
 
 
 @functools.lru_cache(maxsize=256)
-def _inspect(path, mtime, size):
+def _inspect(path, mtime, size, inode, ctime):
     # Built-in scenery and surrounds are static PNGs. Read their dimensions
     # from the header, keeping FFprobe for imported or animated media.
     src = Path(path)
@@ -144,10 +147,14 @@ def _inspect(path, mtime, size):
 
 def _info(path):
     src = Path(path).expanduser().absolute()
-    if not src.is_file():
+    try:
+        info = src.stat()
+    except FileNotFoundError:
+        raise FileNotFoundError(f"Missing media file: {src}") from None
+    if not stat.S_ISREG(info.st_mode):
         raise FileNotFoundError(f"Missing media file: {src}")
-    stat = src.stat()
-    return _inspect(str(src), stat.st_mtime_ns, stat.st_size)
+    # A replacement can inherit the original file's length and timestamps.
+    return _inspect(str(src), info.st_mtime_ns, info.st_size, info.st_ino, info.st_ctime_ns)
 
 
 def probe(path: str) -> dict:
@@ -235,8 +242,9 @@ class _Graph:
         self.inputs, self.lines, self.mix = [], [], []
         self.inputs_counter = count()
         self.slot = 0
-        frames = _frames(duration, self.fps)
-        self.video = self.add(f"color=c=black:s={self.size}:r={self.fps},trim=end_frame={frames}")
+        self.frames = _frames(duration, self.fps)
+        self.canvas = self.add(f"color=c=black:s={self.size}:r={self.fps},trim=end_frame={self.frames}")
+        self.video = self.canvas
         if audio and stems is None:
             self.mix.append(self.add(
                 f"anullsrc=r={RATE}:cl=stereo,atrim=end_sample={self.samples}"))
@@ -319,6 +327,10 @@ class _Graph:
         # In a still or short preview most actions do not play. Avoid
         # probing every movie in a sequence before checking its cue.
         path = Path(self.proxies.get(c.get('path'),c.get('path')) or "")
+        if 'nature_state' in cue:
+            path = nature_video.source(self.dir, len(self.lines), c, cue['nature_state'], clock,
+                                       fraction*self.w, end-first==1, self.preview,
+                                       lambda: _check(self.cancelled))
         if not path.is_absolute():
             raise ValueError("Choose a local overlay file with an absolute path.")
         meta, stream, _ = _info(path)
@@ -416,6 +428,21 @@ class _Graph:
             filters += ["format=gbrap", "premultiply=inplace=1"]
         if (iw, ih) != (w, h):
             filters += [f"scale={w}:{h}:flags={self.scale}", "format=gbrap"]
+        animated = atelier.enabled(c)
+        if animated:
+            # Loop the scaled plate once. Render local effects in straight RGBA
+            # before rotation. Stills and seeks use the first actual frame time.
+            self.plugin_paths.add(firelight.module())
+            if interpolate:
+                filters.append("unpremultiply=inplace=1")
+            filters += ["format=rgba", "loop=loop=-1:size=1", f"trim=end_frame={end-first}",
+                        f"settb=1/{fps}", "setpts=N",
+                        atelier.configure(self.dir, c, len(self.lines), clock, pace)]
+            interpolate = bool(angle % 90)
+            if interpolate:
+                filters += ["format=gbrap", "premultiply=inplace=1"]
+        if nature.placeable(c) and c.get('flip_subject'):
+            filters.append('hflip')
         if perspective:
             if cue.get('secondary'):
                 filters.append('hflip')
@@ -430,6 +457,10 @@ class _Graph:
         if interpolate:
             filters.append("unpremultiply=inplace=1")
         filters += ["format=rgba", "setsar=1"]
+        if nature.placeable(c):
+            red, green, blue = map(_fmt, nature.tint(c))
+            if (red,green,blue) != ('1','1','1'):
+                filters.append(f"colorchannelmixer=rr={red}:gg={green}:bb={blue}")
         opacity *= cue.get('gain',1)
         if opacity < 1:
             filters.append(f"colorchannelmixer=aa={_fmt(opacity)}")
@@ -437,7 +468,7 @@ class _Graph:
             # Transform each wood pose only once, then hold its pixels while
             # light and smoke keep moving independently at the output rate.
             filters.append(f'fps={fps}:start_time=0:round=up')
-        elif meta["image"]:
+        elif meta["image"] and not animated:
             # Transform a still once and reuse it for the entire clip.
             filters.append("loop=loop=-1:size=1")
         filters.append(f"trim=end_frame={end-first}")
@@ -513,6 +544,29 @@ class _Graph:
             video = self.add(f"{video}{layer}overlay=shortest=1:format=auto,format=yuva420p")
         return video
 
+    def outdoor_plate(self, label, base, objects, width, height, start, frames):
+        """Composite on the picture clock before zoom, camera moves, grading and cuts."""
+        branch = copy(self)
+        branch.start, branch.end = start, start+frames/self.fps
+        branch.w, branch.h = width, height
+        branch.video = label
+        branch.outdoor = ()
+        path = nature.glass(base)
+        if path:
+            # Keep the room at its original exposure. Only the glazing sees the new layers.
+            n = self.source(path)
+            room, branch.video = f'[wall{n}]', f'[view{n}]'
+            self.lines.append(f'{label}format=gbrap,split{room}{branch.video}')
+        for i, obj in objects:
+            branch.clip(obj, i, picture_only=True)
+        if not path:
+            return branch.video
+        flip = 'hflip,' if base.get('mirror') else ''
+        mask = self.add(f'[{n}:v]{flip}scale={width}:{height}:force_original_aspect_ratio=decrease,'
+                        f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,format=gbrap,'
+                        f'loop=loop=-1:size=1,trim=end_frame={frames},settb=1/{self.fps},setpts=N')
+        return self.add(f'{room}{branch.video}{mask}maskedmerge=planes=7')
+
     def picture(self, label, c, image, delay, skip, span, speed, fade, duration, index):
         w, h, fps = self.w, self.h, self.fps
         first = math.ceil(delay * fps - 1e-7)
@@ -562,10 +616,23 @@ class _Graph:
         filters.extend([
             "format=yuva444p" if moving else "format=yuva420p",
             f"pad={rw}:{rh}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1"])
+        if self.outdoor:
+            start = self.start + first/fps
+            active = [(i, obj) for i, obj in self.outdoor if obj['start'] < start+frames/fps
+                      and obj['start']+obj['duration'] > start]
+            if active:
+                plate = self.add(label + ','.join([*filters, *timing, 'format=rgba']))
+                label = self.outdoor_plate(plate, c, active, rw, rh, start, frames)
+                filters = ['format=yuva444p' if moving else 'format=yuva420p']
+                timing = []
         if zoom > 1 and not moving:
             filters.extend([f"crop=w=iw/{_fmt(zoom)}:h=ih/{_fmt(zoom)}",
                             f"scale={w}:{h}:flags={self.scale},setsar=1"])
-        filters.extend(timing)
+        # An unmoving photo can be graded once, before repeating its pixels.
+        # Animated scenes already consumed their timing in the native filter.
+        static = image and bool(timing) and not moving
+        if not static:
+            filters.extend(timing)
         if moving:
             if index in self.plan.picture:
                 # The camera belongs to the original clip. Extra source
@@ -588,6 +655,20 @@ class _Graph:
         sat = 0 if effect == 'Mono' else _number(c.get('saturation'), 1, 0, 2)
         if (b, k, sat) != (0, 1, 1):
             filters.append(f"eq=brightness={_fmt(b)}:contrast={_fmt(k)}:saturation={_fmt(sat)}")
+        if static:
+            if (self.video == self.canvas and first == 0 and frames == self.frames and frames > 1
+                    and not fade and effect not in ('Snow', 'Rain', 'Dust', 'Grain', 'Vignette')):
+                # The base is a blank canvas for the whole shot. Flatten alpha
+                # and letterboxing just once. All later layers keep their clocks.
+                plate = self.add(label + ",".join([*filters, "setpts=PTS-STARTPTS"]))
+                # When this is the only visual, the entire grade is constant.
+                # Apply it once after flattening alpha and before looping.
+                if self.finish and self.one_visual:
+                    timing.insert(0, self.finish)
+                    self.finish = ''
+                self.video = self.add(f"{self.video}{plate}overlay=shortest=1," + ",".join(timing))
+                return
+            filters.extend(timing)
         if effect == 'Grain':
             filters.append("noise=c0s=11:c0f=t+u")
         elif effect == 'Vignette':
@@ -659,6 +740,8 @@ class _Graph:
         fade = _number(c.get("fade"), 0, 0, envelope / 2)
         track = c.get("track", "V1")
         if track == "T1":
+            if self.outdoor and nature.outside(c):
+                return
             if flight.enabled(c):
                 self.plugin_paths.add(firelight.module())
                 self.video = self.add(self.video + flight.configure(self.dir, c, self.slot + index, self.start, self.end))
@@ -811,7 +894,20 @@ class _Graph:
                               f"enable='gte(n,{first})*lt(n,{end})'")
 
     def build(self, clips, cancelled):
+        self.cancelled = cancelled
+        self.outdoor = [(i, c) for i,c in enumerate(clips) if nature.outside(c) and not c.get('hidden')]
+        if self.outdoor and not any(c.get('track') in ('V1','V2') for c in clips):
+            self.outdoor = []
         self.originals = clips
+        self.finish = ''
+        if self.project.get('color_grade'):
+            if __package__:
+                from . import color_grade
+            else:
+                import color_grade
+            self.finish = color_grade.filters(self.project['color_grade'])
+            self.one_visual = sum(not c.get('hidden') and c.get('track','V1') in ('V1','V2','T1')
+                                  for c in clips) == 1
         self.fires=[c for c in clips if c.get('burn') and not c.get('hidden') and c['burn'].get('sound',True)]
         self.plan = plan = transitions.Plan(self.project)
         if plan.edits:
@@ -819,7 +915,10 @@ class _Graph:
             self.project = dict(self.project, clips=body)
         # Stable ordering keeps later clips on top within a track.
         order = {'V1': 0, 'V2': 1, 'T1': 3}
-        for index, c in sorted(enumerate(clips), key=lambda item: order.get(item[1].get('track', 'V1'), 2)):
+        def stacking(item):
+            clip = item[1]
+            return 2 if nature.outside(clip) else order.get(clip.get('track','V1'), 2)
+        for index, c in sorted(enumerate(clips), key=stacking):
             _check(cancelled)
             if index in plan.picture:
                 self.clip(body[index], index, picture_only=True)
@@ -836,6 +935,8 @@ class _Graph:
                 if begin - head < self.end and begin + c['duration'] + tail > self.start:
                     sound, cross = plan.sound(c, index, probe(c['path'])['duration'])
                     self.clip(sound, index, sound_only=True, cross=cross)
+        if self.finish:
+            self.video = self.add(self.video + self.finish)
         maps = ["-map", self.video]
         if self.audio:
             if self.stems is not None:
@@ -962,25 +1063,51 @@ def source_paths(project):
     return set(filter(None, sources))
 
 
-def _destination(project, output):
+def _destination(project, output, cancelled=lambda: False):
     path = Path(output).expanduser().absolute()
     resolved = path.resolve()
+    try:
+        existing = path.stat()
+    except FileNotFoundError:
+        existing = None
     for item in source_paths(project):
+        _check(cancelled)
         source = Path(item).expanduser()
-        if source.resolve() == resolved or (path.is_file() and source.is_file() and
-                                             path.samefile(source)):
+        # One stat covers both symbolic links and hard links. Avoid walking
+        # every directory of every source again for each preview frame.
+        try:
+            info = source.stat()
+        except OSError:
+            # Protect offline dependencies, including a dangling link.
+            conflict = source.resolve() == resolved
+        else:
+            conflict = existing is not None and os.path.samestat(existing, info)
+        if conflict:
             raise ValueError("Choose a new filename to keep your original media intact.")
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
 
+def _output_version(path):
+    """Identify the destination selected at the start of a long export."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) and path.is_file()):
+        raise ValueError("Choose a regular file as the export destination.")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def still(project, seconds: float, output: str, *, full=False, cancelled=lambda: False):
     """Save a JPEG frame at the playhead, optionally at full project resolution."""
     _check(cancelled)
-    path = _destination(project, output)
+    path = _destination(project, output, cancelled)
     _check(cancelled)
-    frame = 1 / _fps(project)
-    position = min(_number(seconds), max(0, length(project) - frame))
+    fps = _fps(project)
+    frame = 1 / fps
+    # A non-frame-aligned cut still contains the final partial frame.
+    position = min(_number(seconds), (_frames(length(project), fps) - 1) / fps)
     with tempfile.TemporaryDirectory(prefix=".embercut-", dir=path.parent) as d:
         args = command(project, d, start=position, preview=not full, audio=False, duration=frame,
                        cancelled=cancelled)
@@ -993,9 +1120,11 @@ def still(project, seconds: float, output: str, *, full=False, cancelled=lambda:
         os.replace(stage, path)
 
 
-def _mp4_options():
+def _mp4_options(*, intermediate=False):
+    # Faststart rewrites the file. Only the delivered movie needs it.
+    flags = [] if intermediate else ['-movflags', '+faststart']
     return ['-movie_timescale', str(RATE), '-video_track_timescale', str(RATE),
-            '-movflags', '+faststart', '-f', 'mp4']
+            *flags, '-f', 'mp4']
 
 
 def _audio_group(samples, goal):
@@ -1079,7 +1208,8 @@ def render(project, output: str, progress=lambda fraction: None, cancelled=lambd
     target = _number(repeat_seconds)
     if target > MAX_REPEAT or 0 < target < 1 / RATE:
         raise ValueError("Choose a repeat duration of up to 12 hours.")
-    path = _destination(project, output)
+    path = _destination(project, output, cancelled)
+    original = _output_version(path)
     crf, preset, bitrate = {'Draft': (23, 'veryfast', '160k'), 'Master': (14, 'medium', '320k')
                             }.get(project.get('quality'), (17, 'fast', '256k'))
     if preview:
@@ -1088,7 +1218,7 @@ def render(project, output: str, progress=lambda fraction: None, cancelled=lambd
     with tempfile.TemporaryDirectory(prefix=".embercut-", dir=path.parent) as d:
         unit, final = Path(d) / 'timeline.mp4', Path(d) / 'repeated.mp4'
         seconds = min(duration, target) if target else duration
-        args = command(project, d, preview=preview, duration=seconds)
+        args = command(project, d, preview=preview, duration=seconds, cancelled=cancelled)
         samples = round(seconds * RATE)
         copies, group = _audio_group(samples, round(target * RATE)) if target else (0, 0)
         split_audio = copies > 1 and target > seconds
@@ -1103,26 +1233,29 @@ def render(project, output: str, progress=lambda fraction: None, cancelled=lambd
                  'title=' + str(project.get('title', 'Embercut')).replace('\0', '')]
         if target:
             args += ['-bf', '0']  # Keep presentation and decode order identical.
-        args += [*_mp4_options(), str(unit)]
+        args += [*_mp4_options(intermediate=bool(target)), str(unit)]
         if split_audio:
             args += [*audio_map, '-c:a', 'pcm_s24le', 'mix.wav']
-        weight = .60 if target else 1.
+        weight = TIMELINE_DONE if target else 1.
         _run(args, d, seconds, lambda x: progress(x * weight), cancelled)
         if target:
-            progress(weight)
             audio_source = unit
             if split_audio:
+                progress(weight)
                 audio_source = Path(d) / 'mix.m4a'
                 args = [_tool('ffmpeg'), '-nostdin', '-v', 'error', '-stream_loop', '-1',
                         '-i', 'mix.wav', '-af', f'atrim=end_sample={group}', *audio_options,
                         '-movie_timescale', str(RATE), str(audio_source)]
-                _run(args, d, group / RATE, lambda x: progress(.60 + .10 * x), cancelled)
-                progress(.70)
+                _run(args, d, group / RATE,
+                     lambda x: progress(weight + (MIX_DONE - weight) * x), cancelled)
+            progress(MIX_DONE)
+            _check(cancelled)
             args = _repeat_command(unit, audio_source, samples, copies, target, final)
-            _run(args, d, target, lambda x: progress(.70 + .30 * x), cancelled)
+            _run(args, d, target, lambda x: progress(MIX_DONE + (1 - MIX_DONE) * x), cancelled)
             expected, stage = target, final
         else:
             expected, stage = duration, unit
+        _check(cancelled)
         result = probe(stage)
         tolerance = (1 / RATE if target else 1 / _fps(project)) + 1e-6
         if (not result['video'] or not result['audio'] or
@@ -1130,5 +1263,8 @@ def render(project, output: str, progress=lambda fraction: None, cancelled=lambd
             raise RuntimeError(f"Export duration check failed. Expected {expected:.4f}s, "
                                f"received {result['duration']:.4f}s.")
         _check(cancelled)
+        if _output_version(path) != original:
+            raise RuntimeError("The destination changed during export. "
+                               "It was left untouched. Choose another filename and try again.")
         os.replace(stage, path)
     progress(1.)

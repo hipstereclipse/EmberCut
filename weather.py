@@ -700,7 +700,7 @@ class WeatherDialog(QDialog):
             image = compose(room, **settings, still=True, cancelled=lambda: job.cancel)
             if self.foreground and not job.cancel:
                 from scene_overlay import paint_layers
-                image = paint_layers(image, self.foreground, self.seconds, self.wind)
+                image = paint_layers(image, self.foreground, self.seconds, self.wind, dict(room=room))
             return image
 
         self.preview_job = style.Job(render).start(done, failed)

@@ -119,6 +119,7 @@ QGroupBox {border:1px solid #33363a;border-radius:6px;margin-top:13px;padding-to
 QGroupBox::title {left:10px;subcontrol-origin:margin;}
 """
 D = {
+'color':'M12 2a10 10 0 1 1-10 10A10 10 0 0 1 12 2Zm0 0v6m-8.7 9 5.2-3m12.2 3-5.2-3M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
 'grid':'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
 'landscape':'M2 19 10 6l5 8 3-5 5 10H2ZM10 19l5-5M19 5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
 'star':'m12 2 3.1 6.5 7.1 1-5.1 5 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5.1-5 7.1-1Z',

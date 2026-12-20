@@ -25,6 +25,14 @@ def assemble():
     # Expose a selection of styles at the top without duplicating any tracks.
     featured=[concert[0],ballads[0],journeys[0],sets[0],ambient[0],ballads[1],journeys[1],sets[1],concert[1],sets[2]]
     music=featured+[r for r in ballads+journeys+sets+concert+ambient if r not in featured]
+    tags=load('score_tags.json')
+    if {r['file'] for r in music}!=tags.keys():
+        raise ValueError('Music tags must match the release packs')
+    for r in music:
+        info=tags[r['file']]
+        r.update(category=info['category'],moods=info['moods'])
+        for part,start in zip(r.get('tracks',[]),info.get('cues',[]),strict=True):
+            part['start']=start
     wind=[r for r in retained if r['kind']=='Wind']
     rest=[r for r in retained if r['kind']!='Wind']
     rows=fires+music+wind+soundscapes+rest

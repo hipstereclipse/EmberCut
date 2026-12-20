@@ -8,12 +8,16 @@ import time
 
 from PySide6.QtCore import QPointF, QRectF, QSize, QTemporaryDir, QTimer, Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QImageReader,
-                           QKeySequence, QPainter, QPainterPath, QPen)
+                           QKeySequence, QIcon, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog,
                                QFontComboBox, QGridLayout, QHBoxLayout, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPlainTextEdit, QScrollArea,
-                               QSizePolicy, QSlider, QVBoxLayout, QWidget)
+                               QSizePolicy, QSlider, QSplitter, QVBoxLayout, QWidget)
 
+import atelier
+import nature
+from catalog_ui import Catalog, PROP_MIME
+import prop_cues
 import engine
 import firelight
 import flight
@@ -169,12 +173,50 @@ class Canvas(QWidget):
         self.frame = QImage()
         self.playback = QImage()
         self.poses = {}
+        self.drop_point = self.drop_prop = None
+        self.setAcceptDrops(True)
         self.sky_ready = self.sky_loading = False
         self.drag = self.hearth_click = None
         self.setMinimumSize(270, 185)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName('Overlay canvas')
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat(PROP_MIME):
+            key = bytes(event.mimeData().data(PROP_MIME)).decode('utf-8', errors='replace')
+            self.drop_prop = self.editor.by_id.get(key)
+            if self.drop_prop is None:
+                return
+            event.setDropAction(Qt.CopyAction)
+            event.accept()
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat(PROP_MIME) and self.stage().contains(event.position()):
+            self.drop_point = event.position()
+            event.setDropAction(Qt.CopyAction)
+            event.accept()
+        else:
+            self.drop_point = None
+            event.ignore()
+        self.update()
+
+    def dragLeaveEvent(self, event):
+        self.drop_point = self.drop_prop = None
+        self.update()
+
+    def dropEvent(self, event):
+        self.drop_point = self.drop_prop = None
+        self.update()
+        if not self.stage().contains(event.position()):
+            return
+        key = bytes(event.mimeData().data(PROP_MIME)).decode('utf-8', errors='replace')
+        for i, p in enumerate(self.editor.catalog):
+            if p['id'] == key:
+                self.editor.quick_add(i, self.normalized(event.position()))
+                event.setDropAction(Qt.CopyAction)
+                event.accept()
+                break
 
     def draw(self, image):
         self.playback = image
@@ -218,7 +260,7 @@ class Canvas(QWidget):
             with QPainter(image) as brush:
                 brush.setRenderHint(QPainter.SmoothPixmapTransform)
                 brush.drawImage(image.rect(), self.frame)
-        for c in ed.layers:
+        for c in sorted(ed.layers, key=lambda c: not nature.outside(c)):
             if not active(c, ed.seconds):
                 continue
             if flight.enabled(c):
@@ -229,7 +271,15 @@ class Canvas(QWidget):
                         x, y, w, angle = pose
                         self.poses[id(c)] = (x, y, w, degrees(angle))
                     continue
+            if atelier.enabled(c) and not firelight.poster_ready():
+                self.prepare_sky()
             tx, rect = self.geometry_for(c)
+            if nature.outside(c):
+                from PySide6.QtGui import QTransform
+                base = ed.current_picture()
+                transform = tx * QTransform.fromTranslate(-stage.left(),-stage.top())
+                nature.draw(image, c, base, transform, rect, ed.art(c), alpha(c, ed.seconds))
+                continue
             with QPainter(image) as brush:
                 brush.setRenderHint(QPainter.SmoothPixmapTransform)
                 brush.translate(-stage.topLeft())
@@ -241,7 +291,7 @@ class Canvas(QWidget):
     def paintEvent(self, event):
         ed, stage = self.editor, self.stage()
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor('#101115'))
+        p.fillRect(self.rect(), QColor(style.CANVAS))
         p.setRenderHints(QPainter.SmoothPixmapTransform | QPainter.Antialiasing)
         if not self.playback.isNull():
             p.drawImage(stage, self.playback)
@@ -253,7 +303,25 @@ class Canvas(QWidget):
         if not ed.layers and not ed.play.isEnabled():
             p.setPen(QColor('#acb3c2'))
             p.drawText(stage, Qt.AlignCenter | Qt.TextWordWrap,
-                       'Drop an image here or choose a prop on the left')
+                       'Choose an object from the catalog or drop an image here')
+        if self.drop_point is not None:
+            # Preview the object's actual footprint in picture coordinates,
+            # keeping the provisional placement out of undo and the project.
+            prop = self.drop_prop
+            if prop is not None:
+                artwork = prop_art(prop.get('thumbnail', prop['preview']))
+                width = stage.width()*prop['w']
+                bounds = QRectF(0, 0, width, width*artwork.height()/max(1, artwork.width()))
+                bounds.moveCenter(self.drop_point)
+                p.setOpacity(.85)
+                p.drawImage(bounds, artwork)
+                p.setOpacity(1)
+                p.setPen(QPen(QColor(style.ACCENT), 1., Qt.DashLine))
+                p.drawRect(bounds)
+            p.setPen(QPen(QColor(style.ACCENT), 1.5))
+            p.drawEllipse(self.drop_point, 8, 8)
+            for offset in (QPointF(14, 0), QPointF(0, 14)):
+                p.drawLine(self.drop_point - offset, self.drop_point + offset)
         if ed.guides.isChecked():
             p.setPen(QPen(QColor(255, 255, 255, 90), 1, Qt.DashLine))
             dx, dy = stage.width() * .05, stage.height() * .05
@@ -285,8 +353,11 @@ class Canvas(QWidget):
                     return ed.selected, 'rotate' if i == 4 else 'size'
         if self.stage().contains(pos):
             def candidates():
-                for i in reversed(range(len(ed.layers))):
+                for i in sorted(reversed(range(len(ed.layers))),key=lambda i:nature.outside(ed.layers[i])):
                     clip = ed.layers[i]
+                    if (nature.outside(clip) and nature.glass(ed.current_picture())
+                            and self.window_at(pos, ed.seconds)<0):
+                        continue
                     if active(clip, ed.seconds) and alpha(clip, ed.seconds) > 0:
                         yield i, clip, *self.geometry_for(clip), (ed.art(clip),)
             idx = pick_stack(pos, candidates())
@@ -487,9 +558,9 @@ class LayerEditor(QDialog):
         self.seek(self.seconds, now=True)
         if mode == 'browse' and self.catalog:
             self.search.setFocus()
-            self.hint.setText('Click a prop to add it here. Use Preview props to compare animations first.')
+            self.hint.setText('Drag an object onto the scene or click to add it at the playhead.')
         area = self.screen().availableGeometry()
-        self.resize(min(area.width()-24, 1280), min(area.height()-62, 780))
+        self.resize(min(area.width()-24, 1480), min(area.height()-62, 930))
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -507,17 +578,28 @@ class LayerEditor(QDialog):
         self.guides.setToolTip('Show the center and 5% safe margins')
         self.outside=style.button('Window && weather',self.change_weather,'ai','Wind')
         self.outside.setToolTip('Choose the view through the window, weather and intensity in a built-in room.')
+        self.show_catalog = style.button('Objects', style='flat', symbol='layers',
+                                         tip='Show or hide the object catalog')
+        self.show_catalog.setCheckable(True)
+        self.show_catalog.setChecked(True)
         root.addWidget(row(style.label('Scene layers', 'head'), None,
+                           self.show_catalog,
                            self.outside,
                            style.button('Text', self.add_text, symbol='type'),
                            style.button('Image…', self.add_image, symbol='image'),
-                           style.button('Preview props', lambda: self.browse_prop(max(0, self.prop_list.currentRow())), symbol='Fire'),
+                           style.button('Preview props', lambda: self.browse_prop(max(0, self.shelf.selected_index())), symbol='Fire'),
                            None, self.undo_button, self.redo_button))
-        body = QHBoxLayout()
-        body.setSpacing(9)
-        root.addLayout(body, 1)
+        columns = QHBoxLayout()
+        columns.setSpacing(9)
+        root.addLayout(columns, 1)
+        split = QSplitter(Qt.Vertical)
+        split.setChildrenCollapsible(False)
+        split.setHandleWidth(7)
+        columns.addWidget(split, 1)
+        upper, body = style.box(True, gap=9)
+        split.addWidget(upper)
         sidebar, left = style.box(margin=10, gap=7, style='panel')
-        sidebar.setFixedWidth(236)
+        sidebar.setFixedWidth(202)
         body.addWidget(sidebar)
         self.count = style.label('', 'badge')
         left.addWidget(row(style.label('LAYER STACK', 'section'), None, self.count))
@@ -539,33 +621,13 @@ class LayerEditor(QDialog):
         self.delete_button = style.tool('bin', 'Remove layer', self.delete)
         left.addWidget(row(self.visible_button, self.up_button, self.down_button, None,
                            self.copy_button, self.delete_button))
-        left.addWidget(style.line())
-        left.addWidget(style.label('ADD A PROP', 'section'))
-        self.search = QLineEdit()
-        self.search.setPlaceholderText('Search props…')
-        self.search.setClearButtonEnabled(True)
-        self.search.setAccessibleName('Search props by name or type')
-        self.search.textChanged.connect(self.filter_props)
-        self.search.returnPressed.connect(self.add_match)
-        left.addWidget(self.search)
-        self.prop_list = palette = QListWidget()
-        palette.setAccessibleName('Click to add a prop')
-        palette.setIconSize(QSize(42, 37))
-        palette.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        palette.setVerticalScrollMode(QListWidget.ScrollPerPixel)
-        palette.setSelectionMode(QListWidget.NoSelection)
-        palette.setCursor(Qt.PointingHandCursor)
-        for p in self.catalog:
-            item = QListWidgetItem(p['name'])
-            item.setToolTip(f"Add {p['name']} at the preview time")
-            item.setSizeHint(QSize(192, 45))
-            palette.addItem(item)
-        palette.itemClicked.connect(self.quick_add)
-        palette.itemActivated.connect(lambda item: self.quick_add(item) if not palette.isUnderMouse() else None)
-        left.addWidget(palette, 3)
-        self.no_matches = style.label('No matching props', 'hint')
-        self.no_matches.hide()
-        left.addWidget(self.no_matches)
+        self.shelf = Catalog(self, self.catalog)
+        split.addWidget(self.shelf)
+        split.setSizes([410, 290])
+        self.show_catalog.toggled.connect(self.shelf.setVisible)
+        self.search, self.prop_list, self.no_matches = self.shelf.search, self.shelf.grid, self.shelf.no_matches
+        self.shelf.added.connect(self.quick_add)
+        self.shelf.preview.connect(self.browse_prop)
         center, mid = style.box(gap=6)
         body.addWidget(center, 1)
         self.status = style.label('Loading background…', 'hint')
@@ -584,8 +646,8 @@ class LayerEditor(QDialog):
         mid.addWidget(row(self.play, self.status, self.guides))
         mid.addWidget(self.canvas, 1)
         mid.addWidget(row(self.clock, self.slider))
-        self.build_inspector(body)
-        self.thumbnails = Thumbnails(self, self.catalog, self.prop_list, self.prop_choice)
+        self.build_inspector(columns)
+        self.thumbnails = Thumbnails(self, self.catalog, None, self.prop_choice)
         self.thumbnails.ready.connect(self.update_rows)
         self.hint = style.label('Drag to move  ·  Corners resize  ·  Top handle rotates', 'hint')
         if self.project.get('mix', {}).get('T1', {}).get('off'):
@@ -601,7 +663,7 @@ class LayerEditor(QDialog):
         self.heading = style.label('Inspector', 'title')
         self.heading.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         panel_layout.addWidget(self.heading)
-        self.empty = style.label('Click a prop on the left, add text or drop an image here. Select a layer to adjust its look and timing.', 'muted')
+        self.empty = style.label('Choose an object, add text or drop an image. Select a layer to adjust its look and timing.', 'muted')
         self.empty.setWordWrap(True)
         self.empty.setAlignment(Qt.AlignTop)
         panel_layout.addWidget(self.empty)
@@ -653,11 +715,33 @@ class LayerEditor(QDialog):
         typ.addWidget(row(self.back_color, self.toggles['background'], None))
         self.prop_box, choices = style.box()
         self.prop_choice = style.combo([])
+        self.prop_choice.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.prop_choice.setMaxVisibleItems(12)
         self.prop_choice.setIconSize(QSize(36, 30))
         for prop in self.catalog:
             self.prop_choice.addItem(prop['name'], prop['id'])
         self.prop_choice.activated.connect(self.swap_prop)
         choices.addWidget(self.prop_choice)
+        self.nature_row, nature_controls = style.box(True, gap=6)
+        self.placement = style.combo(['Scene object','Outside'])
+        self.placement.setAccessibleName('Nature placement')
+        self.placement.setToolTip('Outside places the layer behind objects and shows it through the glass in windowed scenes.')
+        self.placement.activated.connect(self.place_nature)
+        nature_controls.addWidget(self.placement,1)
+        self.season = style.combo(list(nature.SEASONS.values()))
+        self.season.setAccessibleName('Season')
+        self.season.activated.connect(lambda i:self.change(season=list(nature.SEASONS)[i]))
+        nature_controls.addWidget(self.season,1)
+        choices.addWidget(self.nature_row)
+        self.nature_light = style.spin(0,150,90,5,0,'%')
+        self.nature_light.setAccessibleName('Nature brightness')
+        self.nature_light.valueChanged.connect(lambda v:self.change('exposure',exposure=v/100))
+        self.auto_light = style.button('Match light', self.match_nature_light, 'flat',
+                                       tip='Set brightness from the picture behind this object')
+        self.flip_subject = style.button('Flip', self.flip_nature, 'flat', tip='Flip horizontally')
+        self.nature_brightness = row(style.label('Light','hint'),self.nature_light,
+                                     self.auto_light, self.flip_subject)
+        choices.addWidget(self.nature_brightness)
         self.flight = style.button('Flight && timing…', self.set_flight, 'ai', 'spark',
                                    tip='Choose a flight path, a single appearance or random visits')
         choices.addWidget(self.flight)
@@ -711,6 +795,18 @@ class LayerEditor(QDialog):
         form.addWidget(self.replace_btn)
         self.cues=style.button('Animation sequence…',self.set_program,'','list')
         form.addWidget(self.cues)
+        self.schedule_cues = style.button('Schedule cues…', self.set_cues, 'ai', 'marker',
+                                          tip='Trigger animations at precise times in the scene')
+        form.addWidget(self.schedule_cues)
+        self.lighting_box, lights = style.box(gap=5)
+        self.exposure = style.spin(0, 150, 90, 5, 0, '%')
+        self.exposure.setAccessibleName('Object brightness')
+        self.exposure.valueChanged.connect(lambda v: self.change('exposure', exposure=v/100))
+        self.contact = style.spin(0, 100, 70, 5, 0, '%')
+        self.contact.setAccessibleName('Ground shadow')
+        self.contact.valueChanged.connect(lambda v: self.change('contact', contact=v/100))
+        lights.addWidget(row(style.label('Light', 'hint'), self.exposure, None, style.label('Shadow', 'hint'), self.contact))
+        form.addWidget(self.lighting_box)
         form.addWidget(style.line())
         form.addWidget(row(style.label('TRANSFORM', 'section'), None,
                            style.button('Center', lambda: self.change(x=.5, y=.5), 'flat')))
@@ -799,6 +895,10 @@ class LayerEditor(QDialog):
             if key not in self.cache:
                 self.cache[key] = (text_raster(dict(c, shadow=False, outline=False), 560)
                                    if draft else text_raster(c))
+        elif nature.placeable(c):
+            return nature.lit(c, self.seconds)
+        elif atelier.enabled(c) and firelight.poster_ready():
+            return atelier.poster(c, self.seconds)
         elif c['layer']=='prop' and c.get('prop') in self.by_id:
             action=behavior.action_at(c,self.seconds)
             wood=behavior.fire_state(c,action['state'])
@@ -1000,7 +1100,11 @@ class LayerEditor(QDialog):
             symbol = style.icon('hide' if c.get('hidden') else icon,
                                 style.ACCENT if visible else '#8a909e')
             if visible and c.get('prop') in self.by_id:
-                thumb = self.prop_choice.itemIcon(self.prop_choice.findData(c['prop']))
+                position = self.prop_choice.findData(c['prop'])
+                thumb = self.prop_choice.itemIcon(position)
+                if thumb.isNull() and (atelier.enabled(c) or nature.enabled(c)):
+                    thumb = QIcon(self.by_id[c['prop']]['thumbnail'])
+                    self.prop_choice.setItemIcon(position, thumb)
                 if not thumb.isNull():
                     symbol = thumb
             item.setIcon(symbol)
@@ -1083,7 +1187,19 @@ class LayerEditor(QDialog):
             self.opacity_label.setText(f'{self.opacity.value()}%')
             scheduled=bool(c.get('burn'))
             self.cues.setVisible(not scheduled and not flight.enabled(c))
+            self.schedule_cues.setVisible(atelier.enabled(c))
+            self.lighting_box.setVisible(atelier.enabled(c))
+            if atelier.enabled(c):
+                item = atelier.ITEMS[c['prop']]
+                self.exposure.setValue(firelight.number(c.get('exposure'), .9, 0, 1.5)*100)
+                self.contact.setValue(firelight.number(c.get('contact'), .7, 0, 1)*100)
+                self.contact.setEnabled(atelier.on_floor(item))
+            count = len(prop_cues.cues(c))
+            self.schedule_cues.setText(f'Schedule cues…  ·  {count}' if count else 'Schedule cues…')
             self.cues.setText(f"Animation  ·  {len(c['program'])} actions" if c.get('program') else 'Animation sequence…')
+            if (atelier.enabled(c) or nature.placeable(c)) and len(c.get('program', [])) == 1:
+                state = behavior.program(c)[0]['state']
+                self.cues.setText('Loop  ·  ' + behavior.states(c)[state].replace('&', '&&') + '…')
             if c['layer'] == 'prop':
                 fireplace = c.get('prop') in behavior.HEARTHS
                 title = 'Firebox insert' if c.get('prop') == 'inset' else 'Fireplace mantel'
@@ -1092,6 +1208,13 @@ class LayerEditor(QDialog):
                 self.prop_choice.setToolTip('Choose a mantel or use Firebox insert for the room’s own surround.'
                                             if fireplace else '')
                 self.prop_choice.setCurrentIndex(self.prop_choice.findData(c.get('prop')))
+                self.nature_row.setVisible(nature.placeable(c))
+                self.nature_brightness.setVisible(nature.placeable(c))
+                if nature.placeable(c):
+                    self.placement.setCurrentIndex(int(nature.outside(c)))
+                    self.season.setVisible(nature.seasonal(c['prop']))
+                    self.season.setCurrentText(nature.SEASONS.get(c.get('season'),'Summer'))
+                    self.nature_light.setValue(100*max(nature.tint(c)))
                 self.flight.setVisible(flight.enabled(c))
                 self.visit_info.setVisible(flight.enabled(c))
                 if flight.enabled(c):
@@ -1197,6 +1320,8 @@ class LayerEditor(QDialog):
         if self.loading or c is None or all(c.get(k) == v for k, v in fields.items()):
             return
         self.checkpoint(group)
+        if 'w' in fields and 'y' not in fields and nature.placeable(c) and 'prop' not in fields:
+            fields.update(nature.resize(c, fields['w'], self.aspect))
         if fields.get('prop') in behavior.HEARTHS and c.get('prop') in behavior.HEARTHS:
             scenery.fit_mantel(self.linked_room(c), c, fields['prop'], self.layers)
         if ('duration' in fields or 'fade' in fields) and not flight.enabled(c):
@@ -1295,37 +1420,43 @@ class LayerEditor(QDialog):
                 self.add_image(url.toLocalFile())
         event.acceptProposedAction()
 
-    def filter_props(self, text):
-        terms = text.casefold().split()
-        matches = []
-        for i, prop in enumerate(self.catalog):
-            tags = ' '.join((prop['name'], prop['group'], prop['id'])).casefold()
-            match = all(term in tags for term in terms)
-            self.prop_list.item(i).setHidden(not match)
-            if match:
-                matches.append(i)
-        self.prop_list.setCurrentRow(matches[0] if matches else -1)
-        self.no_matches.setVisible(not matches)
-
-    def add_match(self):
-        if self.prop_list.currentItem() is not None:
-            self.quick_add(self.prop_list.currentItem())
-
-    def quick_add(self, item):
-        index = self.prop_list.row(item)
-        if index < 0 or item.isHidden():
+    def quick_add(self, index, position=None):
+        if not 0 <= index < len(self.catalog):
             return
         prop = self.catalog[index]
-        self.add_prop(index, simulated=prop['id'] in firelight.SOURCES)
+        self.add_prop(index, simulated=prop['id'] in firelight.SOURCES, position=position)
         self.canvas.setFocus()
         self.hint.setText(f"{prop['name']} added. Drag to move it or use the corners to resize.")
+
+    def current_picture(self):
+        return nature.picture(dict(self.project, clips=self.base),self.seconds)
+
+    def match_nature_light(self):
+        if self.current() and not self.canvas.frame.isNull():
+            self.change(exposure=nature.match_light(self.current(), self.canvas.frame))
+
+    def flip_nature(self):
+        if self.current():
+            self.change(flip_subject=not self.current().get('flip_subject'))
+
+    def place_nature(self,index):
+        c = self.current()
+        if c and nature.placeable(c):
+            fields = nature.placement(c,self.current_picture(),bool(index))
+            if not self.canvas.frame.isNull():
+                fields['exposure'] = nature.match_light(dict(c,**fields),self.canvas.frame)
+            self.change(**fields)
+            self.hint.setText('Drag into position. The window frame will hide anything beyond the glass.'
+                              if index and nature.glass(self.current_picture()) else
+                              'Drag to move the layer or use its corners to resize.')
 
     def browse_prop(self, index=0):
         self.stop_preview()
         from prop_preview import PropChooser
         dlg = PropChooser(self, self.catalog, index, self.project.get('wind'))
         if dlg.exec():
-            self.add_prop(dlg.index, dlg.simulated, dlg.selected_wood)
+            self.add_prop(dlg.index, dlg.simulated, dlg.selected_wood, state=dlg.selected_state,
+                          season=dlg.selected_season, outdoors=dlg.selected_outside)
         dlg.deleteLater()
 
     def placed_prop(self, prop):
@@ -1339,9 +1470,12 @@ class LayerEditor(QDialog):
                         return {**prop, **scenery.placement(c)}
         return prop
 
-    def add_prop(self, index=0, simulated=False, wood=None):
+    def add_prop(self, index=0, simulated=False, wood=None, position=None, state=None,
+                 season=None, outdoors=False):
         if self.catalog:
             p = self.placed_prop(self.catalog[index])
+            if position is not None:
+                p = dict(p, x=position[0], y=position[1])
             settings = {'firelight': {'enabled': True}} if simulated else {}
             if p['id'] in behavior.HEARTHS and wood and wood != 'default':
                 settings['wood'] = wood
@@ -1349,14 +1483,34 @@ class LayerEditor(QDialog):
                 settings.update(rotation=p.get('rotation', 0), skew=p.get('skew', 0))
             if p['id'] in flight.MOTIONS:
                 settings['flight'] = flight.new_settings(p['id'])
+            program = props.default_actions(p['id'])
+            if p['id'] in nature.ITEMS or p['id']=='cat':
+                if state in behavior.states(dict(prop=p['id'])):
+                    program[0]['state'] = state
+                if nature.seasonal(p['id']):
+                    settings['season'] = season or 'summer'
+                if outdoors:
+                    settings['outside'] = True
+                    p = dict(p,**nature.place(dict(prop=p['id']),self.current_picture()))
+                if not self.canvas.frame.isNull():
+                    settings['exposure'] = nature.match_light(dict(p,**settings),self.canvas.frame)
+                self.hint.setText('Choose Scene object or Outside. Use Animation to combine movements.')
+            if p['id'] in atelier.ITEMS and state in atelier.states(p['id']):
+                program[0]['state'] = state
             self.new('prop', prop=p['id'], path=p['path'], name=p['name'], w=p['w'], x=p['x'], y=p['y'],
-                     program=props.default_actions(p['id']), **settings)
+                     program=program, **settings)
+            self.shelf.record_add(index)
 
     def prop_candidate(self, index):
         p = self.placed_prop(self.catalog[index])
         old = self.by_id.get(self.current().get('prop'))
         geometry = {} if old and p['group'] == old['group'] else dict(
             x=p['x'],y=p['y'],w=p['w'],program=props.default_actions(p['id']),wood='default',burn={},smoke='none',speed=1,offset=0,firelight={})
+        if (p['id'] != self.current().get('prop') and
+                (p['id'] in atelier.ITEMS or atelier.enabled(self.current()))):
+            # Keep position, loop and cues when switching compatible designs.
+            if not old or old.get('kind') != p.get('kind'):
+                geometry.update(program=props.default_actions(p['id']), cues=[])
         if geometry and p['id'] == 'inset':
             geometry.update(rotation=p.get('rotation', 0), skew=p.get('skew', 0))
         if p['id'] in flight.MOTIONS and p['id'] != self.current().get('prop'):
@@ -1365,6 +1519,10 @@ class LayerEditor(QDialog):
         elif flight.enabled(self.current()) and p['id'] not in flight.MOTIONS:
             geometry.update(phase=0., phase_length=0., flight={})
         candidate = dict(self.current(), **geometry)
+        if p['id'] != self.current().get('prop') and (p['id'] in nature.ITEMS or nature.enabled(self.current())):
+            candidate.update(program=props.default_actions(p['id']),cues=[])
+            if p['id'] not in nature.ITEMS and p['id']!='cat':
+                candidate['outside']=False
         if old and old['id'] in behavior.HEARTHS and p['id'] in behavior.HEARTHS:
             scenery.fit_mantel(self.linked_room(candidate), candidate, p['id'])
         candidate.update(prop=p['id'], path=p['path'], name=p['name'])
@@ -1488,6 +1646,14 @@ class LayerEditor(QDialog):
         super().accept()
         return True
 
+    def set_cues(self):
+        self.stop_preview()
+        c = self.current()
+        if c and atelier.enabled(c):
+            rows = prop_cues.edit(self, c, self.seconds, self.fps)
+            if rows is not None:
+                self.change(cues=rows)
+
     def set_program(self):
         self.stop_preview()
         from actions import Actions
@@ -1549,6 +1715,8 @@ class LayerEditor(QDialog):
         if p:
             p = self.placed_prop(p)
             fields = dict(w=p['w'], x=p['x'], y=p['y'], rotation=p.get('rotation', 0))
+            if nature.outside(self.current()):
+                fields.update(nature.place(self.current(), self.current_picture()))
             if p['id'] in behavior.HEARTHS:
                 fields['skew'] = p.get('skew', 0)
                 base = self.linked_room(self.current())

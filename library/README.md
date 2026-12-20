@@ -67,14 +67,17 @@ The preview uses the clip’s volume and the monitor volume. The full timeline a
 
 ## Find and arrange music
 
-Search **Sounds** by collection, title, album, artist, composer, mood or genre. Try `Christmas`, `classical` or `meditation`. Filter by **Music** and turn on **Longest** to find long recordings first. Click the colored icon to audition a sound, then click or drag the preview slider to sample another section. Star a sound to keep it in **Favorites**. Right-click a row for **Recording details** and **Copy details**.
+Search **Sounds** by collection, title, album, artist, composer, mood or genre. Try `Christmas`, `classical` or `meditation`. Choose **Music** to filter by style and mood. Use **Sort by → Longest** to find long recordings first. Click the colored icon to audition a sound, then click or drag the preview slider to sample another section. Star a sound to keep it in **Favorites**. Right-click a row for **Recording details** and **Copy details**.
 
 Open **Arrange music** or press **Ctrl+Shift+M** to build or reopen the music queue.
 
-- Search the library and imported audio. Click **+** to enqueue, drag to reorder, double-click a queued title to hear it, or use **Shuffle** and the trash button.
+- **Suggested scores** lists complete arrangements that you can play with the installed recordings. A standard installation has three scores. Installing all four extra music collections brings the total to 21. If you already have additional local recordings listed in [score_tracks.json](score_tracks.json), the editor also recognizes those files without downloading them.
+- Select a score to preview its tracks. Choose **Use score** to put an editable copy in the queue. **Append** keeps your current mix and crossfade. **Replace queue** uses the new score’s settings. **Restore queue** recovers the draft from before the last score change or clear.
+- Choose **Individual songs** to search the library and imported audio. Click **+** to enqueue, drag to reorder, double-click a queued title to hear it, or use **Shuffle** and the trash button.
 - Select a queued song to set **Song volume** (0–200%) and **EQ**. Each song’s EQ is applied before the crossfade. The finished queue clip can have its own EQ as well. Use the play button beside the slider to check it. Two copies of a song can have different levels. The levels follow the songs when reordered. Choose **Apply to timeline** after editing.
 - Choose a lane and a **Crossfade** from 0 to 12 seconds. The default is 2 seconds. The overlap also joins the last song to the first and is capped at 40% of the shortest item. Check **One cycle** for the actual playing time after overlaps.
 - Leave **Extend picture to include every song** on to fit at least one full pass. Enable **End on a complete music cycle** to round up to a whole number of passes. For a fixed picture length, turn extension off. The queue repeats or stops partway through a cycle as needed. Check **On timeline** before applying, especially near the 12-hour limit.
+- Use **Mix** to set the volume of the whole queue. Choose **Credits…** to review and copy a timestamped list of songs for your video description. Check the names, sources and permissions for imported music before publishing.
 - **Apply to timeline** writes one cycle as a local 24-bit FLAC and places the queue as a clip. Keep the source files available for later changes. A long queue needs extra disk space.
 
 ## How levels work
@@ -85,7 +88,7 @@ The [catalog builder](catalogue.py) calculates a linear gain called `level` for 
 | --- | --- |
 | Audition | Monitor volume × `level` × song volume (when auditioning a queue entry), capped at 100% output. |
 | Place a library item directly | Initial clip volume is 60% × `level`. |
-| Build a music queue | Each source gets its own `level` × song volume before crossfading and peak limiting. Saved queues without per-song settings use 100% for each song. The finished queue starts at 60% clip volume. Rebuilding keeps the queue's existing volume. |
+| Build a music queue | Each source gets its own `level` × song volume before crossfading and peak limiting. Saved queues without per-song settings use 100% for each song. A new manual queue starts at 60% clip volume. Each suggested score has its own starting level. Reopening a queue keeps the saved mix. |
 
 Preview and export multiply the clip volume by its lane level, up to 200% combined. The monitor volume below the viewer only changes playback. Adjusting a clip during playback restarts the mix from the current frame when you release the slider. The [concert notes](concert/README.md) list the loudness and peaks of each performance.
 

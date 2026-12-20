@@ -56,7 +56,11 @@ class SceneMonitor(Monitor):
                                  data.get('aurora_strength',.72))
         if base.get('mirror'):
             image = image.mirrored(True, False)
-        return paint_layers(image, active, seconds, project.get('wind'))
+        image = paint_layers(image, active, seconds, project.get('wind'),base)
+        if project.get('color_grade'):
+            import color_grade
+            return color_grade.apply(image, project['color_grade'])
+        return image
 
     def hit(self, position):
         frame = self.picture_rect()

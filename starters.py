@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Starter:
+    layered = False
     key: str
     name: str
     group: str
@@ -46,7 +47,7 @@ _CLASSICS = (
 )
 
 
-def catalog(full: bool):
+def originals(full: bool):
     rows = []
     for key, name, group, tags in _CLASSICS:
         fire = key in ('room', 'cabin')
@@ -74,3 +75,12 @@ def catalog(full: bool):
             rows.append(Starter(spec.key, spec.name, spec.group, poster if poster.is_file() else spec.path,
                                 spec.fireplace, ' '.join(tags).casefold(), spec))
     return tuple(rows)
+
+
+def catalog(full: bool):
+    """Include the layered arrangements without allocating any project clips."""
+    rows = originals(full)
+    if full and (util.ROOT/'scenery.py').is_file():
+        import scene_recipes
+        rows += scene_recipes.catalog()
+    return rows

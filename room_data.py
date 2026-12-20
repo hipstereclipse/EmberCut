@@ -13,19 +13,55 @@ import room_pillows
 import room_throws
 from room_shelving import ARRANGEMENTS
 import room_arrange
+import room_balconies
 import room_curves
+import room_stairs
+import room_life
+import room_sky
 import room_surfaces
 
 WOODS = {'original':'#976036', 'oak':'#b48755', 'walnut':'#70452b', 'ash':'#d9bf95',
          'ebony':'#352921', 'rosewood':'#773634', 'mahogany':'#85472b', 'driftwood':'#928a79',
          'cherry':'#a75b38', 'lacquer':'#461817', 'pine':'#cf9e60', 'maple':'#dfbb84'}
 LOOKS = ('Neutral','Natural film','Amber print','Blue hour','Silver screen')
-WEATHER = ('Clear','Rain','Snow','Fog','Storm')
+# Direct sun and diffuse sky at full strength. Keep the five original
+# presets in native renderer order. Both renderers use the same lighting.
+WEATHER_LIGHT = {
+    'Clear': (1.,1.), 'Rain': (.34,.76), 'Snow': (.46,.95), 'Fog': (.12,.88),
+    'Storm': (.04,.36), 'Hurricane': (.015,.23), 'Blizzard': (.07,.74),
+    'Falling leaves': (.83,.94), 'Cherry blossoms': (.91,.98), 'Fireflies': (.02,.17),
+}
+WEATHER = tuple(WEATHER_LIGHT)
+WEATHER_FIELDS = ('Hurricane','Blizzard','Falling leaves','Cherry blossoms','Fireflies')
+
+
+def weather_light(room):
+    sun, sky = WEATHER_LIGHT[room.get('weather','Clear')]
+    amount = room.get('intensity',.6)
+    direct,fill = 1-(1-sun)*amount, 1-(1-sky)*amount
+    if (spec:=room_sky.preset(room)) and not spec.day:
+        return direct*.035, fill*.34
+    return direct,fill
+
+
+def weather_field(room):
+    return room.get('weather') in WEATHER_FIELDS and room.get('intensity',.6)>0
+
+
+def outdoor_plate(room):
+    return bool(room_sky.preset(room) or weather_field(room) or room.get('garden'))
+
+
+def outdoor_motion(room):
+    return (room_sky.moving(room) or (weather_field(room) and room.get('weather_loop',False))
+            or any(obj['state'] != 'still' for obj in room.get('garden', ())))
+
 
 VIEWS = {'larches': 'Golden larches', 'highlands': 'Carpathian dawn',
          'garden': 'Kyoto in rain', 'lagoon': 'South Seas', 'fjord': 'Midnight fjord',
          'snowwood': 'Cabin in the pines', 'tarn': 'Starlit Rockies',
-         'midtown': 'Midtown after dark', 'bellagio': 'Lake Como', 'redwoods': 'Redwoods'}
+         'midtown': 'Midtown after dark', 'bellagio': 'Lake Como', 'redwoods': 'Redwoods',
+         'skerries': 'Hebrides lighthouse', 'arches': 'Milky Way arch', 'dunes': 'Sunset dunes'}
 FLOORS = {'oak': '#b07d54', 'walnut': '#79523a', 'marble': '#d1cabe', 'concrete': '#96918a',
           'parquet': '#ae7047', 'aged': '#613f2a', 'flagstone': '#857e72'}
 SHAPES = {
@@ -126,8 +162,12 @@ def check_openings(room):
 def model(kind, x, y, angle=0, **options):
     name, _, w, d, h, color = MODELS[kind]
     z = {'window': .65, 'art': 1.25, 'mirror': 1.15, **ELEVATIONS}.get(kind, 0.)
+    if kind in room_balconies.MODELS:
+        z = (3.24 if kind=='balcony_twin' else room_stairs.RISE)-room_balconies.DECK
     obj = dict(kind=kind, name=name, w=w, d=d, h=h, x=x, y=y, z=z,
                color=color, angle=angle, wall=-1, power=1.)
+    if kind in room_life.MODELS:
+        obj.update(room_life.options(kind))
     obj.update(options)
     return obj
 
@@ -226,6 +266,16 @@ def validate(room, files=False):
             raise ValueError('Unknown weather or camera look.')
         if type(room.get('fire_loop',False))!=bool:
             raise ValueError('Invalid hearth animation option.')
+        if type(room.get('weather_loop',False))!=bool:
+            raise ValueError('Invalid weather animation option.')
+        if type(room.get('model_motion',True))!=bool:
+            raise ValueError('Invalid 3D animation option.')
+        if room.get('yard','auto') not in room_life.GROUND:
+            raise ValueError('Unknown outdoor ground.')
+        room_sky.validate(room,number,color)
+        if 'garden' in room:
+            import room_garden
+            room_garden.validate(room['garden'],number)
         number(room.get('grade',.75),0,1)
         number(room.get('intensity',.6),0,1)
         for key in ('sun','ambient','daylight'):
@@ -264,9 +314,18 @@ def validate(room, files=False):
                     paths.add(p)
             elif kind not in MODELS:
                 raise ValueError('Unknown furniture model.')
+            if kind in room_life.MODELS:
+                room_life.validate(obj,number)
             for key, (label, choices) in DECOR.get(kind, {}).items():
                 if key in obj and obj[key] not in choices:
                     raise ValueError(f'Invalid {label.lower()} option.')
+            if kind in room_stairs.MODELS:
+                number(obj['h'],room_stairs.GUARD+.6,40)
+                if 'steps' in obj and (type(obj['steps'])!=int or not 8<=obj['steps']<=28):
+                    raise ValueError('Choose 8 to 28 steps or automatic spacing.')
+                for key in room_stairs.COLORS:
+                    if key in obj:
+                        color(obj[key])
             if kind in (*room_throws.SOFAS,'glb'):
                 for key in room_throws.COLORS:
                     if key in obj:
@@ -465,6 +524,9 @@ def archive_room():
             obj.update(x=4.8,w=.52,d=.52,h=1.25,z=5.4)
         elif obj['kind']=='ladder' and obj['y']>7:
             obj.update(x=7.65)
+        elif obj['kind']=='lamp':
+            # Stand beside the sofa, clear of the new full-height pillar.
+            obj.update(x=1.89,y=5.57)
     for x in (2.05,7.43):
         for y in (1.22,6.65):
             objects.append(model('pillar',x,y,h=room['height'],w=.83,d=.83))

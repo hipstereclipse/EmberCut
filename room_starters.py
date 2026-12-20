@@ -5,6 +5,8 @@ import room_arrange
 import room_data as data
 import room_looks
 import room_surfaces as surfaces
+import room_vignettes
+import room_habitats
 
 
 class _Plan:
@@ -33,10 +35,20 @@ class _Plan:
         x, y = surfaces.world(objects[base], u, v)
         item = self.add(kind, x, y, objects[base]['angle'] + angle, **options)
         surfaces.attach(self.room, objects[item], base, 0, x, y, fit=True)
+        return item
 
     def books(self, kind, x, y, collection, angle=0, **options):
         index = self.add(kind, x, y, angle, **options)
         room_arrange.set_collection(self.room['objects'][index], collection)
+
+    def landing(self, kind, gallery, x, wall, **options):
+        """Set the gallery against the rear wall and match the stairs' rise and rails."""
+        y = wall - data.MODELS[gallery][3] - data.MODELS[kind][3]/2
+        stair = self.add(kind, x, y, **options)
+        deck = self.add(gallery, x, wall, railing=data.DECOR[kind]['railing'][1][0])
+        objects = self.room['objects']
+        surfaces.join_landing(objects[stair], objects[deck], move_stair=False)
+        return stair, deck
 
     def pendant(self, x, y, drop, diameter=.43):
         self.add('pendant', x, y, z=self.room['height'] - drop, h=drop, w=diameter, d=diameter)
@@ -280,6 +292,187 @@ def _hall(p):
     p.camera('Hearth', (4.8, 5.02, .91), (4.8, 7., .73), 24)
 
 
+def _foyer(p):
+    p.footprint(12.4, 14.6, 6.55)
+    p.add('glassdoor', 6.2, 0, w=2.46, h=2.97)
+    p.add('window', 6.2, 14.6, w=3.25, h=2.27, z=3.78, color='#7f5134')
+    p.add('curtains', 6.2, 14.4, w=4.18, h=3.03, z=3.25)
+    stairs = p.add('imperial', 6.2, 10.17, name='Grand stairs')
+    deck = p.add('balcony_twin', 6.2, 13.675, z=2.64)
+    p.add('chandelier', 6.2, 10.28, z=4.35)
+    # Keep a passage to each ground-floor door on the outside of the wings.
+    for sign in (-1, 1):
+        wall = 6.2 + sign*6.2
+        for y in (5.22, 10.54):
+            p.add('window', wall, y, w=3.97, h=5.44, z=.63)
+            p.add('curtains', wall-sign*.21, y, -90*sign, w=5.12, h=6.31)
+        for y in (7.54, 12.95):
+            p.add('pillar', 6.2+sign*5.34, y, h=6.55, w=.87, d=.87)
+        p.add('door', 6.2+sign*2.9, 14.6, w=1.21, h=2.54, z=3.24)
+        p.add('door', 6.2+sign*4.1, 14.6, w=1.12, h=2.38)
+        p.on(deck, 'plant', sign*3.92, -.33, -12*sign, h=1.42, w=.5, d=.5)
+        p.add('plant', 6.2+sign*4.73, 11.69, -21*sign, h=2.05)
+        p.add('chair', 6.2+sign*3.37, 7.49, -27*sign, w=1.1, d=1.1, h=1.)
+        pedestal = p.add('gueridon', 6.2+sign*2.24, 7.32, h=.89, w=.69, d=.69)
+        p.on(pedestal, 'roses', w=.55, d=.55, h=.72)
+        p.add('lamp', 6.2+sign*3.92, 8.13, h=1.9)
+        entry = p.add('baroque', 6.2+sign*3.28, .29, 180, w=2.3)
+        p.add('mirror', 6.2+sign*3.28, .04, 180, w=1.35, h=1.35)
+        p.on(entry, 'tablelamp', sign*.83)
+        p.on(entry, 'books' if sign < 0 else 'urn', -sign*.73)
+        p.on(entry, 'candle')
+        p.add('plant', 6.2+sign*5.39, .84, -119*sign, h=2.04)
+        p.add('door', wall, 1.83, h=2.45, w=1.16)
+        p.add('window', wall, 1.83, w=1.16, h=1.85, z=3.4)
+    p.add('rug', 6.2, 4.49, 90, w=5.95, d=3.52)
+    console = p.add('baroque', 6.2, 14.29, w=2.45)
+    p.on(console, 'urn')
+    for u in (-.91, .91):
+        p.on(console, 'tablelamp', u)
+    p.style()
+    p.room.update(azimuth=212, altitude=20, warmth=.92, sun=2.42, daylight=.89,
+                  ambient=.79, wall='#ac9378', floor='parquet')
+    for i in (stairs, deck):
+        p.room['objects'][i]['finish'] = 'walnut'
+    p.camera('Grand entrance', (6.2, .31, 1.83), (6.2, 10.7, 2.36), 28)
+    p.camera('West wing', (2.02, 2.86, 2.95), (6.06, 10.33, 2.22), 22)
+    p.camera('The landing', (5.83, 10.1, 3.73), (8.23, 11.43, 2.45), 28, aperture=8)
+    p.camera('From the gallery', (3.15, 12.45, 4.82), (6.51, 8.24, .99), 21)
+    p.camera('Crystal and brass', (3.23, 7.79, 5.73), (6.35, 10.54, 4.93), 37, aperture=2.8)
+
+
+def _estate(p):
+    p.footprint(14.4, 14.7, 6.85)
+    # The arch between the two curved flights frames the garden doors.
+    stair, deck = p.landing('horseshoe', 'balcony_loft', 7.2, 14.7,
+                            runner_color='#9b304f', runner_trim='#f8d394')
+    p.add('glassdoor', 7.2, 14.7, w=1.93, h=2.47, color='#f3e2ca')
+    p.add('door', 7.2, 14.7, w=1.45, h=2.69, z=3.24)
+    p.add('glassdoor', 7.2, 0, w=2.78, h=3.32)
+    p.add('window', 7.2, 0, w=2.83, h=2.37, z=3.82)
+    p.add('chandelier', 7.2, 8.26, z=4.23, h=2.62, w=1.93, d=1.93)
+    p.add('rug', 7.2, 5.14, 90, w=7.64, d=3.24)
+    for side in (-1, 1):
+        wall = 7.2 + side*7.2
+        p.add('window', 7.2+side*2.04, 14.7, w=1.47, h=2.32, z=3.76)
+        p.on(deck, 'plant', side*2.47, -.64, angle=-21*side, h=1.91)
+        console = p.add('baroque', 7.2+side*2.22, 14.38, w=1.84)
+        p.on(console, 'urn')
+        for u in (-.66, .66):
+            p.on(console, 'tablelamp', u)
+        p.add('window', 7.2+side*5.15, 14.7, w=2.74, h=5.64, z=.58)
+        p.add('curtains', 7.2+side*5.15, 14.48, w=3.47, h=6.55)
+        for y in (4.13, 10.98):
+            p.add('window', wall, y, w=4.98, h=5.64, z=.58)
+            p.add('curtains', wall-side*.22, y, -90*side, w=6.03, h=6.55)
+        for y in (7.52, 13.37):
+            p.add('pillar', 7.2+side*5.77, y, w=.84, d=.84, h=6.85, color='#e9decd')
+        p.add('plant', 7.2+side*5.81, 8.92, -36*side, w=1.37, d=1.22, h=2.33)
+        p.add('bench', 7.2+side*5.33, 4.13, 90, w=2.44, d=.75, h=.56)
+        side_table = p.add('endtable', 7.2+side*5.36, 2.4, w=.69, d=.69, h=.63)
+        if side < 0:
+            p.on(side_table, 'tulips', w=.41, d=.41, h=.61)
+        else:
+            p.on(side_table, 'books', angle=-13)
+        table = p.add('console', 7.2+side*3.71, .27, 180, w=2.52)
+        p.add('mirror', 7.2+side*3.71, .04, 180, w=1.45, h=1.45, z=1.21)
+        p.on(table, 'tablelamp', -.93*side)
+        p.on(table, 'vase', .73*side)
+        p.add('door', 7.2+side*5.98, 0, w=1.17, h=2.48)
+        bouquet = p.add('gueridon', 7.2+side*2.15, 7.63, w=.96, d=.96, h=1.01)
+        p.on(bouquet, 'roses', w=.62, d=.62, h=.87, color='#e58b98')
+    p.style()
+    for index in (stair, deck):
+        p.room['objects'][index]['finish'] = 'walnut'
+    p.room.update(azimuth=205, altitude=22, sun=1.93, ambient=.95, warmth=.65,
+                  wall='#d4c3ad', floor='marble', look='Natural film')
+    p.camera('Garden entrance', (7.2, .31, 1.91), (7.2, 9.61, 2.45), 22)
+    p.camera('Roses and ironwork', (5.94, 5.38, 1.32), (3.46, 9.44, 1.79), 30, aperture=5.6)
+    p.camera('Above the arch', (7.44, 12.72, 5.19), (4.03, 8.84, 2.66), 21)
+    p.camera('Spring at the window', (4.26, 5.21, 1.12), (0, 3.19, 1.45), 28)
+
+
+def _palace(p):
+    p.footprint(14.8, 16.3, 7.35)
+    _, deck = p.landing('palace', 'balcony_twin', 7.4, 16.3,
+                        runner_color='#235a49', runner_trim='#f0c56d', runner_width='Wide')
+    p.add('window', 7.4, 16.3, w=3.15, h=2.61, z=4.14)
+    p.add('curtains', 7.4, 16.08, z=3.61, w=4.12, h=3.44)
+    p.add('chandelier', 7.4, 9.81, h=2.63, z=4.72, w=2.2, d=2.2, power=1.35)
+    p.add('rug', 7.4, 4.2, 90, w=5.82, d=3.58)
+    p.add('glassdoor', 7.4, 0, w=2.85, h=3.25)
+    p.add('art', 7.4, .04, 180, z=4.16, w=3.91, h=2.28)
+    p.add('clockcase', 4.97, .27, 180, h=2.63)
+    p.add('plant', 9.83, .66, 131, w=1.25, d=1.03, h=2.3)
+    # Each landing leads directly to an upper door. The lower passage
+    # wraps around the outside of the gallery, clear of the marble flights.
+    for side in (-1, 1):
+        wall = 7.4 + side*7.4
+        p.add('door', 7.4+side*2.9, 16.3, z=3.6, w=1.45, h=2.88)
+        p.on(deck, 'urn', side*1.24, -.28, w=.95, d=.74, h=1.19)
+        p.add('window', 7.4+side*5.67, 16.3, w=2.12, h=6.07, z=.63, color='#633d27')
+        p.add('curtains', 7.4+side*5.76, 16.07, w=2.59, h=7.08)
+        for y in (4.95, 11.71):
+            p.add('window', wall, y, w=4.6, h=6.07, z=.63, color='#633d27')
+            p.add('curtains', wall-side*.22, y, -90*side, w=5.91, h=7.08)
+        p.add('door', wall, 1.27, h=2.72, w=1.31)
+        for y in (8.23, 14.67):
+            p.add('pillar', 7.4+side*5.29, y, h=7.35, w=1.04, d=1.04)
+        p.add('armor', 7.4+side*3.29, 7.63, -19*side, h=2.24)
+        p.add('plant', 7.4+side*5.78, 9.85, -42*side, h=2.52)
+        p.books('gothic', 7.4+side*4.93, .279, 'Rare books', 180, w=2.92, d=.5, h=3.38)
+        p.add('chair', 7.4+side*5.25, 6.07, -67*side, w=1.07, d=1.07, h=.97)
+        lamp = p.add('endtable', 7.4+side*5.66, 5.15)
+        p.on(lamp, 'tablelamp', h=.75)
+        p.add('chair', 7.4+side*5.11, 4., -116*side, w=1.07, d=1.07, h=.97)
+    p.style()
+    p.room.update(azimuth=147, altitude=19, sun=2.25, ambient=.96, daylight=.83,
+                  wall='#bb8e56', floor='parquet', warmth=.89)
+    p.camera('Hall of marble', (7.4, .38, 2.48), (7.4, 10.45, 2.48), 24)
+    p.camera('The sentinels', (4.47, 2.44, 1.36), (7.41, 10.36, 2.51), 21)
+    p.camera('Royal gallery', (10.15, 14.43, 5.36), (7.32, 8.37, 3.12), 20)
+    p.camera('Golden larches', (10.69, 3.93, 1.21), (14.8, 5.57, 1.48), 29)
+
+
+def _stairhall(p):
+    p.footprint(9.6, 9.5, 5.85)
+    p.add('door', 5.5, 0, w=1.13, h=2.36)
+    p.add('window', 0, 5.12, w=4.15, h=4.76, z=.57)
+    for y in (4.12, 7.24):
+        p.add('window', 9.6, y, w=2.37, h=4.76, z=.57)
+        p.add('curtains', 9.39, y, -90, w=3.04, h=5.61)
+    p.add('door', 6.4, 9.5, z=2.88, h=2.36, w=1.05)
+    table = p.add('console', 5.71, 9.2)
+    p.on(table, 'tablelamp', -.52)
+    p.on(table, 'books', .41, angle=7)
+    p.add('pillar', 8.94, 5.68, h=5.85)
+    p.add('art', 2.43, 9.46, w=2.24, h=1.68, z=2.28)
+    fire = p.add('fireplace', 2.43, 9.115, w=2.36, h=1.65)
+    p.add('clockcase', 3.98, 9.22)
+    p.add('plant', .68, 8.96, 37, h=2.25, w=.93, d=.85)
+    p.add('rug', 2.23, 6.89, w=3.38, d=2.69)
+    p.add('chair', 1.36, 7.28, 44, z=.018)
+    p.add('lamp', 1.24, 8.21)
+    stand = p.add('gueridon', 2.88, 6.91, z=.018)
+    # The stair exits through the centre of the bow at deck height, facing the upper door.
+    stair = p.add('spiral', 5.75, 6.28, name='Spiral stairs', runner='Medallion')
+    deck = p.add('balcony_bow', 6.4, 8.54, z=2.28)
+    p.on(deck, 'chair', -1.23, .29, 12, w=.79, d=.79, h=.74)
+    p.on(deck, 'plant', 1.23, .32, -9, h=1.34, w=.76, d=.76)
+    p.style()
+    for index in (stair, deck):
+        p.room['objects'][index]['finish'] = 'walnut'
+    p.room.update(azimuth=194, altitude=22, wall='#dfd1b6', floor='parquet',
+                  ambient=.9, daylight=.97, sun=1.82)
+    p.on(fire, 'candle', -.83)
+    p.on(fire, 'urn', .8)
+    p.on(stand, 'roses')
+    p.camera('The spiral hall', (1.46, .21, 2.24), (4.8, 6.76, 2.04), 27)
+    p.camera('Walnut and brass', (5.19, 5.8, 3.26), (6.41, 5.68, 2.51), 31, aperture=5.6)
+    p.camera('Bow balcony', (3.6, 5.5, 4.7), (5.83, 7.92, 3.2), 29, aperture=8)
+    p.camera('Above the stair', (6.17, 7.03, 5.52), (5.88, 5.84, 1.5), 21)
+
+
 def _terrace(p):
     p.footprint(7.2, 5.7, 3.5)
     p.add('glassdoor', 3.6, 5.7, w=2.43, h=2.84)
@@ -358,6 +551,58 @@ def _cafe(p):
         p.on(dining, 'pie', -.28, -.04)
     p.camera('Bay window', (3.32, 1.31, 1.46), (5.59, 3.75, 1.15), 27)
     p.camera('For two', (5.31, 1.67, 1.3), (5.34, 3.44, .91), 41, aperture=4)
+
+
+def _observatory(p):
+    p.footprint(11.8, 11.3, 6.48)
+    # A single unbroken southern aperture keeps the skyline and constellations clear.
+    p.add('opening', 5.9, 0, name='Observing window', z=.44, w=8.74, h=5.64, color='#483325')
+    p.add('curtains', 5.9, .24, 180, w=10.48, h=6.34)
+    p.add('rug', 5.9, 2.59, w=5.79, d=3.97)
+    desk = p.add('partners', 5.9, 1.65, 180, w=3.47, d=1.19, z=.018)
+    p.add('diningchair', 4.54, 2.81, 42, z=.018)
+    for side in (-1, 1):
+        p.add('pillar', 5.9+side*4.83, 1.06, h=6.48, color='#796c64')
+        p.add('plant', 5.9+side*3.67, 1.31, 136*side, h=2.09)
+        p.add('window', 5.9+side*5.9, 4.23, w=4.93, h=4.87, z=.82, color='#634427')
+        for i in range(3):
+            p.books('barrister', 5.9+side*5.66, 7.78+i*1.39, 'Astronomer’s study', -90*side,
+                    h=2.93, w=1.37, seed=i+1)
+    deck = p.add('balcony_bay', 5.9, 10.2)
+    stair = p.add('well_spiral', 0, 0)
+    surfaces.join_landing(p.room['objects'][stair], p.room['objects'][deck], move_stair=True)
+    p.add('door', 5.9, 11.3, z=2.88, w=1.15, h=2.43)
+    p.add('door', 9.51, 11.3, w=1.15, h=2.43)
+    stand = p.on(deck, 'gueridon', 1.49, .37)
+    p.on(deck, 'chair', -1.33, .18, angle=17)
+    p.on(stand, 'globe')
+    p.pendant(7.39, 10.54, 1.72)
+    p.add('clockcase', 8.38, 10.99)
+    p.add('fireplace', 2.13, 10.9)
+    p.add('art', 2.13, 11.26, z=1.74, w=1.93, h=1.32)
+    console = p.add('baroque', 5.9, 10.92, w=2.4)
+    p.on(console, 'tablelamp', .86)
+    p.on(console, 'books', -.75)
+    p.on(console, 'hourglass')
+    p.add('rug', 8.89, 6.68, w=3.74, d=3.26)
+    p.add('chair', 9.83, 7.21, -50, z=.018)
+    p.add('lamp', 10.34, 7.88, z=.018)
+    p.add('chair', 9.56, 5.86, -113, z=.018)
+    p.add('chess', 8.44, 6.68, z=.018)
+    p.style()
+    p.on(desk, 'armillary', -1.16, .07, angle=17, w=.69, d=.69, h=.96)
+    p.on(desk, 'candle', -.63, -.24, h=.29)
+    p.on(desk, 'atlas', -.09, -.13, angle=12, w=.86, d=.58, h=.094)
+    p.on(desk, 'inkwell', .57, -.09)
+    p.on(desk, 'books', 1.1, -.27, angle=-8)
+    p.on(desk, 'tablelamp', 1.37, .21, w=.45, d=.45, h=.71, color='#285655')
+    p.room.update(sky='Earth night', sky_speed=120, sky_distance0=.27, daylight=.78, ambient=.66,
+                  sun=.07, warmth=.19, floor='parquet', wall='#374059')
+    p.camera('Southern sky', (5.9, 4.52, 1.35), (5.9, 0, 2.74), 16)
+    p.camera('Orion over the peaks', (5.9, 1.49, 1.6), (5.9, 0, 2.74), 19)
+    p.camera('Through the rings', (6.03, 3.5, 1.42), (7.1, 1.53, 1.38), 31)
+    p.camera('From the stair', (6.64, 7.94, 4.43), (6.23, 3.79, 1.98), 18)
+    p.camera('Back to the stacks', (9.56, 1.83, 1.75), (5.26, 8.03, 2.14), 22)
 
 
 def _rotunda(p):
@@ -545,6 +790,14 @@ _SCENES = {
     'larch': _Scene('Larch House', 'Essentials', 'Furnished lounge with a marble hearth', None, data.default_room),
     'library': _Scene('The Meridian Library', 'Essentials', 'Two levels of books and a terrace', None, data.library_room),
     'archive': _Scene('Grand Archive', 'Essentials', 'Gothic stacks and a curved reading hall', None, data.archive_room),
+    'foyer': _Scene('Grand foyer', 'Essentials', 'A split staircase with sweeping wings and a crystal chandelier',
+                    'library', _foyer, 'bellagio'),
+    'estate': _Scene('Magnolia Estate', 'Essentials', 'A mansion foyer with twin curved walnut stairs and a rose runner',
+                     'rose', _estate, 'bellagio', 'Cherry blossoms', .74),
+    'palace': _Scene('Amber Palace', 'Essentials', 'Marble staircase, emerald carpet and two knights in the palace foyer',
+                     'library', _palace, 'larches', 'Falling leaves', .78),
+    'stairhall': _Scene('The spiral hall', 'Essentials', 'Walnut staircase, crimson carpet runner and bow balcony',
+                        'library', _stairhall, 'bellagio'),
 
     'yuletide': _Scene('Christmas Eve', 'Christmas', 'Tartan throw, stockings and a ruby tree',
                        'alpine', _hearth, 'snowwood', 'Snow', .53),
@@ -628,6 +881,8 @@ _SCENES = {
     'monsoon': _Scene('Rain over the bay', 'Retreats', 'A storm beyond the kitchen windows',
                       'modern', _breakfast, 'lagoon', 'Storm', .76),
 
+    'observatory': _Scene('The observatory', 'Studies', 'Earth night sky, moon and stars above a brass armillary sphere',
+                          'midnight', _observatory, 'tarn'),
     'astronomer': _Scene('Star charts', 'Studies', 'Brass instruments in a curved library',
                          'midnight', _rotunda, 'tarn', opening_shot='At the desk'),
     'apothecary': _Scene('The apothecary', 'Studies', 'An hourglass among bottles and herbs',
@@ -640,6 +895,9 @@ _SCENES = {
                      'nordic', _studio, 'garden', 'Rain', .41),
     'collector': _Scene('The globe collector', 'Studies', 'Curiosities and an antique globe',
                         'harvest', _studio, 'larches', opening_shot='In detail'),
+
+    **room_habitats.catalog(_Scene),
+    **room_vignettes.catalog(_Scene),
 
     'empty': _Scene('Empty room', 'Empty rooms', 'Simple rectangle with a wide camera', None, _empty),
     'curve': _Scene('Empty rotunda', 'Empty rooms', 'A high ceiling and a deep curved wall', None, _empty),

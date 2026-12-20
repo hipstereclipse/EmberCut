@@ -4,7 +4,7 @@ from collections import OrderedDict
 import json
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal, Slot, QTimer, QObject, QUrl
-from PySide6.QtGui import QImage, QPainter, QGuiApplication
+from PySide6.QtGui import QImage, QPainter, QGuiApplication, QRegion
 from PySide6.QtWidgets import QWidget, QSizePolicy
 from PySide6.QtMultimedia import QAudioSink, QAudioFormat, QMediaDevices, QMediaPlayer, QAudioOutput
 import engine
@@ -77,13 +77,16 @@ def _snapshot(project):
     for c in project['clips']:
         if c.get('track', '').startswith('A'):
             c = {k: c[k] for k in ('track', 'start', 'duration') if k in c}
+        elif 'volume' in c or 'muted' in c or 'eq' in c:
+            # Gain edits on a video track do not affect the picture either.
+            c = {k: v for k, v in c.items() if k not in ('volume', 'muted', 'eq')}
         clips.append(c)
-    picture = {k: project[k] for k in ('width', 'height', 'fps', 'wind') if k in project}
+    picture = {k: project[k] for k in ('width', 'height', 'fps', 'wind', 'color_grade') if k in project}
     return copy.deepcopy(dict(picture, clips=clips))
 
 
 class _StillCache:
-    """Per-viewer LRU. Only the single active worker reads or writes it."""
+    """Per-viewer LRU. Only the single active worker changes it."""
     def __init__(self):
         self.frames = OrderedDict()
 
@@ -129,6 +132,7 @@ class Monitor(QWidget):
     def __init__(self):
         super().__init__()
         self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
+        self.setAttribute(Qt.WA_OpaquePaintEvent)
         self.frame=QImage()
     def draw(self,im):
         self.frame=im
@@ -141,10 +145,18 @@ class Monitor(QWidget):
         return target
     def paintEvent(self,event):
         p=QPainter(self)
-        p.fillRect(self.rect(),'#0f1014')
+        target=self.picture_rect()
+        # Opaque playback already covers the picture. Clear only the bars
+        # and retain the full matte for transparent layers and empty views.
+        if self.frame.isNull() or self.frame.hasAlphaChannel():
+            p.fillRect(self.rect(),'#0f1014')
+        elif target!=self.rect():
+            p.setClipRegion(QRegion(self.rect())-QRegion(target))
+            p.fillRect(self.rect(),'#0f1014')
+            p.setClipping(False)
         if not self.frame.isNull():
             p.setRenderHint(QPainter.SmoothPixmapTransform)
-            p.drawImage(self.picture_rect(),self.frame)
+            p.drawImage(target,self.frame)
         p.end()
 
 class Transport(QObject):
@@ -156,6 +168,7 @@ class Transport(QObject):
     def __init__(self,screen,*,silent=False,realtime=False):
         super().__init__(screen)
         self.screen=screen
+        self.silent=silent
         self.realtime=realtime
         self.generation=0
         self.timer=QTimer(self,interval=10)
@@ -218,6 +231,7 @@ class Transport(QObject):
         if self.one:self.one.cancel=True
         if self.stream:
             self.stream.cancel.set()
+            self.destroyed.disconnect(self.stream.cancel.set)
             self.stream=None
             if self.sink:self.sink.reset()
         self.audition.stop()
@@ -227,8 +241,16 @@ class Transport(QObject):
             self._busy(False)
             self.screen.draw(QImage())
             return
+        # When revisiting a recent position, check for a hit immediately.
+        # Only inspect the LRU while idle. The worker still validates both
+        # the project and all file versions before it returns an image.
+        recent = (not self.busy and self.one is None and
+                  any(key[0] == t for key in self.stills.frames))
         self.request=(_snapshot(project),t,self.generation)
-        self.update_frame.start()
+        if recent:
+            self.read_still()
+        else:
+            self.update_frame.start()
         self._busy(True)
     @Slot(int,QImage)
     def show_draft(self,generation,image):
@@ -273,8 +295,11 @@ class Transport(QObject):
         self.start=start
         self.end=engine.length(project)
         self.rate=project['fps']
-        self.stream=Stream(project,start,realtime=self.realtime)
+        self.stream=Stream(project,start,realtime=self.realtime,silent=self.silent)
         self.stream.solo=solo
+        # A closing parent can destroy this viewer without calling stop().
+        # Release the producer even when it is waiting on a full frame queue.
+        self.destroyed.connect(self.stream.cancel.set)
         self.stream.start()
         self.cursor=0
         self.clock=None
@@ -341,6 +366,24 @@ class Transport(QObject):
             self.stop()
             self.stopped.emit()
 
+class _RGBFrame:
+    """Receive packed RGB straight into Qt-owned memory when rows align."""
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        # Qt pads RGB888 rows to 32 bits. FFmpeg always packs them tightly.
+        if (3*w) % 4:
+            self.image = None
+            self.data = memoryview(bytearray(w*h*3))
+        else:
+            self.image = QImage(w, h, QImage.Format_RGB888)
+            self.data = self.image.bits()
+
+    def finish(self):
+        if self.image is not None:
+            return self.image
+        return QImage(self.data, self.w, self.h, 3*self.w, QImage.Format_RGB888).copy()
+
+
 class Stream(threading.Thread):
     def __init__(self,project,start,live=None,*,realtime=False,duration=None,silent=False):
         super().__init__(daemon=True)
@@ -401,7 +444,6 @@ class Stream(threading.Thread):
         return out
     def _drain(self,child,audio,w,h):
         """Read both outputs concurrently. Windows selectors only support sockets."""
-        size=w*h*3
         def read(pipe):
             try:
                 while not self.cancel.is_set():
@@ -410,9 +452,9 @@ class Stream(threading.Thread):
                         if not data:return
                         self.pcm.extend(data)
                     else:
-                        data=pipe.read(size)
-                        if len(data)<size:return
-                        frame=QImage(data,w,h,3*w,QImage.Format_RGB888).copy()
+                        buf=_RGBFrame(w,h)
+                        if pipe.readinto(buf.data)!=len(buf.data):return
+                        frame=buf.finish()
                         while not self.cancel.is_set():
                             try:self.frames.put(frame,timeout=.10);break
                             except queue.Full:pass

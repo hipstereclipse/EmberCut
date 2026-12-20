@@ -5,6 +5,8 @@ from pathlib import Path
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QImage, QImageReader, QPainter
 
+import atelier
+import nature
 import behavior
 import firelight
 import flight
@@ -24,6 +26,10 @@ def _image(path, version):
 def _art(c, seconds, wind):
     if c['layer'] == 'prop':
         from layers import draw_hearth, prop_art
+        if nature.placeable(c):
+            return nature.lit(c, seconds)
+        if atelier.enabled(c) and firelight.poster_ready():
+            return atelier.poster(c, seconds)
         action = behavior.action_at(c, seconds)
         if c.get('prop') in behavior.HEARTHS:
             return draw_hearth(c, action, behavior.time_in(c, seconds), wind)
@@ -40,14 +46,14 @@ def _art(c, seconds, wind):
     return _image(path, (info.st_ino, info.st_mtime_ns, info.st_size))
 
 
-def paint_layers(image, clips, seconds=0, wind=None):
+def paint_layers(image, clips, seconds=0, wind=None, base=None):
     """Composite once in stack order, leaving the source frame and clips untouched."""
     if image.isNull() or not clips:
         return image
     from layers import active
     result = QImage(image)
     frame = QRectF(result.rect())
-    for c in clips:
+    for c in sorted(clips,key=lambda obj:not nature.outside(obj)):
         if (c.get('track') != 'T1' or c.get('layer') not in ('prop', 'image', 'text')
                 or not active(c, seconds)):
             continue
@@ -62,6 +68,9 @@ def paint_layers(image, clips, seconds=0, wind=None):
         if art.isNull():
             continue
         tx, rect = geometry(c, seconds, frame, art.size())
+        if nature.outside(c):
+            nature.draw(result,c,base,tx,rect,art,opacity)
+            continue
         with QPainter(result) as brush:
             brush.setRenderHint(QPainter.SmoothPixmapTransform)
             brush.setTransform(tx)

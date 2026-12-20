@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+from copy import deepcopy
 from functools import lru_cache
 import hashlib
 import math
@@ -13,14 +14,16 @@ import tempfile
 
 import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPainter, QColor
+from PySide6.QtGui import QImage, QColor
 
 import room_data as data
+import room_sky
 import room_curves
-from room_models import LIGHTS, MODELS, parts, decor_options
+from room_models import LIGHTS, MODELS, parts, decor_options, local_dimensions
 from room_mesh import GENERATORS
 import room_pillows
 import room_throws
+import room_life
 
 ROOT = Path(__file__).resolve().parent
 
@@ -31,7 +34,10 @@ def _renderer():
         path = ROOT / 'windows/bin/embercut_room.dll'
     else:
         src = ROOT / 'room_view.cpp'
-        digest = hashlib.sha256(src.read_bytes()).hexdigest()[:16]
+        build = hashlib.sha256(src.read_bytes())
+        for header in ('room_surfaces_draft.hpp','room_prints.hpp','room_sky.hpp'):
+            build.update((ROOT/header).read_bytes())
+        digest = build.hexdigest()[:16]
         folder = Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache') / 'Embercut'
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = folder / f'room-{digest}.so'
@@ -41,22 +47,45 @@ def _renderer():
                 raise RuntimeError('Install g++ to build the 3D placement view.')
             with tempfile.TemporaryDirectory(dir=folder) as temp:
                 file = Path(temp)/path.name
-                result = subprocess.run([compiler, '-O3', '-std=c++17', '-pthread', '-fPIC', '-shared',
+                result = subprocess.run([compiler, '-O3', '-fno-math-errno', '-std=c++17', '-pthread', '-fPIC', '-shared',
                                          str(src), '-o', str(file)], capture_output=True, timeout=90)
                 if result.returncode:
                     raise RuntimeError(result.stderr.decode(errors='replace')[-600:])
                 os.replace(file, path)
     lib = ctypes.CDLL(str(path))
-    draw = getattr(lib, 'room_draw_scene', None) or getattr(lib, 'room_draw_lit', None) or lib.room_draw
-    draw.scene = hasattr(lib, 'room_draw_scene')
+    draw = (getattr(lib, 'room_draw_interactive', None) or getattr(lib, 'room_draw_scene', None)
+            or getattr(lib, 'room_draw_lit', None) or lib.room_draw)
+    draw.interactive = hasattr(lib, 'room_draw_interactive')
+    draw.scene = draw.interactive or hasattr(lib, 'room_draw_scene')
     draw.lit = draw.scene or hasattr(lib, 'room_draw_lit')
     i, p = ctypes.c_int, ctypes.c_void_p
-    if hasattr(lib,'room_sky'):
-        draw.sky = lib.room_sky
+    draw.coats = hasattr(lib,'room_coats')
+    draw.optics = hasattr(lib,'room_optics')
+    draw.sky_fields = hasattr(lib,'room_sky_v2')
+    if draw.sky_fields or hasattr(lib,'room_sky'):
+        draw.sky = lib.room_sky_v2 if draw.sky_fields else lib.room_sky
         draw.sky.argtypes = [i,i,p,p,p,i,i,p]
         draw.sky.restype = None
+        if hasattr(lib,'room_sky_v3'):
+            draw.garden = lib.room_sky_v3
+            draw.garden.argtypes = [*draw.sky.argtypes, p]
+            draw.garden.restype = None
     draw.argtypes = [i, i, p, i, p, i, p, p] + [i,p] * (draw.lit + draw.scene)
-    draw.restype = None
+    if draw.interactive:
+        draw.prepare = lib.room_prepare
+        draw.prepare.argtypes = [p, i, p, i, p, p]
+        draw.prepare.restype = p
+        draw.interrupt = lib.room_interrupt
+        draw.interrupt.argtypes = [p]
+        draw.interrupt.restype = None
+        draw.release = lib.room_release
+        draw.release.argtypes = [p]
+        draw.release.restype = None
+        draw.argtypes += [p,p,i,p]
+        draw.grade = lib.room_grade
+        draw.grade.argtypes = [i,i,p,p]
+        draw.grade.restype = None
+    draw.restype = i if draw.interactive else None
     return draw
 
 
@@ -96,7 +125,7 @@ def solid(shape, taper=1):
 FINISH = {'wood':4, 'fabric':7, 'weave':7, 'velvet':8, 'leather':9, 'boucle':10,
           'metal':11, 'ceramic':12, 'marble':13, 'stone':13, 'mirror':14,
           'leaf':15, 'paint':16, 'concrete':17, 'slate':18, 'wax':19, 'shade':20,
-          'flame':21, 'paper':22, 'charcoal':23}
+          'flame':21, 'paper':22, 'charcoal':23, 'rug':47}
 
 
 def triangles(vertices, color, idx=-2, glow=0, finish=0, normals=None):
@@ -144,35 +173,44 @@ def rounded_box(size,radius):
     return origin+radius*normal, normal
 
 
+def _interactive_renderer():
+    # Older Windows builds still use a flat color for each triangle.
+    return os.name != 'nt' or getattr(_renderer(), 'interactive', False)
+
+
+def _print_grid(mesh, cols, rows, material):
+    """Carry a UV grid address in the three unused normal padding bytes.
+
+    The sign of the column count selects the triangle in the quad, with
+    corners (00,10,11) then (00,11,01). Keep the base color for fallback.
+    """
+    assert 0 < cols < 127 and 0 < rows < 127 and len(mesh) == 2*cols*rows
+    meta = mesh[:,15:].view(np.int8).reshape(rows,cols,2,3,4)[:,:,:,:,3]
+    meta[:,:,:,0] = np.arange(cols)[None,:,None]
+    meta[:,:,:,1] = np.arange(rows)[:,None,None]
+    meta[:,:,:,2] = (cols,-cols)
+    mesh[:,14] = material
+    return mesh
+
+
 @lru_cache(maxsize=1)
 def _landscape(pos, size):
-    """Spend the triangle budget on trees and ridgelines in the framed print."""
-    nx, ny = 192, 120
+    """Apply the same centre crop as Cycles. Resolve the print per pixel."""
+    n = 12 if _interactive_renderer() else 110
     source = exterior('highlands')
     if source.isNull():
         return triangles(solid('box')*size+pos, '#a49374')
-    # Match the 8:5 centre crop in the Cycles material.
     width = round(source.width()*.9)
     image = source.copy((source.width()-width)//2, 0, width, source.height())
-    image = image.scaled(nx, ny, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    image = image.scaled(n, n, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
     image = image.convertToFormat(QImage.Format_RGBA8888)
-    colors = np.frombuffer(image.constBits(), np.uint8).reshape(ny,nx,4)[:,:,:3]
-    blocks = colors.reshape(ny//2,2,nx//2,2,3)
-    # Refine the highest-contrast third of the 2x2 cells, leaving the sky
-    # and distant hills as a single area-averaged sample per cell.
-    contrast = np.ptp(blocks,axis=(1,3)).max(axis=2)
-    split = np.zeros(contrast.shape,bool)
-    split.flat[np.argsort(contrast.ravel(),kind='stable')[-contrast.size//3:]] = True
-    fine = split.repeat(2,axis=0).repeat(2,axis=1)
-    palette = np.concatenate((blocks.mean(axis=(1,3))[~split], colors[fine]))
-    cells = []
-    for mask in (~split, fine):
-        y,x = np.nonzero(mask)
-        u = (x[:,None]+[0,1,1,0])/mask.shape[1]-.5
-        v = .5-(y[:,None]+[1,1,0,0])/mask.shape[0]
-        cells.append(np.stack((u,np.full_like(u,-.5),v),axis=2)*size+pos)
-    vertices = np.concatenate(cells)[:,[0,1,2,0,2,3]].reshape(-1,3,3)
-    return triangles(vertices, palette.repeat(2,axis=0))
+    colors = np.frombuffer(image.constBits(), np.uint8).reshape(n,n,4)[::-1,:,:3]
+    y,x = np.indices((n,n))
+    u = (x.ravel()[:,None]+[0,1,1,0])/n-.5
+    v = (y.ravel()[:,None]+[0,0,1,1])/n-.5
+    cells = np.stack((u,np.full_like(u,-.5),v),axis=2)*size+pos
+    vertices = cells[:,[0,1,2,0,2,3]].reshape(-1,3,3)
+    return _print_grid(triangles(vertices,colors.reshape(-1,3).repeat(2,axis=0)),n,n,32)
 
 
 @lru_cache(maxsize=4)
@@ -189,7 +227,7 @@ def _map_colors(cols, rows):
 def _globe(pos, size, angles, paint, miniature):
     # Longitude and latitude are local, so moving the globe's pole or
     # spinning the sphere carries both the chart and its normals with it.
-    n = 32 if miniature else 96
+    n = 32 if miniature else 80 if _interactive_renderer() else 96
     colors = _map_colors(n,n//2)
     if colors is None:
         return triangles(solid('sphere')*size+pos,paint)
@@ -203,8 +241,14 @@ def _globe(pos, size, angles, paint, miniature):
     rot = rotation(*angles).T
     normals = (unit/size) @ rot
     normals /= np.linalg.norm(normals,axis=2,keepdims=True)
-    return triangles((.5*unit*size) @ rot + pos,ink.reshape(-1,3).repeat(2,axis=0),
+    mesh = triangles((.5*unit*size) @ rot + pos,ink.reshape(-1,3).repeat(2,axis=0),
                      normals=normals)
+    _print_grid(mesh,n,n//2,33)
+    # A triangle at each pole collapses to a line.
+    valid = np.ones(len(mesh), bool)
+    valid[:2*n:2] = False
+    valid[-2*n+1::2] = False
+    return mesh[valid]
 
 
 def blanket(kind, options, source=None):
@@ -231,11 +275,26 @@ def _piece(shape, size):
     if shape == 'cushion':
         from room_models import cushion
         points, faces = cushion(size, draft=True)
+    elif shape in ('lampbody','stoneware','urn_bowl','lampshade'):
+        # Resolve the sides of each flute, not only its peaks and valleys.
+        # Keep the simpler draft profile between rings.
+        from room_furnishings import _PROFILES, revolve
+        from room_tabletop import _SOLIDS
+        profile = _SOLIDS[shape] if shape=='urn_bowl' else _PROFILES[shape]
+        n = dict(lampbody=144,stoneware=64 if size[0]<.18 else 96,urn_bowl=120,lampshade=128)[shape]
+        points, faces = revolve(shape, size, profile, n, True, shape=='lampshade')
+    elif shape == 'sand_bulb' and _interactive_renderer():
+        from room_furnishings import revolve
+        from room_tabletop import _SOLIDS
+        points, faces = revolve(shape, size, _SOLIDS[shape], 36, True)
     elif shape == 'leaf_blade':
         from room_models import leaf_blade
         points, faces, ribs = leaf_blade(size, draft=True)
     else:
-        points, faces, *extra = GENERATORS[shape](shape, size, draft=True)
+        # Use the same fine curve as Cycles for a chart. One row spans
+        # the page since the native renderer handles the print.
+        chart = shape in ('chart_west','chart_east') and _interactive_renderer()
+        points, faces, *extra = GENERATORS[shape](shape, size, draft=not chart)
         if extra:
             flags = np.asarray(extra[0], bool)
     indices = np.asarray(faces)
@@ -279,9 +338,29 @@ def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, dec
                          normals=vertex_normals(points,indices))
     if kind in room_throws.SOFAS and options.get('throw','None') != 'None':
         meshes.append(blanket(kind, options))
-    for shape, pos, size, paint, mat, angles, bevel, taper in parts(
+    elements = parts(
             kind, color, shelves=rows, stocked=stocked, spin=spin, empty=empty, rows=styles,
-            seed=seed, decor=decor):
+            seed=seed, decor=decor, detail=kind in ('rug','fireplace','lamp','tablelamp',
+                                                    'candle','art','globe','atlas','hourglass') or
+                                     (kind in ('clockcase','stove') and _interactive_renderer()))
+    books = kind in data.SHELVES and _interactive_renderer()
+    if books:
+        from room_prints import BINDINGS, binding, stamp
+        # The case, paper and tooling are registered at the same local centre.
+        designs = {pos:(name.removeprefix('folio_'),paint) for name,pos,_,paint,*_ in elements
+                   if name.removeprefix('folio_') in BINDINGS}
+        pages = {pos:rgb(paint) for name,pos,_,paint,*_ in elements if name.endswith('shelf_pages')}
+    for shape, pos, size, paint, mat, angles, bevel, taper in elements:
+        if books and pos in pages:
+            if shape.endswith('hardcover'):
+                points, smooth = binding(tuple(size),shape.startswith('folio_'))
+                rot = rotation(*angles).T
+                mesh = triangles(points@rot+pos,paint,finish=FINISH[mat],normals=smooth@rot)
+                stamp(mesh,*designs.get(pos,(None,None)),pages[pos])
+                meshes.append(mesh)
+                continue
+            if shape.endswith('shelf_pages') or shape.removeprefix('folio_').startswith('spine_'):
+                continue
         if mat=='art':
             meshes.append(_landscape(pos, size))
             continue
@@ -292,6 +371,8 @@ def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, dec
             paint=data.WOODS[finish]
         normals = None
         surface = FINISH.get(mat,0)
+        if mat=='glass' and _interactive_renderer():
+            surface = 24
         if mat=='wood':
             surface += size.index(max(size))
         if shape in GENERATORS or shape in ('leaf_blade','cushion'):
@@ -299,8 +380,8 @@ def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, dec
             if ribs is not None:
                 paint = np.asarray([rgb(paint),rgb('#779145')])[ribs].repeat(2, axis=0)
             elif shape in ('chart_west','chart_east'):
-                n = math.isqrt(len(points)//2)
-                ink = _map_colors(2*n,n)
+                n = len(points)//2 if _interactive_renderer() else math.isqrt(len(points)//2)
+                ink = _map_colors(2*n,1 if _interactive_renderer() else n)
                 if ink is not None:
                     half = ink[:,:n] if shape=='chart_west' else ink[:,n:]
                     paint = (.82*half+.18*np.asarray(rgb(paint))).reshape(-1,3).repeat(2,axis=0)
@@ -325,8 +406,11 @@ def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, dec
             elif shape=='sphere' and max(size)>.017:
                 normals = (unit/size) @ rot
                 normals /= np.maximum(1e-12,np.linalg.norm(normals,axis=2,keepdims=True))
-        meshes.append(triangles(vertices, paint, glow={'flame':1.4,'shade':.4}.get(mat,0),
-                                finish=surface,normals=normals))
+        mesh = triangles(vertices, paint, glow={'flame':1.4,'shade':.4}.get(mat,0),
+                         finish=surface,normals=normals)
+        if shape in ('chart_west','chart_east') and _interactive_renderer():
+            _print_grid(mesh,len(mesh)//2,1,34 if shape=='chart_west' else 35)
+        meshes.append(mesh)
     return np.concatenate(meshes)
 
 
@@ -520,10 +604,106 @@ def glb_mesh(path, stamp):
     return mesh, tuple(map(float,dimensions))
 
 
-def furniture(obj, idx):
+@lru_cache(maxsize=8)
+def _fibers(kind,color,draft):
+    from room_fur import Coat
+    rest=room_life.mesh(dict(kind=kind,color=color,action='still'),draft=draft)
+    coat=Coat(kind,color,draft,rest,limit=9700 if draft else 85000)
+    # The C++ preview interpolates this bind-space field along with pigment.
+    # Store 7 bits in the unused byte of each packed normal.
+    x,y,z=rest[0].T
+    u=np.rint(7.5+7.45*np.sin(x*96+y*29-z*66))
+    v=np.rint(3.5+3.48*np.sin(z*124+y*53+x*51))
+    # Avoid the IEEE float NaN exponent in a reinterpreted packed normal.
+    return coat,np.minimum(124,u*8+v).astype(np.uint8)
+
+
+def living(obj,elapsed,fine=False):
+    v,f,slots,palette=room_life.mesh(obj,elapsed,draft=not fine)
+    kind=obj['kind']
+    animal=room_life.animal(kind)
+    draw=_renderer()
+    optics=getattr(draw,'optics',False)
+    names=np.array([m for _,m in palette])
+    if animal:
+        # The native pass shades the domed iris directly. Cycles traces a
+        # separate tear film. Avoid opaque corneas and double catchlights.
+        skip=names=='cornea'
+        if optics and 'iris' in names:skip|=names=='glint'
+        keep=~skip[slots]
+        f,slots=f[keep],slots[keep]
+    points=v[f]
+    swatches=np.asarray([rgb(c) for c,_ in palette],np.float32)
+    colors=swatches[slots]
+    if animal:
+        pigment=room_life.pigment(len(v),f,colors)
+        colors=pigment[f].mean(axis=1)
+    mesh=triangles(points,colors,normals=vertex_normals(points,f))
+    finishes={'eye':'ceramic','fur':'velvet','petal':'leaf','nose':'leather',
+              'feather':'velvet','hair':'velvet','glint':'ceramic','compound':'ceramic',
+              'lip':'leather','lid':'leather','pupil':'ceramic','iris':'ceramic'}
+    mesh[:,14]=np.asarray([FINISH.get(finishes.get(m,m),0) for _,m in palette])[slots]
+    if getattr(draw,'coats',False):
+        if animal:
+            # Three sRGB bytes per corner fit exactly in one float32 integer.
+            # Older binaries use the interpolated triangle average above.
+            use=np.isin(names,('fur','feather'))[slots]
+            packed=np.rint(pigment) @ np.array([65536,256,1],np.float32)
+            mesh[use,9:12]=packed[f[use]]
+            mesh[use,14]=51
+            if optics:
+                mesh[np.isin(names,('eye','compound'))[slots],14]=54
+                mesh[(names=='nose')[slots],14]=56
+                iris=np.isin(names,('iris','pupil'))[slots]
+                if iris.any():
+                    source=room_life.SOURCES[kind]
+                    uv=source.eye_coords(kind,obj['color'],not fine)
+                    xy=np.rint(np.clip(uv*1024+2048,0,4095))
+                    mesh[iris,9:12]=(xy[:,0]*4096+xy[:,1])[f[iris]]
+                    mesh[iris,14]=np.where((names=='iris')[slots[iris]],55,57)
+                    # Seven bits of the iris swatch per corner, separate from UV.
+                    pad=mesh[:,15:].view(np.uint8).reshape(-1,3,4)[:,:,3]
+                    pad[iris]=swatches[slots[iris]]*.49
+            if use.any():
+                coat,grain=_fibers(kind,obj['color'],not fine)
+                if optics:
+                    pad=mesh[:,15:].view(np.uint8).reshape(-1,3,4)[:,:,3]
+                    pad[use]=grain[f[use]]
+                tips=coat.points(v,preview=True)
+                dye=np.clip(coat.pigment(pigment,preview=True),0,255)
+                # Use the surface normal under each follicle. Tiny flat wedge
+                # normals otherwise flash from black to white during a turn.
+                a,b,c=v[coat.anchor].transpose(1,0,2)
+                roots=np.cross(b-a,c-a)
+                roots/=np.maximum(1e-14,np.linalg.norm(roots,axis=1,keepdims=True))
+                mesh=np.concatenate((mesh,triangles(tips,dye,finish=8,normals=roots[:,None,:])))
+        else:
+            mesh[(names=='bark')[slots],14]=52
+    return mesh
+
+
+@lru_cache(maxsize=4)
+def yard(extent,clearings):
+    v=np.array(room_life.ground_vertices(extent))
+    color=room_life.PALETTE[extent[0]]
+    ground=triangles(v[[[0,1,2],[0,2,3]]],color,finish=53)
+    if extent[0] in ('grass','leaves'):
+        canopy,slots,tones=room_life.verge(extent)
+        shades=np.asarray([rgb(c) for c in tones])[slots]
+        ground=np.concatenate((ground,triangles(canopy,shades,finish=15)))
+    if clearings[0] and extent[0] in ('grass','leaves'):
+        points,shade=room_life.meadow(*clearings,draft=True)
+        return np.concatenate((ground,triangles(points,shade*rgb(color),finish=15)))
+    return ground
+
+
+def furniture(obj, idx, elapsed=0., fine=False):
     kind = obj['kind']
     size = np.array([obj[k] for k in ('w','d','h')],float)
-    if kind == 'glb':
+    if kind in room_life.MODELS:
+        size /= local_dimensions(obj)
+        mesh=living(obj,elapsed,fine)
+    elif kind == 'glb':
         source = imported(obj)
         mesh = source[0].copy() if source else triangles(solid('box')+[0,0,.5], '#7995ad')
         if source and room_throws.sofa(obj) and obj.get('throw','None') != 'None':
@@ -531,11 +711,7 @@ def furniture(obj, idx):
             cloth = fitted_blanket(str(path), path.stat().st_mtime_ns, decor_options(obj))
             mesh = np.concatenate((mesh, cloth))
     else:
-        # Posed pillow vertices already include the cut dimensions.
-        if kind=='pillow':
-            size[:]=1
-        else:
-            size /= MODELS[kind][2:5]
+        size /= local_dimensions(obj)
         mesh = prototype(kind, obj['color'], obj.get('shelves',0),obj.get('stocked',True),
                          obj.get('spin',0),tuple(obj.get('empty',[])),tuple(obj.get('rows',())),
                          obj.get('seed',0),obj.get('finish','original'),decor_options(obj)).copy()
@@ -579,45 +755,109 @@ def floor_mesh(poly):
     return np.array(faces)
 
 
+# IDs and physical dimensions correspond to room_surfaces_draft.hpp and
+# room_cycles.wall respectively. Offsets are measured from the inside face.
+_FLOOR_FINISH = {'oak':40, 'walnut':41, 'aged':42, 'parquet':43,
+                 'marble':44, 'concrete':45, 'flagstone':46}
+_SKIRT = ((0,0),(.024,0),(.024,.018),(.021,.022),(.014,.022),(.014,.089),
+          (.019,.091),(.019,.098),(.014,.102),(.014,.107),(.010,.11),(0,.11))
+_CROWN = ((0,-.09),(.015,-.09),(.018,-.084),(.018,-.071),(.024,-.068),
+          (.026,-.059),(.041,-.041),(.059,-.032),(.067,-.025),(.067,0),(0,0))
+
+
+@lru_cache(maxsize=16)
+def _profile_faces(profile):
+    # Ear clip the ends of the moulding as well as bridging its two rings.
+    count=len(profile)
+    faces=[]
+    for i in range(count):
+        j=(i+1)%count
+        faces.extend(((i,j,j+count),(i,j+count,i+count)))
+    cap=np.array([[profile.index((x,y)) for x,y,_ in tri] for tri in floor_mesh(profile)])
+    return np.concatenate((faces,cap[:,::-1],cap+count))
+
+
+@lru_cache(maxsize=4)
+def _floor(outline,curves,floor):
+    edges=room_curves.segments(dict(outline=outline,curves=dict(curves)))
+    base=floor_mesh([a for _,a,b in edges])
+    ground=triangles(base,data.FLOORS[floor],finish=_FLOOR_FINISH[floor])
+    return ground,base,edges
+
+
+@lru_cache(maxsize=4)
+def _interior(key,h,paint,openings):
+    """Reuse the same immutable geometry across camera and object moves."""
+    _,base,edges=_floor(*key)
+    ceiling=triangles(base+[0,0,h],'#fff5e9',finish=50)
+    delta=np.array([b for _,a,b in edges])-np.array([a for _,a,b in edges])
+    lengths=np.linalg.norm(delta,axis=1)
+    tangent=delta/lengths[:,None]
+    inward=tangent[:,::-1]*(-1,1)
+    # Share each bisector at the corners, including along a curved wall.
+    joints=inward+np.roll(inward,1,axis=0)
+    joints/=np.maximum(.2,(joints*inward).sum(axis=1))[:,None]
+    sections=[]
+    for i, (index,a,b) in enumerate(edges):
+        length=lengths[i]
+        pieces=[]
+        def sweep(left,right,profile,z=0,trim=False):
+            rings=np.empty((2,len(profile),3))
+            depths,heights=np.array(profile).T
+            rings[:,:,2]=heights+z
+            for end,x in enumerate((left,right)):
+                if x<1e-6:
+                    point,direction=a,joints[i]
+                elif x>length-1e-6:
+                    point,direction=b,joints[(i+1)%len(edges)]
+                else:
+                    point,direction=a+tangent[i]*x,inward[i]
+                rings[end,:,:2]=point+depths[:,None]*direction
+            vertices=rings.reshape(-1,3)[_profile_faces(profile)]
+            pieces.append(triangles(vertices,'#eee8dc' if trim else paint,finish=49 if trim else 48))
+
+        holes=[]
+        bounds={0,length}
+        for edge,x,y,z,w,height in openings:
+            if edge==index:
+                centre=math.dist(a,(x,y))
+                holes.append((centre-w/2,centre+w/2,z,z+height))
+                bounds.update(holes[-1][:2])
+        bounds=sorted(bounds)
+        for left,right in zip(bounds,bounds[1:]):
+            if right-left<1e-6:
+                continue
+            bottom=0
+            cuts=sorted((z,top) for l,r,z,top in holes if l<right and r>left)
+            for z,top in cuts+[(h,h)]:
+                if z>bottom+1e-6:
+                    sweep(left,right,((0,bottom),(0,z),(-.16,z),(-.16,bottom)))
+                bottom=top
+        for profile,elevation in ((_SKIRT,0),(_CROWN,h)):
+            start=0
+            for left,right,z,top in sorted(holes)+[(length+.065,length,0,h)]:
+                if (elevation and top<h-.18) or (not elevation and z>.2):
+                    continue
+                if left-.065>start+1e-6:
+                    sweep(start,left-.065,profile,elevation,True)
+                start=max(start,right+.065)
+        sections.append((*delta[i],np.concatenate(pieces)))
+    return ceiling,sections
+
+
 def walls(room, camera, mode):
-    poly, h = room_curves.boundary(room), room['height']
-    base = floor_mesh(poly)
-    yield triangles(base, data.FLOORS[room['floor']])
-    if mode=='camera':
-        yield triangles(base+[0,0,h], '#ece5d8')
+    key=tuple(map(tuple,room['outline'])),tuple(room.get('curves',{}).items()),room['floor']
+    yield _floor(*key)[0]
     if mode=='plan':
         return
-    for i, a, b in room_curves.segments(room):
-        dx,dy = b[0]-a[0],b[1]-a[1]
-        if mode=='orbit' and dx*camera.front[1]-dy*camera.front[0]>=0:
-            continue
-        length = math.hypot(dx,dy)
-        matrix = rotation(z=math.degrees(math.atan2(dy,dx)))
-        def wall(x1,x2,z1,z2,trim=False):
-            position = [(x1+x2)/2, .012 if trim else -.08, (z1+z2)/2]
-            size = [x2-x1,.025 if trim else .16,z2-z1]
-            return triangles((solid('box')*size+position) @ matrix.T + [*a,0],
-                             '#f3eadf' if trim else room['wall'])
-        openings = []
-        bounds = [0,length]
-        for obj in room['objects']:
-            if obj['kind'] in data.OPENINGS and obj['wall']==i:
-                x = math.dist(a,(obj['x'],obj['y']))
-                openings.append((x-obj['w']/2,x+obj['w']/2,obj['z'],obj['z']+obj['h']))
-                bounds.extend(openings[-1][:2])
-        bounds.sort()
-        for left,right in zip(bounds,bounds[1:]):
-            if right-left<.00001:
-                continue
-            z = 0
-            for bottom,top in sorted((z1,z2) for x1,x2,z1,z2 in openings if x1<(left+right)/2<x2):
-                if bottom>z:
-                    yield wall(left,right,z,bottom)
-                z = top
-            if z<h:
-                yield wall(left,right,z,h)
-            if not any(x1<(left+right)/2<x2 and z1<.1 for x1,x2,z1,z2 in openings):
-                yield wall(left,right,0,.105,True)
+    openings=tuple((o['wall'],o['x'],o['y'],o['z'],o['w'],o['h'])
+                   for o in room['objects'] if o['kind'] in data.OPENINGS)
+    ceiling,sections=_interior(key,room['height'],room['wall'],openings)
+    if mode=='camera':
+        yield ceiling
+    for dx,dy,section in sections:
+        if mode!='orbit' or dx*camera.front[1]-dy*camera.front[0]<0:
+            yield section
 
 
 class Projection:
@@ -684,50 +924,126 @@ def exterior(stem):
     return QImage(str(ROOT/'scenes'/(stem+'.png')))
 
 
-def draw(room, view, mode, selected=-1, focus=None, cache=None):
+class ViewCache(dict):
+    """One canvas's immutable object meshes and last prepared lighting data."""
+    scene = None
+    refining = False
+
+    def fork(self):
+        other = ViewCache(self)
+        other.scene = self.scene
+        return other
+
+    def clear(self):
+        self.scene = None
+        super().clear()
+
+
+class _Prepared:
+    """Own the contiguous geometry and its native, view-independent acceleration data."""
+    def __init__(self, items, key, args, frames, draw):
+        from weakref import finalize
+        self.items = tuple(items)
+        self.key = key
+        self.mesh = np.ascontiguousarray(np.concatenate(items), np.float32)
+        if self.mesh.shape[1]!=18:
+            raise ValueError('Invalid triangle layout.')
+        ends = np.cumsum([len(a) for a in items],dtype=np.int32)
+        self.handle = draw.prepare(args.ctypes.data, len(self.mesh), self.mesh.ctypes.data,
+                                   len(frames), frames.ctypes.data, ends.ctypes.data)
+        if not self.handle:
+            raise RuntimeError('Could not prepare the room for display.')
+        finalize(self, draw.release, self.handle)
+
+    def interrupt(self):
+        _renderer().interrupt(self.handle)
+
+    def matches(self, items, key):
+        return (key == self.key and len(items) == len(self.items)
+                and all(a is b for a,b in zip(items,self.items)))
+
+
+def draw(room, view, mode, selected=-1, focus=None, cache=None, motion=False, transparent=False, elapsed=0.):
     w,h = view.w,view.h
     image = QImage(w,h,QImage.Format_RGB32)
     image.fill(QColor('#1a1d23'))
     renderer=_renderer()
-    items = list(walls(room,view,mode)) if focus is None else []
+    # Keep the entire scene (including its shadows) through orbit cutaways.
+    # Only the batch visibility mask changes as we cross a wall.
+    cutaway = renderer.interactive and mode=='orbit' and focus is None
+    items = list(walls(room,view,'camera' if cutaway else mode)) if focus is None else []
+    mask = None
+    if cutaway:
+        shown = {id(a) for a in walls(room,view,mode)}
+        mask = [id(a) in shown for a in items]
+    if mode=='camera' and (extent:=room_life.ground(room)):
+        items.append(yard(extent,room_life.clearings(room)))
     visible = {focus}
     perimeter=room_curves.boundary(room)
     budget=800000
-    current={}
+    current = {}
     for idx,obj in enumerate(room['objects']):
         if focus is not None and idx!=focus and obj.get('support',[-1])[0] not in visible:
             continue
+        show=True
         if mode=='orbit' and focus is None and idx!=selected and obj['kind'] in (*data.SHELVES,'gallery','curtains','blinds','blackboard'):
             a=math.radians(obj['angle'])
             if view.front[0]*math.sin(a)-view.front[1]*math.cos(a)>.09:
                 step=max(.75,obj['d'])
                 if not data.contains(perimeter,obj['x']-step*math.sin(a),obj['y']+step*math.cos(a)):
-                    continue
+                    if not cutaway:
+                        continue
+                    show=False
+        if cutaway:
+            mask.append(show)
         visible.add(idx)
         old=cache.get(idx) if cache is not None else None
-        if budget<=0 and idx!=selected and idx!=focus:
+        fine=(obj['kind'] in room_life.MODELS and not motion and
+              (idx==focus or (mode=='camera' and view.scale*max(obj['w'],obj['h']) >
+                               270*max(.1,view.front@(np.array([obj[k] for k in 'xyz'])-view.eye)))))
+        if budget<=0 and idx!=selected and idx!=focus and obj['kind'] not in room_life.MODELS:
             proxy=dict(obj,kind='glb',path='')
             mesh=furniture(proxy,idx)
-        elif old and old[0]==obj:
+        elif old and old[0]==obj and old[3]==fine and (not room_life.moving(obj) or old[2]==elapsed):
             mesh=old[1]
         else:
-            mesh=furniture(obj,idx)
+            mesh=furniture(obj,idx,elapsed,fine) if elapsed or fine else furniture(obj,idx)
         if budget>0:
-            current[idx]=(obj,mesh)
+            current[idx]=old if old and mesh is old[1] else (deepcopy(obj),mesh,elapsed,fine)
         budget-=len(mesh)
         items.append(mesh)
     if cache is not None:
-        cache.clear()
+        dict.clear(cache)
         cache.update(current)
-    image,ids=raster(image,items,view,room,selected,mode=='plan')
-    if mode=='camera' and hasattr(renderer,'sky'):
+    image,ids=raster(image,items,view,room,selected,mode=='plan',cache,motion,mask)
+    if mode=='camera' and transparent:
+        image = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+        np.frombuffer(image.bits(),np.uint32).reshape(h,w)[ids==-1] = 0
+    elif mode=='camera' and hasattr(renderer,'sky'):
         import room_outside
-        room_outside.fill(image,room,view,ids,renderer)
+        phase=(elapsed/room_life.PERIOD)%1 if room.get('weather_loop') else 0.
+        room_outside.fill(image,room,view,ids,renderer,phase=phase,elapsed=elapsed)
+        if motion and room.get('look','Neutral')!='Neutral':
+            image = grade_motion(image,room)
     return image,ids
 
 
-def _lights(room, daylight):
+def grade_motion(image, room):
+    """Keep the camera look during navigation. Film grain returns at rest."""
+    import room_look
+    renderer = _renderer()
+    if not renderer.interactive:
+        return room_look.grade(image,room)
+    contrast, saturation, tone, black, edge, _ = room_look.STOCKS[room['look']]
+    values = np.array((contrast,saturation,*tone,black,edge,room.get('grade',.75)),np.float32)
+    pixels = np.frombuffer(image.bits(),np.uint32)
+    renderer.grade(image.width(),image.height(),pixels.ctypes.data,values.ctypes.data)
+    return image
+
+
+def _lights(room, daylight, interactive=False):
     """Soft sources in world metres, shared with Cycles' fixture locations."""
+    window_color=room_sky.light_color(room,(.88,.95,1.))
     for obj in room['objects']:
         kind, power = obj['kind'], obj['power']
         if not power or (kind == 'tree' and obj.get('lights') == 'Off'):
@@ -735,20 +1051,24 @@ def _lights(room, daylight):
         if kind in ('window','glassdoor','opening'):
             area = obj['w']*obj['h']
             if daylight:
+                a=math.radians(obj['angle'])
+                bounds=(math.cos(a),math.sin(a),obj['w'],obj['h']) if interactive else ()
                 yield (obj['x'], obj['y'], obj['z']+obj['h']*.52, .35*area,
-                       .88, .95, 1., .215*daylight*power*area)
+                       *window_color, .215*daylight*power*area, *bounds)
         elif kind in LIGHTS:
             loc, watts, color, radius = LIGHTS[kind]
             if kind == 'tree':
                 color = {'Ice blue':'#9ddcff', 'Candlelight':'#ffac54'}.get(obj.get('lights'),color)
-            scale = np.array([obj[k] for k in 'wdh']) / MODELS[kind][2:5]
+            scale = np.array([obj[k] for k in 'wdh']) / local_dimensions(obj)
             p = rotation(z=obj['angle']) @ (loc*scale) + [obj['x'],obj['y'],obj['z']]
             # Soften the near field over the luminous area of the shade.
+            fixture = -2 if kind in ('fireplace','stove') else -3 if kind=='candle' else -1
+            bounds = (0.,0.,fixture,radius*min(scale)) if interactive else ()
             yield (*p, (.055+radius*min(scale)*1.75)**2,
-                   *((c/255)**1.45 for c in rgb(color)), .0048*power*watts)
+                   *((c/255)**1.45 for c in rgb(color)), .0048*power*watts, *bounds)
 
 
-def raster(image, items, view, room, selected, plan=False):
+def raster(image, items, view, room, selected, plan=False, cache=None, motion=False, mask=None):
     a,b = math.radians(room['azimuth']), math.radians(room['altitude'])
     sun = [math.cos(a)*math.cos(b),math.sin(a)*math.cos(b),math.sin(b)]
     warmth = room['warmth']
@@ -756,33 +1076,63 @@ def raster(image, items, view, room, selected, plan=False):
     import room_outside
     direct,sky=room_outside.weather_light(room)
     ambient = 1.15 if plan else .5+.32*room['ambient']+.21*room['daylight']*sky
+    if _renderer().interactive and not plan:
+        # Dark walls return less light to shadowed surfaces. A softly lit
+        # ceiling and window sky supply the remaining indirect illumination.
+        r,g,b = rgb(room['wall'])
+        reflectance = (.25*r+.63*g+.12*b)/255
+        ambient = (.28+.43*reflectance)*math.sqrt(room['ambient']) + .23*reflectance*math.sqrt(room['daylight']*sky)
+        if not view.perspective:
+            ambient = max(.76,ambient)
+        light = [.81+.42*warmth,1.-.30*warmth,1.17-.76*warmth]
+    if not plan:
+        light=room_sky.light_color(room,light,direct=True)
     args = np.array([*view.eye,*view.right,*view.up,*view.front,view.scale,view.perspective,
                      ambient,1 if plan else 2**(.45*room['exposure']),*sun,
                      .12 if plan else room['sun']*.37*direct,*light],np.float32)
-    mesh = np.ascontiguousarray(np.concatenate(items),np.float32)
-    if mesh.shape[1]!=18 or len(args)!=23 or not np.isfinite(args).all():
+    if len(args)!=23 or not np.isfinite(args).all():
         raise ValueError('Invalid projection.')
     ids = np.empty((image.height(),image.width()),np.int32)
     draw = _renderer()
     extra = ()
+    if not draw.interactive:
+        mesh = np.ascontiguousarray(np.concatenate(items),np.float32)
     if draw.lit:
         # The local frame keeps grain aligned as furniture turns. The inverse
         # scale transforms normals correctly under independent dimension edits.
         frames = np.empty((len(room['objects']),9 if draw.scene else 8),np.float32)
         for i,obj in enumerate(room['objects']):
             a = math.radians(obj['angle'])
-            dims = MODELS[obj['kind']][2:5] if obj['kind'] not in ('pillow','glb') else None
-            inverse = [v/obj[k] for k,v in zip('wdh',dims)] if dims else (1.,1.,1.)
+            inverse = [v/obj[k] for k,v in zip('wdh',local_dimensions(obj))]
             frames[i,:8] = obj['x'],obj['y'],obj['z'],math.cos(a),math.sin(a),*inverse
             if draw.scene:
                 frames[i,8] = obj.get('support',(-1,))[0] if obj['kind']!='pillow' else -1
         extra = len(frames),frames.ctypes.data
         if draw.scene:
-            sources = [] if plan else list(_lights(room, room['daylight']*sky))
-            lights = np.asarray(sources, np.float32).reshape(-1, 8)
+            sources = [] if plan else list(_lights(room, room['daylight']*sky, draw.interactive))
+            lights = np.asarray(sources, np.float32).reshape(-1, 12 if draw.interactive else 8)
             extra += len(lights), lights.ctypes.data
+            if draw.interactive:
+                from room_prints import print_set
+                prints = print_set(room)
+                # Projection, camera and local light levels do not move shadow casters.
+                key = (plan, args[16:19].tobytes(), bool(args[19]), frames.tobytes())
+                scene = cache.scene if isinstance(cache,ViewCache) else None
+                if scene is None or not scene.matches(items,key):
+                    scene = _Prepared(items,key,args,frames,draw)
+                    if isinstance(cache,ViewCache):
+                        cache.scene = scene
+                mesh = scene.mesh
+                if mask is not None:
+                    mask = np.asarray(mask,dtype=np.uint8)
+                # Only the optional idle pass is interruptible. Still exports
+                # and frames used for picking must always finish.
+                quality = -1 if getattr(cache,'refining',False) else int(motion)
+                extra += scene.handle, ctypes.byref(prints), quality, (mask.ctypes.data if mask is not None else None)
     else:
         mesh = np.ascontiguousarray(mesh[:,:14])  # Earlier Windows DLLs
-    draw(image.width(),image.height(),args.ctypes.data,len(mesh),mesh.ctypes.data,selected,
-         np.frombuffer(image.bits(),np.uint8).ctypes.data,ids.ctypes.data,*extra)
+    status = draw(image.width(),image.height(),args.ctypes.data,len(mesh),mesh.ctypes.data,selected,
+                  np.frombuffer(image.bits(),np.uint8).ctypes.data,ids.ctypes.data,*extra)
+    if draw.interactive and status!=1:
+        raise RuntimeError('Refinement canceled.' if status==-1 else 'Could not draw the room at this resolution.')
     return image,ids

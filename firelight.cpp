@@ -5,6 +5,7 @@
 #include "hearth.hpp"
 #include "smoke.hpp"
 #include "flight.hpp"
+#include "atelier.hpp"
 #include <cstring>
 #ifdef _WIN32
 #include "windows/keep_filter.hpp"
@@ -218,7 +219,8 @@ struct Light {
 struct Effect {
     Frame defaults;
     sky::Flight flight;
-    bool airborne=false;
+    bool airborne=false, object=false;
+    atelier::Animation animation;
     Score score;
     Layer layer;
     Light lighting;
@@ -264,8 +266,13 @@ struct Effect {
     bool setup(const char *param) {
         name=param;
         airborne=!name.empty() && name.front()=='s';
-        if (name.size()<=size_t(airborne) || name.size()>10 ||
-            name.find_first_not_of("0123456789",airborne)!=std::string::npos) return false;
+        object=!name.empty() && name.front()=='a';
+        if (name.size()<=size_t(airborne || object) || name.size()>10 ||
+            name.find_first_not_of("0123456789",airborne || object)!=std::string::npos) return false;
+        if (object) {
+            std::ifstream in("object-"+name.substr(1)+".scene");
+            return animation.read(in);
+        }
         if (airborne) {
             std::ifstream in("sky-"+name.substr(1)+".scene");
             return flight.read(in);
@@ -331,6 +338,10 @@ struct Effect {
         if (!ready || (live && !controls())) return;
         Frame f=defaults;
         f.pixels=pixels;
+        if (object) {
+            animation.draw(pixels,f.w,f.h,time);
+            return;
+        }
         if (airborne) {
             flight.apply(f,time);
             return;
@@ -396,6 +407,14 @@ struct Effect {
 extern "C" {
 // The editor supplies its premultiplied square directly, without a second
 // FFmpeg process or any temporary files on the UI thread.
+bool object_frame(const char *score, Pixel *pixels, int w, int h) {
+    std::istringstream in(score);
+    atelier::Animation animation;
+    if (!animation.read(in)) return false;
+    animation.draw(pixels,w,h,0);
+    return true;
+}
+
 bool hearth_poster(Pixel *out, int width, const Pixel *logs, const Pixel *coals, const char *settings) {
     std::istringstream in(settings);
     firelight::Effect fx(width,width);

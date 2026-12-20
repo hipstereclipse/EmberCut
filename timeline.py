@@ -1,6 +1,7 @@
 """Time-scaled clip strips with direct manipulation, thumbnails and waveform envelopes."""
 from __future__ import annotations
 import atexit, math, subprocess, copy
+from bisect import bisect_left, bisect_right
 import numpy as np
 from PySide6.QtGui import QImage, QPainter, QFont, QPen, QPolygonF, QLinearGradient
 from PySide6.QtCore import Qt, Signal, QRect, QRectF, QPointF, QTimer
@@ -10,6 +11,7 @@ from util import TRACKS
 import engine
 import scenery
 import media_runtime
+import prop_cues
 import behavior
 import flight
 import transitions
@@ -84,6 +86,27 @@ def preview_data(c,job=None):
             peaks.extend(np.maximum.reduceat(block,np.arange(0,len(block),step)).tolist())
     maximum=max(peaks,default=1) or 1
     return ([(x/maximum)**.62 for x in peaks],period)
+
+
+class _Spans:
+    """Index time ranges by lane. Prefix maxima retain overlapping long clips."""
+    def __init__(self, spans):
+        self.lanes = {}
+        for track, start, end, index in sorted(spans):
+            starts, latest, items = self.lanes.setdefault(track, ([], [], []))
+            starts.append(start)
+            latest.append(max(latest[-1], end) if latest else end)
+            items.append((end, index))
+
+    def between(self, left, right):
+        hits = []
+        for starts, latest, items in self.lanes.values():
+            lo, hi = bisect_left(latest, left), bisect_right(starts, right)
+            hits.extend(i for end, i in items[lo:hi] if end >= left)
+        # Project order is stacking order, independent of time or lane.
+        return sorted(hits)
+
+
 class Timeline(QWidget):
     seek=Signal(float)
     selected=Signal(int)
@@ -91,6 +114,9 @@ class Timeline(QWidget):
     changed=Signal(dict)
     drop=Signal(list,str,float)
     command=Signal(str)
+    zoomChanged=Signal(int)
+    triggerCue=Signal(str,float)
+    editCue=Signal(float)
     left=112
     top=27
     def __init__(self):
@@ -100,6 +126,7 @@ class Timeline(QWidget):
         self.snap=True
         self.drag=None
         self.zoom=1.
+        self.zoom_level=0
         self.cache={}
         self.jobs={}
         self.setMouseTracking(True)
@@ -109,14 +136,36 @@ class Timeline(QWidget):
         self.scroll.valueChanged.connect(self.update)
         self.setFocusPolicy(Qt.StrongFocus)
         self.p={'clips':[],'mix':{},'markers':[]}
-        self.joins={}
-        self.incoming={}
+        self.index_clips()
+        self.update_joins()
+    def index_clips(self):
+        self.duration=engine.length(self.p)
+        self.markers=sorted(self.p['markers'])
+        self.fps=int(self.p.get('fps',24))
+        self.has_transitions=any(c.get('transition') for c in self.p['clips'])
+        self.clips=_Spans((c['track'], c['start'], c['start']+c['duration'], i)
+                          for i,c in enumerate(self.p['clips']))
+    def clip_window(self,left,right):
+        # A strip can be wider than its real duration at overview scale.
+        indices=self.clips.between(self.time_at(left-5),self.time_at(right+1))
+        if self.drag and self.drag[1]!='seek' and self.sel not in indices:
+            # Only the moving clip can have left its original indexed range.
+            indices.append(self.sel)
+            indices.sort()
+        return indices
     def update_joins(self):
         self.joins=transitions.joins(self.p)
         self.incoming={j.right:j for j in self.joins.values()}
+        self.cuts=_Spans((self.p['clips'][i]['track'], j.cut-j.half, j.cut+j.half, i)
+                         for i,j in self.joins.items())
+    def join_window(self,left,right):
+        for i in self.cuts.between(self.time_at(left-11),self.time_at(right+11)):
+            yield self.joins[i]
     def load(self,p,index):
+        self.drag=None
         self.p=p
         self.sel=index
+        self.index_clips()
         self.update_joins()
         sources={(c['path'],c['track'][0]):c for c in p['clips'] if c['track']!='T1'}
         for key in self.jobs.keys()-sources.keys():
@@ -141,8 +190,9 @@ class Timeline(QWidget):
         if key[1]=='V':self.pictureReady.emit(key)
         self.update()
     def layout_tracks(self):
-        self.span=max(10,engine.length(self.p))
+        self.span=max(10,self.duration)
         self.scale=max(.0001,(self.width()-self.left-25)*self.zoom/self.span)
+        self.frame_grid=self.scale>=max(84,4*self.fps)
         self.scroll.setVisible(self.zoom>1)
         self.scroll.setGeometry(self.left,self.height()-9,self.width()-self.left,9)
         self.scroll.setPageStep(max(1,self.width()-self.left))
@@ -154,12 +204,14 @@ class Timeline(QWidget):
         self.strips={}
         self.flights={}
         ends=[]
-        for i,c in sorted(enumerate(self.p['clips']),key=lambda pair:pair[1]['start']):
-            if c['track']!='T1':continue
-            strip=next((j for j,end in enumerate(ends) if end<=c['start']),len(ends))
+        overlays=((i,c) for i,c in enumerate(self.p['clips']) if c['track']=='T1')
+        for i,c in sorted(overlays,key=lambda pair:pair[1]['start']):
+            # The fourth strip holds all overflow, so even thousands of
+            # simultaneous layers require at most four comparisons each.
+            strip=next((j for j,end in enumerate(ends) if end<=c['start']),min(3,len(ends)))
             if strip==len(ends):ends.append(0)
             ends[strip]=c['start']+c['duration']
-            self.strips[i]=min(3,strip)
+            self.strips[i]=strip
             if flight.enabled(c):
                 self.flights[i]=flight_bars(c,self.scale)
         self.depth=max(1,min(4,len(ends)))
@@ -172,12 +224,43 @@ class Timeline(QWidget):
             n=y+(self.height()-self.top-(10 if self.zoom>1 else 1))*weight/sum(weights)
             self.rows[track]=(round(y),round(n-y))
             y=n
-    def resizeEvent(self,e):self.layout_tracks()
-    def set_zoom(self,z):
+    def resizeEvent(self,e):
+        # Preserve the left edge when resizing a zoomed timeline.
+        left=self.time_at(self.left) if hasattr(self,'scale') else 0.
+        self.layout_tracks()
+        self.scroll.setValue(round(self.scale*left))
+    def set_zoom(self,z,anchor=None):
+        z=max(0,min(260,z))
+        if self.zoom_level==z:return
+        self.zoom_level=z
+        if anchor is None:
+            at,offset=self.t,(self.width()-self.left)/2
+        else:
+            at,offset=self.time_at(anchor),anchor-self.left
         self.zoom=2**(z/20)
         self.layout_tracks()
-        self.scroll.setValue(int(self.scale*self.t-(self.width()-self.left)/2))
+        self.scroll.setValue(round(self.scale*at-offset))
+        self.zoomChanged.emit(z)
         self.update()
+    def wheelEvent(self,event):
+        if self.drag:
+            event.ignore()
+            return
+        pixels=event.pixelDelta()
+        angle=event.angleDelta()
+        if event.modifiers() & Qt.ControlModifier:
+            delta=angle.y() or angle.x() or pixels.y() or pixels.x()
+            if delta:
+                step=max(1,round(abs(delta)/12))
+                x=max(self.left,min(self.width()-25,event.position().x()))
+                self.set_zoom(self.zoom_level+(step if delta>0 else -step),x)
+        elif self.scroll.maximum():
+            delta=pixels.x() or pixels.y() or round((angle.x() or angle.y())*.8)
+            self.scroll.setValue(self.scroll.value()-delta)
+        else:
+            event.ignore()
+            return
+        event.accept()
     def playhead(self,t):
         previous=self.xpos(self.t)
         self.t=t
@@ -199,28 +282,56 @@ class Timeline(QWidget):
             h=round(h/self.depth)
         return QRect(self.xpos(c['start']),y+2,max(5,round(c['duration']*self.scale)),max(10,h-4))
     def clips_at(self,pos):
-        for i in reversed(range(len(self.p['clips']))):
+        if pos.x()<self.left or pos.y()<self.top:return
+        for i in reversed(self.clip_window(pos.x(),pos.x())):
             r=self.rect_for(self.p['clips'][i],i)
             if r.contains(pos):yield i,r
     def hit(self,pos):
         for i,r in self.clips_at(pos):
-            return i,'left' if pos.x()<=r.left()+5 else 'right' if pos.x()>=r.right()-5 else 'move'
+            # Keep a move target between both trim handles even at fit scale.
+            grip=min(6,max(1,(r.width()-3)//2))
+            return i,'left' if pos.x()<r.left()+grip else 'right' if pos.x()>r.right()-grip else 'move'
         return -1,'seek'
     def join_at(self,pt):
         track=self.track_at(pt.y())
         if track not in ('V1','V2') or pt.x()<self.left:return
-        return min((j for i,j in self.joins.items() if self.p['clips'][i]['track']==track
+        return min((j for j in self.join_window(pt.x(),pt.x()) if self.p['clips'][j.left]['track']==track
                     and abs(self.xpos(j.cut)-pt.x())<=(self.join_width(j) if j.settings else 5)),
                    key=lambda j:abs(self.xpos(j.cut)-pt.x()),default=None)
     def join_width(self,j):
         return max(min(10,round(j.maximum*self.scale/2)),round(j.half*self.scale),2)
-    def paint_joins(self,p):
-        for i,j in self.joins.items():
+    def cue_bars(self,c):
+        for a,b,row in prop_cues.sections(c):
+            x=self.xpos(a)
+            if x>=self.width():break
+            stop=max(x+3,self.xpos(b))
+            if stop>=self.left:yield x,stop,row
+    def cue_at(self,index,pt):
+        if index<0:return
+        clip=self.p['clips'][index]
+        if not clip.get('cues') or not prop_cues.enabled(clip):return
+        rect=self.rect_for(clip,index)
+        if not rect.contains(pt) or pt.y()<rect.bottom()-min(12,rect.height()//2):return
+        # The latest cue is drawn on top of any overlapping earlier cues.
+        return next((row for x,stop,row in reversed(list(self.cue_bars(clip)))
+                     if x-2<=pt.x()<=max(x+6,stop)),None)
+    def paint_cues(self,p,c,r):
+        y=r.bottom()-min(7,r.height()//3)
+        p.setPen(Qt.NoPen)
+        for x,stop,row in self.cue_bars(c):
+            p.fillRect(x,y-2,stop-x,6,QColor('#392e20'))
+            p.fillRect(x,y-1,stop-x,3,QColor(ACCENT))
+            p.setBrush(QColor(INK))
+            p.drawPolygon(QPolygonF([QPointF(x,y),QPointF(x+3,y-4),
+                                     QPointF(x+6,y),QPointF(x+3,y+4)]))
+    def paint_joins(self,p,area):
+        if not self.has_transitions:return
+        for j in self.join_window(area.left(),area.right()):
             if not j.settings:continue
             x=self.xpos(j.cut)
             width=self.join_width(j)
             if x+width<self.left or x-width>self.width():continue
-            lane=self.p['clips'][i]['track']
+            lane=self.p['clips'][j.left]['track']
             y,h=self.rows[lane]
             p.save()
             if self.p['mix'].get(lane,{}).get('off'):p.setOpacity(.4)
@@ -267,21 +378,47 @@ class Timeline(QWidget):
             p.drawText(QRect(37,y,35,h),Qt.AlignVCenter,track)
             name=('mute' if off else 'audio') if k=='A' else ('hide' if off else 'eye')
             icon(name,'#888a90' if off else '#b7b8bc').paint(p,self.left-22-size//2,y+(h-size)//2,size,size)
-    def paint_ruler(self,p):
+    def marker_at(self,pt):
+        if not self.markers or not (13<=pt.y()<self.top and pt.x()>=self.left):return
+        t=self.time_at(pt.x())
+        pos=bisect_left(self.markers,t)
+        near=min(self.markers[max(0,pos-1):pos+1],key=lambda m:abs(m-t))
+        if abs(self.xpos(near)-pt.x())<=6:return near
+    def seek_time(self,pt):
+        marker=self.marker_at(pt)
+        t=self.time_at(pt.x())
+        if marker is not None:t=marker
+        elif self.frame_grid:t=round(t*self.fps)/self.fps
+        return min(self.duration,t)
+    def paint_ruler(self,p,area):
         font=QFont(['Adwaita Mono','Consolas','DejaVu Sans Mono','monospace'])
         font.setPixelSize(11)
         p.setFont(font)
-        steps=(.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,15,20,30,60,120,300,600,1200,1800,3600,7200,21600,43200)
-        interval=next((x for x in steps if x*self.scale>84),43200)
-        minor=interval/5
+        if self.frame_grid:
+            # At editing scale the ticks and seek targets share a frame grid.
+            minor=1/self.fps
+            divisions=next(n for n in range(1,self.fps+1)
+                           if self.fps%n==0 and n*self.scale>=84*self.fps)
+        else:
+            steps=(.5,1,2,5,10,15,20,30,60,120,300,600,1200,1800,3600,7200,21600,43200)
+            interval=next((x for x in steps if x*self.scale>84),43200)
+            divisions=5
+            minor=interval/divisions
+        # Include adjacent labels that can extend into a playhead repaint.
+        left=max(self.left,area.left()-128)
+        right=min(self.width(),area.right()+128)
         label_end=self.left
-        for i in range(int(self.time_at(self.left)/minor),int(self.time_at(self.width())/minor)+1):
+        for i in range(int(self.time_at(left)/minor),int(self.time_at(right)/minor)+1):
             x=self.xpos(i*minor)
-            if i%5==0:
-                p.fillRect(x,self.top,1,self.height(),'#25272c')
-                s=stamp(round(i*minor))
+            if i%divisions==0:
+                if not self.frame_grid or i%self.fps==0:
+                    p.fillRect(x,self.top,1,self.height(),'#25272c')
+                if self.frame_grid:
+                    s=stamp(i/self.fps,self.fps)
+                else:
+                    s=stamp(i*minor)
+                    if interval<1:s+=('.5' if (i//divisions)%2 else '.0')
                 if self.span<3600:s=s[3:]
-                if interval<1:s=f'{i*minor:.3f}' if interval<.01 else f'{i*minor:.2f}'
                 width=p.fontMetrics().horizontalAdvance(s)
                 pos=min(x+5,self.width()-width-6)
                 if pos>=label_end:
@@ -301,16 +438,19 @@ class Timeline(QWidget):
         self.paint_tracks(p,area)
         p.save()
         p.setClipRect(self.left,0,self.width()-self.left,self.height())
-        self.paint_ruler(p)
+        self.paint_ruler(p,area)
         font=QFont(self.font())
         font.setWeight(QFont.Medium)
-        for i,c in enumerate(self.p['clips']):
+        for i in self.clip_window(area.left(),area.right()):
+            c=self.p['clips'][i]
             k=c['track']
             r=self.rect_for(c,i)
             if r.right()<=self.left or not area.intersects(r):continue
             fg,bg,border=LANES['music' if c.get('playlist') or k=='A3' else k[0]]
             p.save()
             stripe=0
+            timed=c.get('cues') and prop_cues.enabled(c)
+            if timed:stripe=min(10,r.height()//3)
             if i in self.flights or c.get('burn'):
                 stripe=3 if r.height()>=18 else 2
             font.setPixelSize(max(9,min(12,r.height()-4-stripe//2)))
@@ -352,9 +492,12 @@ class Timeline(QWidget):
                 # Mark visible passes on the strip, with the gaps left dark.
                 p.fillRect(r,QColor('#262430'))
                 offset=self.left-self.scroll.value()
-                for a,b in self.flights[i]:
+                bars=self.flights[i]
+                first=max(0,bisect_left(bars,(max(x0,area.left())-offset,))-1)
+                for j in range(first,len(bars)):
+                    a,b=bars[j]
                     x=a+offset
-                    if x>=self.width():break
+                    if x>area.right():break
                     stop=b+offset
                     if stop<x0:continue
                     p.fillRect(x,r.top(),stop-x,r.height(),QColor(bg))
@@ -390,6 +533,7 @@ class Timeline(QWidget):
                     x=self.xpos((t-c.get('offset',0))/c.get('speed',1)+c['start'])
                     if x<r.left() or x>r.right():continue
                     p.drawLine(x,r.top(),x,r.bottom())
+            if timed:self.paint_cues(p,c,r)
             if width and name:
                 end=x0+p.fontMetrics().horizontalAdvance(name)+15
                 height=r.height()-stripe
@@ -415,7 +559,7 @@ class Timeline(QWidget):
                     p.fillRect(x,r.y()+(r.height()-grip)//2,2,grip,ACCENT)
         font.setPixelSize(12)
         p.setFont(font)
-        self.paint_joins(p)
+        self.paint_joins(p,area)
         p.restore()
         x=self.xpos(self.t)
         if x>=self.left:
@@ -424,7 +568,9 @@ class Timeline(QWidget):
             p.setBrush(QColor(ACCENT));p.setPen(Qt.NoPen)
             p.drawPolygon(QPolygonF([QPointF(x-5,15),QPointF(x+6,15),QPointF(x+6,21),
                                      QPointF(x+.5,27),QPointF(x-5,21)]))
-        for m in self.p['markers']:
+        lo=bisect_left(self.markers,self.time_at(area.left()-7))
+        hi=bisect_right(self.markers,self.time_at(area.right()+7))
+        for m in self.markers[lo:hi]:
             at=self.xpos(m)
             if self.left<=at<self.width():
                 if abs(x-at)<=2:
@@ -453,11 +599,23 @@ class Timeline(QWidget):
         if self.p['clips'][index].get('transition'):
             menu.addAction('Remove outgoing transition',lambda:self.command.emit('remove_transition'))
         menu.addSeparator()
+    def cue_menu(self,menu,c):
+        when=self.t
+        trigger=menu.addMenu('Trigger at playhead')
+        trigger.setEnabled(c['start']<=when<c['start']+c['duration'])
+        for state,title in behavior.states(c).items():
+            trigger.addAction(title.replace('&','&&'),lambda checked=False,s=state:self.triggerCue.emit(s,when))
+        menu.addAction('Schedule cues…',lambda:self.command.emit('prop_cues'))
+        starts=[a for a,_,_ in prop_cues.sections(c)]
+        if starts:
+            when_next=next((t for t in starts if t>when+1e-7),starts[0])
+            menu.addAction('Jump to next cue',lambda:self.seek.emit(when_next))
     def mousePressEvent(self,event):
         pt=event.position().toPoint()
         track=self.track_at(pt.y())
+        if event.button() not in (Qt.LeftButton,Qt.RightButton):return
         if pt.x()<self.left:
-            if track:
+            if track and event.button()==Qt.LeftButton:
                 new=copy.deepcopy(self.p)
                 m=new['mix'].setdefault(track,{})
                 m['off']=not m.get('off')
@@ -479,8 +637,15 @@ class Timeline(QWidget):
             if track in ('V1','V2'):
                 self.video_menu(menu,index)
             if track=='T1':
+                if len(hits)>1:
+                    layers=menu.addMenu('Select layer')
+                    for i in hits:
+                        title=self.p['clips'][i]['name'].replace('&','&&')
+                        layers.addAction(f'{i+1}   ·   {title}',lambda checked=False,n=i:self.select_clip(n))
                 menu.addAction('Edit layers…',lambda:self.command.emit('layers'))
                 c=self.p['clips'][index]
+                if prop_cues.enabled(c):
+                    self.cue_menu(menu,c)
                 if flight.enabled(c):
                     menu.addAction('Flight && timing…',lambda:self.command.emit('flight'))
                     visits=flight.visits(c)
@@ -498,8 +663,10 @@ class Timeline(QWidget):
             menu.exec(event.globalPosition().toPoint())
             menu.deleteLater()
             return
+        if event.button()!=Qt.LeftButton:return
         self.drag=(pt,mode,self.p)
-        if mode=='seek':self.seek.emit(min(engine.length(self.p),self.time_at(pt.x())))
+        self.snap_points=None
+        if mode=='seek':self.seek.emit(self.seek_time(pt))
     def mouseDoubleClickEvent(self,event):
         pt=event.position().toPoint()
         join=self.join_at(pt)
@@ -517,35 +684,61 @@ class Timeline(QWidget):
         if index>=0 and self.p['clips'][index]['track']=='T1':
             self.drag=None
             self.selected.emit(index)
-            self.command.emit('layers')
+            cue=self.cue_at(index,pt)
+            if cue:self.editCue.emit(cue['start'])
+            else:self.command.emit('layers')
         else:super().mouseDoubleClickEvent(event)
     def mouseMoveEvent(self,e):
         pt=e.position().toPoint()
         if not self.drag:
-            _,mode=self.hit(pt)
+            index,mode=self.hit(pt)
             join=self.join_at(pt)
             tip=''
-            if join:
+            if pt.y()<self.top and pt.x()>=self.left:
+                marker=self.marker_at(pt)
+                tip=('Marker   ' if marker is not None else '')+stamp(self.seek_time(pt),self.fps)
+                tip+='\nCtrl+wheel   Zoom here   ·   Wheel   Pan\nShift+← / →   Markers   ·   Ctrl+J   Go to timecode'
+            elif join:
                 if join.settings:
                     tip=STYLES[join.settings['kind']]+f"   ·   {join.settings['duration']:.2f} s\n"
                 tip+='Double-click to edit the video transition'
+            elif index>=0 and prop_cues.enabled(self.p['clips'][index]):
+                clip=self.p['clips'][index]
+                cue=self.cue_at(index,pt)
+                if cue:
+                    title=behavior.states(clip)[cue['state']]
+                    length=cue['duration']/clip.get('speed',1)
+                    tip=f'{title}   ·   {length:g} s\nDouble-click to edit this cue'
+                else:tip='Right-click to trigger an animation or schedule cues'
             self.setToolTip(tip)
-            self.setCursor(Qt.SizeHorCursor if mode in ('left','right') else Qt.OpenHandCursor if mode=='move' else Qt.ArrowCursor)
+            self.setCursor(Qt.SizeHorCursor if mode in ('left','right') else Qt.OpenHandCursor if mode=='move'
+                           else Qt.PointingHandCursor if self.marker_at(pt) is not None else Qt.ArrowCursor)
             return
         origin,mode,before=self.drag
         if mode=='seek':
-            self.seek.emit(min(engine.length(self.p),self.time_at(pt.x())))
+            self.seek.emit(self.seek_time(pt))
             return
-        if (pt-origin).manhattanLength()<3:return
-        self.p=copy.deepcopy(before)
-        c=self.p['clips'][self.sel]
+        if (pt-origin).manhattanLength()<3:
+            if self.p is not before:self.restore_drag()
+            return
+        # A drag changes only scalar fields on one clip. Keep every nested
+        # structure read-only until the editor commits a new undo snapshot.
+        self.p=dict(before,clips=before['clips'].copy())
+        c=self.p['clips'][self.sel]=before['clips'][self.sel].copy()
         start=c['start'];end=start+c['duration']
         delta=(pt.x()-origin.x())/self.scale
         fps=before['fps']
-        points=[self.t,0]+self.p['markers']+[v for i,k in enumerate(before['clips']) if i!=self.sel for v in (k['start'],k['start']+k['duration'])]
         def snap(t):
-            near=min(points,key=lambda x:abs(x-t))
-            return near if self.snap and abs(t-near)*self.scale<7 else round(t*fps)/fps
+            if self.snap:
+                if self.snap_points is None:
+                    self.snap_points=sorted([0]+self.markers+[
+                        v for i,k in enumerate(before['clips']) if i!=self.sel
+                        for v in (k['start'],k['start']+k['duration'])])
+                pos=bisect_left(self.snap_points,t)
+                adjacent=self.snap_points[max(0,pos-1):pos+1]
+                near=min([self.t]+adjacent,key=lambda x:abs(x-t))
+                if abs(t-near)*self.scale<7:return near
+            return round(t*fps)/fps
         if mode=='left':
             new=max(0,min(end-1/fps,snap(start+delta)))
             c['start']=new;c['duration']=end-new
@@ -566,12 +759,30 @@ class Timeline(QWidget):
                 c.pop('phase',None);c.pop('phase_length',None)
         if flight.enabled(c):
             self.flights[self.sel]=flight_bars(c,self.scale)
-        if c['track'] in ('V1','V2'):
+        # Plain cuts have no visual until the next hover. Rebuild those once
+        # on release, while keeping actual transitions live during a trim.
+        if c['track'] in ('V1','V2') and self.has_transitions:
             self.update_joins()
         self.update()
+    def restore_drag(self):
+        self.p=self.drag[2]
+        self.update_joins()
+        self.layout_tracks()
+        self.update()
+    def keyPressEvent(self,e):
+        if self.drag and self.drag[1]!='seek' and e.key()==Qt.Key_Escape:
+            self.restore_drag()
+            self.drag=None
+            return
+        super().keyPressEvent(e)
     def mouseReleaseEvent(self,e):
-        if self.drag and self.drag[2]!=self.p:self.changed.emit(self.p)
-        self.drag=None
+        if e.button()!=Qt.LeftButton:return
+        drag,self.drag=self.drag,None
+        if drag and drag[2]!=self.p:
+            self.index_clips()
+            if not self.has_transitions and self.p['clips'][self.sel]['track'].startswith('V'):
+                self.update_joins()
+            self.changed.emit(self.p)
     def dragEnterEvent(self,e):
         if e.mimeData().hasUrls():e.acceptProposedAction()
     def dragMoveEvent(self,e):e.acceptProposedAction()

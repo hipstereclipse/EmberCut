@@ -25,6 +25,48 @@ The gallery contains 66 generated scenes, two classic rooms and four animated vi
 
 Choose **Start blank → Project → Open firelight example** for a 12-second exercise. Use **Ctrl+Shift+S** to keep an editable copy before trying a longer render.
 
+## Place wildlife, plants and trees
+
+Open **New → Layered → Wildlife & gardens** to try a finished example. In any project, open **Props** and search for `wildlife`, `plants` or `trees`. You can also choose **Preview props → Animals** or **Plants & trees** and audition actions before adding the subject.
+
+- **Scene object** places a regular movable layer. **Outside** puts it behind the other objects. Built-in window frames and foreground furniture mask the outside layer. Imported images have no built-in window cutout. Use **Scene object** to place a subject over a photo or an empty background.
+- Drag a subject or change **X** and **Y**. Pull a corner or change **Size** to resize it with its feet, roots or waterline anchored. **Flip** changes the facing direction. After moving, choose **Match light** to sample the local picture again. Use **Light** and **Opacity** to fine-tune the result. **Reset to preset position** returns a misplaced outside subject to the glass.
+- Try a sleeping retriever, red fox, cottontail, red squirrel, doe, robin, owl or mallard. Each has three movements and a still pose. Select **Loop** or **Animation** and choose **Use natural sequence** to mix quiet and active periods. Edit the order, cycles and speed or keep a single action. The original cat retains its four animations.
+- Choose **Season** for a maple, cherry, birch, willow, spruce, lemon, fern, bonsai or lavender. Try **Seasonal drift** on a tree for falling petals, leaves or snow. Use different seasons or motions on neighboring plants.
+- **Play scene** previews the result. The first playback or export of each motion builds a transparent six-second loop in the local cache. **Apply layers** commits the editable stack. Save the project with **Ctrl+S**. The [3D room guide](../ROOMS.md) describes how to place the same new animals and seasonal plants in a 3D view.
+
+The wildlife uses original [AI-assisted cutouts](../wildlife/PROMPTS.txt) with animated joints and contact shadows. The plants use procedural branches and foliage.
+
+## Place and animate catalog objects
+
+Choose **Props** above the timeline, or press **Ctrl+L** and open **Objects**. The shelf adds 520 original designs and variations, rendered from 3D models as transparent layers. You can move, scale and rotate them in the picture. Their camera angle is fixed.
+
+1. Choose a room and a function, or search for a name, material or animation. **Filters** combines color, material and animation. Sort by name, size, recent use, room, function, color or material. Star a favorite on its card and use the star in the toolbar to see saved items.
+2. Drag a card onto the picture to preview its size and place it. Clicking a card adds it at its preset position. The layer starts at the playhead. The triangle on a card previews motion before you add it. With a card focused, press **Space** to preview, **F** to favorite or **Enter** to add.
+3. Match the room using **Light** and **Shadow**. Use **Loop** or **Animation sequence** for a repeating program. **Schedule cues** adds timed changes. Choose **Apply layers** to keep your edits.
+4. To trigger one action, place the playhead inside the object's T1 clip, right-click the clip and choose **Trigger at playhead**. To set a precise start and duration, use **Schedule cues**. An amber bar marks each cue. Double-click it to edit, or use **Jump to next cue**.
+
+Each object has at least three actions and a still pose. A cue overrides the repeating state while leaving any extra movement in place. The most recently started active cue wins. Earlier cues and the underlying loop resume at their current time. One cycle is six seconds at 1× speed. Changing layer speed retimes its cues. Moving, splitting and trimming preserve their positions relative to the original clip. Each object can store up to 256 cues.
+
+For example, place an alarm clock on a shelf and set its loop to **Tick**. Put the playhead at four seconds, choose **Trigger at playhead → Time lapse**, then double-click its bar and set the duration to three seconds. The hands run fast from four to seven seconds. Select **Play scene** to check the result.
+
+## Grade the timeline
+
+Press **Ctrl+Shift+C** or choose **Color** above the viewer. Choose a look, set **Amount**, then tune the light and color controls. Type exact values into the number fields. Double-click a slider to reset it. **Neutral** removes the grade.
+
+- Use **Compare** or **C** and drag the divider. The left side shows the original image. The right side shows the grade. Scrub through other shots without moving the editor playhead.
+- **Waveform** shows the brightness of the graded preview from left to right. **RGB parade** separates red, green and blue. Both sample the 8-bit viewer image, so use them as editing guides.
+- **My looks** stores a named look on this computer. **Export LUT** saves a 33-point RGB `.cube` for other editors. Both work before you apply the grade.
+- **Apply grade** finishes the entire timeline, including titles, transitions and other layers, in one undo step. The grade stays editable in the `.ember` file and carries into playback, thumbnails and export. **Cancel** leaves the timeline unchanged.
+
+## Navigate a long edit
+
+Click the timecode or press **Ctrl+J** to search by clip name, track or marker. Type **00:01:15:08** for a timecode, **90s** for an absolute time or **+12f** to advance twelve frames. Use the arrow keys to choose a result and press **Enter** to jump.
+
+Add a marker with **M**. Click one on the ruler or press **Shift+Left** or **Shift+Right** to jump between them. **Ctrl+wheel** zooms at the pointer. Scroll to pan, use **Backslash** to fit the whole edit and press **Esc** to cancel a clip drag.
+
+Open a recent file from the start screen or **Project → Open recent**. The ten most recent paths stay on this computer. **Clear recent list** keeps the files on disk.
+
 ## Extend a scene to hours
 
 Right-click a video clip on **V1** or **V2** and choose **Extend to X hours…**. Pick a preset or enter the new total in decimal hours. For example, enter **1.5** for a 90-minute scene. Review the resulting scene and timeline lengths, then choose **Extend scene**. The 12-hour timeline limit includes the other clips. **Use remaining time** fills the available space.
@@ -117,6 +159,8 @@ The native renderer uses a separate high-resolution texture for each of the six 
 
 ## Browse the scene collection
 
+The start screen has 72 original scenes and 56 layered arrangements. Choose **Layered** and search for **Snowbound with a book**. Click the sliders icon to try a different view, weather or lighting. Once you place the scene, each object and audio layer stays editable.
+
 Choose **Project menu → Open scene sampler** for twelve four-second shots. Pause at 00:24 to edit the astronomer's tower. Select the room on **V1** to change the view through the windows, or the fire on **T1** to change the wood.
 
 ![Astronomer's tower above the twelve-shot timeline in the scene sampler](sampler.png)
@@ -182,6 +226,8 @@ The flight preview is silent. Return to the main timeline to line up **Low Flyby
 
 ## Layer sounds and arrange songs
 
+Choose **Suggested scores** to audition arrangements for the shot at the playhead. Suggestions depend on your installed music packs. Choose **Tools → YouTube music credits** to [review the track list and timestamps](../YOUTUBE.md#copy-a-music-track-list) for the current edit.
+
 After a full media install, use **Sounds** to search 182 assets by name, artist, collection or genre. The 62 music selections run for over 14 hours. Search “ballads” for six original instrumentals, “journeys” for 20 individual tracks lasting 5–31 minutes or “soundscapes” for new ambience and effects. Choose **Music → Longest** to browse by duration. Click the colored icon to audition, then click again to stop. Use the star to save favorites. The [sound guide](../library/README.md) lists the sources, artists and [terms for each collection](../library/LICENSE.txt).
 
 - **+** on an ambient loop fills the remaining picture from the playhead. Short **Effects** retain their original length. Drag any sound to a specific position on A1–A5 instead. The mixer names are suggestions for organizing a project. All five lanes accept audio.
@@ -223,6 +269,12 @@ These samples can suggest ideas. They cannot show total search demand, changes i
 | Start or last frame | Home / End |
 | Toggle side panels | F |
 | Add or remove a marker | M |
+| Find a clip, marker or frame | Ctrl+J |
+| Jump to previous or next marker | Shift+Left / Right |
+| Zoom at the pointer | Ctrl+wheel |
+| Fit timeline | Backslash |
+| Cancel a clip drag | Esc |
+| Color studio | Ctrl+Shift+C |
 | Split selected clip at playhead | Ctrl+K |
 | Duplicate or remove | Ctrl+D / Delete |
 | Scene layers | Ctrl+L |

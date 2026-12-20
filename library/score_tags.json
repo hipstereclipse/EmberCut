@@ -1,0 +1,472 @@
+{
+  "concert/borodin-nocturne.flac": {
+    "category": "Classical",
+    "moods": [
+      "Dreamy",
+      "Reflective"
+    ]
+  },
+  "ballads/the-last-ferry.flac": {
+    "category": "Folk",
+    "moods": [
+      "Reflective",
+      "Melancholy"
+    ]
+  },
+  "journeys/swan-ride.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Dreamy",
+      "Playful"
+    ]
+  },
+  "sets/winter-carols.flac": {
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Cozy",
+      "Calm"
+    ],
+    "cues": [
+      0.0,
+      189.952979,
+      514.305958,
+      647.786938
+    ]
+  },
+  "atmospheres/dreamscape.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Calm"
+    ]
+  },
+  "ballads/after-closing-time.flac": {
+    "category": "Jazz",
+    "moods": [
+      "Cozy",
+      "Calm"
+    ]
+  },
+  "journeys/inversions-part-1.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Dreamy"
+    ]
+  },
+  "sets/glen.flac": {
+    "category": "Folk",
+    "moods": [
+      "Adventurous",
+      "Playful",
+      "Festive"
+    ],
+    "cues": [
+      0.0,
+      159.568
+    ]
+  },
+  "concert/bach-goldberg-25.flac": {
+    "category": "Piano",
+    "moods": [
+      "Melancholy",
+      "Reflective",
+      "Calm"
+    ]
+  },
+  "sets/coffee.flac": {
+    "category": "Lo-fi",
+    "moods": [
+      "Cozy",
+      "Uplifting"
+    ],
+    "cues": [
+      0.0,
+      189.952979,
+      337.233958
+    ]
+  },
+  "ballads/snow-under-the-eaves.flac": {
+    "category": "Piano",
+    "moods": [
+      "Calm",
+      "Reflective",
+      "Cozy"
+    ]
+  },
+  "ballads/the-solstice-fair.flac": {
+    "category": "Holiday",
+    "moods": [
+      "Playful",
+      "Festive"
+    ]
+  },
+  "ballads/harbor-lights.flac": {
+    "category": "Jazz",
+    "moods": [
+      "Uplifting",
+      "Playful"
+    ]
+  },
+  "ballads/northern-signal.flac": {
+    "category": "Electronic",
+    "moods": [
+      "Dreamy",
+      "Reflective"
+    ]
+  },
+  "journeys/inversions-part-2.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Dramatic"
+    ]
+  },
+  "journeys/a-song-from-the-past.mp3": {
+    "category": "Indie & Rock",
+    "moods": [
+      "Reflective",
+      "Melancholy"
+    ]
+  },
+  "journeys/the-silver-bus.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Dreamy",
+      "Adventurous"
+    ]
+  },
+  "journeys/a-christmas-adventure.mp3": {
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Adventurous",
+      "Playful"
+    ]
+  },
+  "journeys/santa-s-journey.mp3": {
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Uplifting"
+    ]
+  },
+  "journeys/sur-tout-le-trajet.mp3": {
+    "category": "Electronic",
+    "moods": [
+      "Mysterious",
+      "Adventurous"
+    ]
+  },
+  "journeys/sur-tout-le-retour.mp3": {
+    "category": "Electronic",
+    "moods": [
+      "Mysterious",
+      "Dramatic"
+    ]
+  },
+  "journeys/king-numpty-and-his-knights-part-1.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Adventurous",
+      "Playful"
+    ]
+  },
+  "journeys/king-numpty-and-his-knights-part-2.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Adventurous",
+      "Dramatic"
+    ]
+  },
+  "journeys/fading-road.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Reflective",
+      "Dramatic"
+    ]
+  },
+  "journeys/knot.mp3": {
+    "category": "Indie & Rock",
+    "moods": [
+      "Reflective",
+      "Mysterious"
+    ]
+  },
+  "journeys/adventures-with-paddy.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Playful",
+      "Adventurous"
+    ]
+  },
+  "journeys/holdin.mp3": {
+    "category": "Indie & Rock",
+    "moods": [
+      "Cozy",
+      "Reflective"
+    ]
+  },
+  "journeys/pantomime-town.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Playful",
+      "Mysterious"
+    ]
+  },
+  "journeys/across-the-border.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Adventurous",
+      "Dreamy"
+    ]
+  },
+  "journeys/into-the-sunset.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Uplifting"
+    ]
+  },
+  "journeys/unraveling-chords.mp3": {
+    "category": "Indie & Rock",
+    "moods": [
+      "Dramatic",
+      "Mysterious"
+    ]
+  },
+  "journeys/turbochaser.mp3": {
+    "category": "Cinematic",
+    "moods": [
+      "Adventurous",
+      "Dramatic"
+    ]
+  },
+  "sets/autumn.flac": {
+    "category": "Lo-fi",
+    "moods": [
+      "Cozy",
+      "Reflective"
+    ],
+    "cues": [
+      0.0,
+      227.656979,
+      395.457958
+    ]
+  },
+  "sets/night.flac": {
+    "category": "Lo-fi",
+    "moods": [
+      "Calm",
+      "Cozy"
+    ],
+    "cues": [
+      0.0,
+      230.536979,
+      448.568979
+    ]
+  },
+  "sets/neon-carols.flac": {
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Uplifting"
+    ],
+    "cues": [
+      0.0,
+      185.944979,
+      365.889958,
+      501.842938
+    ]
+  },
+  "concert/brahms-poco-allegretto.flac": {
+    "category": "Classical",
+    "moods": [
+      "Melancholy",
+      "Reflective"
+    ]
+  },
+  "concert/dvorak-american-lento.flac": {
+    "category": "Classical",
+    "moods": [
+      "Melancholy",
+      "Reflective"
+    ]
+  },
+  "concert/schubert-andante-845.flac": {
+    "category": "Piano",
+    "moods": [
+      "Calm",
+      "Playful"
+    ]
+  },
+  "concert/mozart-symphony-40.flac": {
+    "category": "Classical",
+    "moods": [
+      "Reflective",
+      "Mysterious"
+    ]
+  },
+  "concert/mozart-andante-cantabile.flac": {
+    "category": "Classical",
+    "moods": [
+      "Calm",
+      "Cozy"
+    ]
+  },
+  "concert/borodin-central-asia.flac": {
+    "category": "Classical",
+    "moods": [
+      "Adventurous",
+      "Dreamy"
+    ]
+  },
+  "concert/mendelssohn-scottish-adagio.flac": {
+    "category": "Classical",
+    "moods": [
+      "Dramatic",
+      "Melancholy"
+    ]
+  },
+  "concert/schubert-adagio-958.flac": {
+    "category": "Piano",
+    "moods": [
+      "Reflective",
+      "Dramatic"
+    ]
+  },
+  "concert/beethoven-quartet-6.flac": {
+    "category": "Classical",
+    "moods": [
+      "Calm",
+      "Reflective"
+    ]
+  },
+  "concert/brahms-symphony-2.flac": {
+    "category": "Classical",
+    "moods": [
+      "Reflective",
+      "Dramatic"
+    ]
+  },
+  "concert/tchaikovsky-pathetique.flac": {
+    "category": "Classical",
+    "moods": [
+      "Melancholy",
+      "Dramatic"
+    ]
+  },
+  "concert/beethoven-eroica.flac": {
+    "category": "Classical",
+    "moods": [
+      "Dramatic",
+      "Melancholy"
+    ]
+  },
+  "atmospheres/cosmic-waves.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Dramatic"
+    ]
+  },
+  "atmospheres/too-brief-a-time-to-be-anything.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Reflective",
+      "Dreamy"
+    ]
+  },
+  "atmospheres/rain-sleep-meditation.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Cozy"
+    ]
+  },
+  "atmospheres/20-minute-meditation-12.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Uplifting"
+    ]
+  },
+  "atmospheres/20-minute-meditation-11.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Reflective",
+      "Melancholy"
+    ]
+  },
+  "atmospheres/20-minute-meditation-7.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Reflective"
+    ]
+  },
+  "atmospheres/20-minute-meditation-8.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Uplifting"
+    ]
+  },
+  "atmospheres/20-minute-meditation-1.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Calm"
+    ]
+  },
+  "atmospheres/20-minute-meditation-6.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Uplifting"
+    ]
+  },
+  "atmospheres/20-minute-meditation-5.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Reflective"
+    ]
+  },
+  "atmospheres/20-minute-meditation-3.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Cozy"
+    ]
+  },
+  "atmospheres/20-minute-meditation-9.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Calm"
+    ]
+  },
+  "atmospheres/20-minute-meditation-10.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Dreamy"
+    ]
+  },
+  "atmospheres/20-minute-meditation-2.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Uplifting",
+      "Dreamy"
+    ]
+  },
+  "atmospheres/20-minute-meditation-4.mp3": {
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Melancholy"
+    ]
+  }
+}

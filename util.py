@@ -13,15 +13,26 @@ def fresh(stem,ext):
     return str(DATA/(slug+' '+uuid.uuid4().hex[:6]+'.'+ext))
 def stock():
     rows=json.loads((LIB/'index.json').read_text(encoding='utf-8'))
+    # Some installations already have extra recordings outside the published packs.
+    extra=LIB/'score_tracks.json'
+    if extra.is_file() and any((LIB/name).is_dir() for name in
+                               ('sessions','minstrels','keyboard','recital','festival','encore')):
+        rows.extend(json.loads(extra.read_text(encoding='utf-8')))
     return [{**r,'path':str(LIB/r['file'])} for r in rows if (LIB/r['file']).is_file()]
 def savejson(path,data):
     path=Path(path)
     path.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile('w',dir=path.parent,delete=False,encoding='utf8') as f:
-        json.dump(data,f,ensure_ascii=False,indent=2,allow_nan=False)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(f.name,path)
+    temporary=None
+    try:
+        with tempfile.NamedTemporaryFile('w',dir=path.parent,delete=False,encoding='utf8') as f:
+            temporary=Path(f.name)
+            json.dump(data,f,ensure_ascii=False,indent=2,allow_nan=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary,path)
+    except Exception:
+        if temporary is not None:temporary.unlink(missing_ok=True)
+        raise
 def baseproject(name='Untitled film'):
     return dict(title=name,width=1920,height=1080,fps=24,quality='High',clips=[],media=[],markers=[],mix={},description='',tags='',prompt='')
 def demo():
@@ -35,7 +46,6 @@ def demo():
         tags='medieval Christmas, fireplace, snowfall, castle ambience, cozy winter, sleep sounds')
     return p
 def loadproject(path):
-    import behavior
     p=baseproject()
     raw=json.loads(Path(path).read_text(encoding='utf-8'))
     if not isinstance(raw,dict) or not isinstance(raw.get('clips'),list):raise ValueError('Select an Embercut project.')
@@ -43,7 +53,7 @@ def loadproject(path):
     # Only the bundled examples have paths relative to their project folder.
     # Normal user projects keep their original absolute-path validation.
     if Path(path).resolve().parent == EXAMPLE:
-        import scenery
+        import behavior, scenery
         artwork = {behavior.surround(key) for key in behavior.MANTELS}
         artwork.update(scene.path for scene in scenery.SCENES)
         artwork.update(scenery.ART / 'decor' / (key + '.png') for key in scenery.DECOR if key)
@@ -59,9 +69,30 @@ def loadproject(path):
         for clip in p['clips']:
             if clip.get('path'):
                 clip['path'] = example_path(clip['path'])
+    return validate_project(p)
+
+def validate_project(p):
+    """Validate and normalize an in-memory project before it reaches the editor."""
+    import behavior
+    if any(type(p.get(key)) is not int for key in ('width','height','fps')):
+        raise ValueError('Invalid video settings.')
+    if not isinstance(p.get('title'),str) or not isinstance(p.get('mix'),dict):
+        raise ValueError('Invalid project title or mixer.')
+    if not isinstance(p.get('markers'),list) or any(type(t) not in (int,float) or not 0<=t<=86400 for t in p['markers']):
+        raise ValueError('Invalid marker position.')
+    if not isinstance(p.get('media'),list) or any(not isinstance(path,str) for path in p['media']):
+        raise ValueError('Invalid media bin.')
+    for track,m in p['mix'].items():
+        if track not in TRACKS or not isinstance(m,dict) or type(m.get('level',1)) not in (int,float) or not math.isfinite(m.get('level',1)):
+            raise ValueError('Invalid mixer track.')
     if not 32<=int(p['width'])<=8192 or not 32<=int(p['height'])<=8192 or not 1<=int(p['fps'])<=60:raise ValueError('Invalid video settings')
+    if 'color_grade' in p:
+        import color_grade
+        color_grade.settings(p['color_grade'])
     for c in p['clips']:
-        if c['track'] not in TRACKS or not (0<=c['start']<=43200 and 0<c['duration']<=43200):raise ValueError('Invalid timeline clip')
+        if not isinstance(c,dict) or not isinstance(c.get('name',''),str):
+            raise ValueError('Invalid timeline clip name.')
+        if c.get('track') not in TRACKS or not (0<=c['start']<=43200 and 0<c['duration']<=43200):raise ValueError('Invalid timeline clip')
         if c.get('layer') and (c['track']!='T1' or c['layer'] not in ('prop','text','image')):
             raise ValueError('Invalid scene layer.')
         if (c['track']!='T1' or c.get('layer')) and not Path(c.get('path','')).is_absolute():raise ValueError('A local media file is required.')

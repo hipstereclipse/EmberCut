@@ -6,6 +6,17 @@ For the medieval Christmas video, disclose AI use if the generated scene looks r
 
 Check [channel verification and upload limits](https://support.google.com/youtube/answer/71673) before sending a long export. Uploads longer than 15 minutes require a verified channel. The maximum is 12 hours or 256 GB, whichever comes first. The uploader checks file size and the duration reported by FFprobe. Even a tiny amount of audio padding can make a file longer than 12 hours.
 
+## Copy a music track list
+
+Choose **Tools → YouTube music credits** for the current edit, or **Credits…** inside **Arrange music** to preview that queue before rendering. In **Publish**, choose **Music credits…** beside **Description**. The list comes from the open project. If you chose a different video file, check that its music matches the edit.
+
+1. Review the timestamps, titles, artists, composers and license names. The list follows audible music on A1–A5. It skips muted placements, silent songs, disabled lanes and library effects. Each song in a themed set has its own timestamp.
+2. By default you get the first pass of each clip, including intentional duplicate entries. **List loop repeats** expands repeated clips on the timeline. An export that repeats the entire film uses the same credits for each pass. **Source links** adds public song and license links below the track list. Long lists can open with links off to fit the description.
+3. Add any required credits for imported audio directly in the preview, including artist, source, license and details of changes as applicable. An imported file may also be narration or an effect. Remove unrelated entries. Review the rights to the recordings before publishing.
+4. **Copy credits** puts the text on the clipboard. **Save .txt…** saves the full list locally. In **Publish**, **Add to description** appends the credits, preserves the existing text and checks the [5,000-character limit](https://support.google.com/youtube/answer/57407?hl=en). None of these actions uploads a video.
+
+Timestamps mark each song's position in the arrangement, adjusted for source trims, playback speed and crossfades. Within a queue they mark the end of the overlap with the previous song. An incoming song may be audible a few seconds earlier. [YouTube chapters](https://support.google.com/youtube/answer/9884579?hl=en) also require a first timestamp of 00:00 and at least three ascending markers at least ten seconds apart. A track list can still be useful if your music starts later or overlaps on several lanes.
+
 ## Upload manually with YouTube Studio
 
 1. Select **Save details…**. A text file is convenient for copying fields into Studio. JSON is available for other tools.

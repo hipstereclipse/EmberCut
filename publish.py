@@ -360,7 +360,8 @@ def combo(options):
 
 
 class PublishDialog(QDialog):
-    def __init__(self, parent, video_path: str, title: str, description: str, tags: str, channel=None):
+    def __init__(self, parent, video_path: str, title: str, description: str, tags: str, channel=None,
+                 project=None):
         super().__init__(parent)
         self.worker = None
         self.channel = channel if channel and channel.can_upload else None
@@ -431,6 +432,12 @@ class PublishDialog(QDialog):
             count = muted("")
             row.addWidget(QLabel(label))
             row.addStretch()
+            if field == self.description and project is not None:
+                self.credits = QPushButton("Music credits…")
+                self.credits.setIcon(icon("Music", "#c4b7d6"))
+                self.credits.setToolTip("Copy or insert the current timeline's music credits")
+                self.credits.clicked.connect(lambda: self.show_credits(project))
+                row.addWidget(self.credits)
             row.addWidget(count)
             left.addLayout(row)
             if field == self.title:
@@ -558,6 +565,11 @@ class PublishDialog(QDialog):
             self.credentials.setText(path)
             self.credentials.setToolTip(path)
             self.message.setText("Ready to review. Choose your channel in the browser after confirming.")
+
+    def show_credits(self, project):
+        from credits_ui import MusicCreditsDialog
+        from util import stock
+        MusicCreditsDialog(self, project, stock(), description=self.description).exec()
 
     def details(self):
         return metadata_for(self.title.text(), self.description.toPlainText(), self.tags.text(),

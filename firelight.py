@@ -150,7 +150,7 @@ def _folder():
     if media_runtime.WINDOWS:
         return media_runtime.BIN
     files = ['firelight.cpp', 'frame.hpp', 'smoke.hpp', 'flame.hpp', 'hearth.hpp', 'blaze.hpp',
-             'flight.hpp', 'meteor.hpp', 'sky_lantern.hpp', 'saucer.hpp']
+             'atelier.hpp', 'kinetics.hpp', 'flight.hpp', 'meteor.hpp', 'sky_lantern.hpp', 'saucer.hpp']
     digest = hashlib.sha256(b''.join((ROOT/name).read_bytes() for name in files)).hexdigest()[:16]
     cache = Path(os.environ.get('XDG_CACHE_HOME') or (Path.home()/'.cache'))
     return cache.absolute()/'Embercut'/('firelight-'+digest)

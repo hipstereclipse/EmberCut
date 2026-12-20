@@ -1,12 +1,12 @@
 # Embercut for Windows
 
-[Download the x64 installer](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/Embercut-Setup-x64.exe) · [Download the matching source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v1.zip) · [Editing guide](guide.md)
+[Download the x64 installer](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v2/Embercut-Setup-x64.exe) · [Download the matching source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v2.zip) · [Editing guide](guide.md)
 
 ## First installation
 
 Use Windows 10 or 11 x64. The single-file installer includes the editor, artwork, examples, Python and compiled renderers. If you downloaded the repository, choose **Extract All**, then run **Install-Embercut.exe** from the extracted root. This smaller installer reads the editor and artwork from the files beside it. Both install the same application under `%LOCALAPPDATA%\Programs\Embercut` for the current Windows account. You can close and delete the download folder once setup finishes.
 
-The installers are unsigned. Open PowerShell in the download folder or extracted source folder. Run the command for your installer and compare the hash with the matching filename in [SHA256SUMS.txt](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/SHA256SUMS.txt) from the [same release](https://github.com/hipstereclipse/EmberCut/releases/tag/rooms-v1).
+The installers are unsigned. Open PowerShell in the download folder or extracted source folder. Run the command for your installer and compare the hash with the matching filename in [SHA256SUMS.txt](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v2/SHA256SUMS.txt) from the [same release](https://github.com/hipstereclipse/EmberCut/releases/tag/rooms-v2).
 
 | Download | PowerShell command |
 | --- | --- |

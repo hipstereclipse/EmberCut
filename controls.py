@@ -1,6 +1,8 @@
 """Clip controls, track mixer, format settings, and rendering progress."""
 from copy import deepcopy
 import os
+from time import monotonic
+from PySide6.QtCore import QTimer
 from pathlib import Path
 from PySide6.QtWidgets import *
 from PySide6.QtCore import Qt,Signal,QUrl,QSignalBlocker
@@ -9,6 +11,8 @@ from style import *
 from util import TRACKS,LIB,stock
 import equalizer
 import flight
+import atelier
+import nature
 import engine
 import scenery
 import transitions
@@ -259,23 +263,43 @@ class Inspector(QWidget):
             if c['layer']=='prop':
                 from props import catalog
                 choices=catalog()
+                animated=atelier.enabled(c)
                 group=next((r['group'] for r in choices if r['id']==c.get('prop')),None)
                 if group:
-                    choices=[r for r in choices if r['group']==group]
+                    choices=[r for r in choices if r['group']==group and (r['id'] in atelier.ITEMS)==animated]
                     pick=combo([r['name'] for r in choices],c['name'])
                     pick.setMinimumWidth(112)
                     pick.setToolTip(c['name'])
-                    row(l,group,pick)
+                    if animated:
+                        self.section(l,group)
+                        pick.setAccessibleName('Object design')
+                        l.addWidget(pick)
+                    else:row(l,group,pick)
                     if hasattr(self.window(),'monitor'):
                         from prop_preview import MenuPreview
                         MenuPreview(pick, self.window().monitor,
                                     lambda i: dict(c,prop=choices[i]['id'],path=choices[i]['path']),
                                     lambda: self.p.get('wind'))
                     pick.currentIndexChanged.connect(lambda i:self.edit.emit('prop',choices[i]['id']))
-                if group in ('Fireplace','Candle'):
+                if nature.placeable(c):
+                    placement=combo(['Scene object','Outside'],'Outside' if nature.outside(c) else 'Scene object')
+                    placement.setAccessibleName('Nature placement')
+                    placement.setToolTip('Outside layers appear through windows and behind the other props.')
+                    placement.activated.connect(lambda i:self.edit.emit('outside',bool(i)))
+                    row(l,'Place',placement)
+                    if nature.seasonal(c['prop']):
+                        season=combo(list(nature.SEASONS.values()),nature.SEASONS.get(c.get('season'),'Summer'))
+                        season.setAccessibleName('Season')
+                        season.activated.connect(lambda i:self.edit.emit('season',list(nature.SEASONS)[i]))
+                        row(l,'Season',season)
+                    adjust('exposure','Light',max(nature.tint(c)),0,1.5)
+                if animated:
+                    l.addWidget(button('Schedule cues…',lambda:self.command.emit('prop_cues'),'ai','marker',
+                                       tip='Trigger animations at specific times on the timeline'))
+                elif group in ('Fireplace','Candle'):
                     l.addWidget(button('Firelight && wind…',lambda:self.command.emit('firelight'),'ai','Wind',
                                        tip='Preview flame, room lighting, smoke and shared wind'))
-                if group=='Fireplace':
+                if group=='Fireplace' and not animated:
                     l.addWidget(button('Mantel, fire && sound…',lambda:self.command.emit('hearth'),'ai','Fire',
                                        tip='Preview mantel designs, flames, sound and logs in this room'))
                     l.addWidget(button('Burn schedule…',lambda:self.command.emit('burn'),'','Fire'))
@@ -353,6 +377,91 @@ class Inspector(QWidget):
 
 FORMATS={'HD  ·  1280 × 720':(1280,720),'Full HD  ·  1920 × 1080':(1920,1080),'QHD  ·  2560 × 1440':(2560,1440),
          'UHD  ·  3840 × 2160':(3840,2160),'Vertical  ·  1080 × 1920':(1080,1920),'Square  ·  1080 × 1080':(1080,1080)}
+
+class ExportProgress(QWidget):
+    """Estimate one stage at a time. Encoding and stream copying run at very different rates."""
+    def __init__(self):
+        super().__init__()
+        self.setObjectName('panel')
+        layout=QVBoxLayout(self)
+        layout.setContentsMargins(14,12,14,12)
+        layout.setSpacing(9)
+        top,header=box(True)
+        self.stage=label('','title')
+        self.percent=label('','time')
+        header.addWidget(self.stage)
+        header.addStretch()
+        header.addWidget(self.percent)
+        layout.addWidget(top)
+        self.bar=QProgressBar()
+        self.bar.setAccessibleName('Export progress')
+        self.bar.setRange(0,1000)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(7)
+        layout.addWidget(self.bar)
+        bottom,detail=box(True)
+        self.elapsed=label('','hint')
+        self.remaining=label('','hint')
+        detail.addWidget(self.elapsed)
+        detail.addStretch()
+        detail.addWidget(self.remaining)
+        layout.addWidget(bottom)
+        self.timer=QTimer(self,interval=1000)
+        self.timer.timeout.connect(self.tick)
+        self.hide()
+
+    def start(self,repeat):
+        self.repeat=repeat
+        self.started=monotonic()
+        self.phase=None
+        self.timer.start()
+        self.advance(0.)
+        self.show()
+
+    def stop(self):
+        self.timer.stop()
+        self.hide()
+
+    def cancelling(self):
+        self.timer.stop()
+        self.stage.setText('Cancelling export…')
+        self.remaining.clear()
+
+    def tick(self):
+        self.elapsed.setText('Elapsed  '+stamp(monotonic()-self.started))
+
+    def advance(self,n):
+        if not self.timer.isActive():return
+        self.bar.setValue(round(n*1000))
+        self.percent.setText(f'{n:.1%}')
+        end=engine.TIMELINE_DONE if self.repeat else 1.
+        if self.repeat and n>=engine.MIX_DONE:
+            phase='Writing MP4'
+            fraction=(n-engine.MIX_DONE)/(1-engine.MIX_DONE)
+        elif self.repeat and n>=end:
+            phase='Encoding audio loop'
+            fraction=(n-end)/(engine.MIX_DONE-end)
+        else:
+            phase='Rendering timeline'
+            fraction=n/end
+        if not n:phase='Preparing timeline…'
+        if fraction>=.995:phase='Finishing MP4…' if not self.repeat or n>=engine.MIX_DONE else 'Finishing stage…'
+        now=monotonic()
+        if self.phase!=phase:
+            self.phase=phase
+            self.stage.setText(phase)
+            self.since,self.baseline=now,fraction
+        self.tick()
+        elapsed=now-self.since
+        done=fraction-self.baseline
+        if elapsed>=3 and done>0 and fraction<.995:
+            seconds=round(elapsed*(1-fraction)/done)
+            estimate='Est. left in stage' if self.repeat else 'Est. remaining'
+            self.remaining.setText(estimate+'  '+stamp(seconds))
+        else:
+            self.remaining.clear()
+
+
 class FormatDialog(QDialog):
     def __init__(self,parent,p,export=False):
         super().__init__(parent)
@@ -383,15 +492,19 @@ class FormatDialog(QDialog):
             self.custom=spin(1,43200,3600,1,0,' seconds');self.custom.hide()
             self.repeat.currentIndexChanged.connect(lambda i:self.custom.setVisible(i==10))
             l.addWidget(self.custom)
-            detail=label('Timeline  '+stamp(engine.length(p))+'     ·     MP4   /   H.264   /   Stereo AAC','muted')
-            l.addWidget(detail)
+            self.duration=engine.length(p)
+            self.summary=label('','muted')
+            self.summary.setWordWrap(True)
+            l.addWidget(self.summary)
+            self.repeat.currentIndexChanged.connect(self.update_summary)
+            self.custom.valueChanged.connect(self.update_summary)
+            self.update_summary()
             if any(c.get('burn') for c in p['clips']):
                 hint=label('Use Timeline only for one burn. Repeating the timeline will restart the fire.','hint')
                 hint.setWordWrap(True)
                 l.addWidget(hint)
-            self.status=label('','hint');self.status.setWordWrap(True);l.addWidget(self.status)
-            self.progress=QProgressBar();self.progress.setRange(0,1000);self.progress.setTextVisible(False)
-            self.progress.hide();l.addWidget(self.progress)
+            self.progress=ExportProgress()
+            l.addWidget(self.progress)
         else:
             self.description=QPlainTextEdit(p.get('description',''))
             self.description.setPlaceholderText('Video description')
@@ -400,13 +513,30 @@ class FormatDialog(QDialog):
             l.addWidget(self.tags)
         self.export=export
         f,b=box(True)
-        b.addStretch();b.addWidget(button('Cancel',self.reject,'flat'))
+        self.cancel_button=button('Cancel',self.reject,'flat')
+        b.addStretch();b.addWidget(self.cancel_button)
         self.run=button('Choose destination…' if export else 'Apply',self.submit,'accent','folder' if export else None)
         b.addWidget(self.run);l.addWidget(f)
+    def target(self):
+        return (0,1800,3600,7200,10800,14400,21600,28800,36000,43200,self.custom.value())[self.repeat.currentIndex()]
+    def update_summary(self):
+        target=self.target()
+        detail='MP4   /   H.264   /   Stereo AAC'
+        if target:
+            mode='Trim to' if target<self.duration else 'Output'
+            detail=f'Timeline  {stamp(self.duration)}     ·     {mode}  {stamp(target)}\n'+detail
+        else:
+            detail='Timeline  '+stamp(self.duration)+'     ·     '+detail
+        self.summary.setText(detail)
     def reject(self):
-        if self.job:self.job.cancel=True;return
+        if self.job:
+            self.job.cancel=True
+            self.cancel_button.setEnabled(False)
+            self.progress.cancelling()
+            return
         super().reject()
     def submit(self):
+        if self.job:return
         w,h=FORMATS[self.shape.currentText()]
         self.project.update(width=w,height=h,title=self.name.text().strip() or 'Untitled film',fps=int(self.rate.currentText()),quality=self.quality.currentText())
         if not self.export:
@@ -419,22 +549,30 @@ class FormatDialog(QDialog):
             file+='.mp4'
             if Path(file).exists():
                 QMessageBox.warning(self,'Destination','That MP4 already exists. Choose another name.');return
-        seconds=[0,1800,3600,7200,10800,14400,21600,28800,36000,43200,self.custom.value()][self.repeat.currentIndex()]
+        seconds=self.target()
         self.output=file
-        self.progress.show()
+        self.summary.setTextFormat(Qt.PlainText)
+        self.summary.setText(self.fontMetrics().elidedText(Path(file).name,Qt.ElideMiddle,self.width()-48))
+        self.summary.setToolTip(file)
+        self.run.hide()
+        self.cancel_button.setText('Cancel export')
+        self.progress.start(bool(seconds))
         for w in [self.name,self.shape,self.rate,self.quality,self.repeat,self.custom,self.run]:w.setEnabled(False)
         self.job=Job(lambda j:engine.render(self.project,file,j.events.progress.emit,lambda:j.cancel,repeat_seconds=seconds))
-        self.job.start(self.finished,self.failed,self.advance)
-    def advance(self,n):
-        self.progress.setValue(round(n*1000))
-        self.status.setText(f'Rendering    {n:.1%}    ·    '+Path(self.output).name)
-    def finished(self,_):
+        self.job.start(self.render_finished,self.failed,self.progress.advance)
+    def render_finished(self,_):
         self.job=None
+        self.progress.stop()
         self.accept()
     def failed(self,msg):
         self.job=None
-        if 'cancel' in msg.lower():self.reject();return
-        QMessageBox.warning(self,'Could not export',msg)
-        self.progress.hide()
-        self.status.setText('')
+        self.output=None
+        self.progress.stop()
+        if msg=='Export cancelled.':self.reject();return
+        self.cancel_button.setEnabled(True)
+        self.run.show()
+        self.cancel_button.setText('Cancel')
+        self.summary.setToolTip('')
+        self.update_summary()
         for w in [self.name,self.shape,self.rate,self.quality,self.repeat,self.custom,self.run]:w.setEnabled(True)
+        QMessageBox.warning(self,'Could not export',msg)

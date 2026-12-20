@@ -1,6 +1,10 @@
 """A data-only scene score. A project cannot supply FFmpeg expressions or scripts."""
 from pathlib import Path
 import math
+try:
+    from . import atelier, nature
+except ImportError:
+    import atelier, nature
 from collections import defaultdict
 
 ROOT=Path(__file__).resolve().parent
@@ -44,6 +48,8 @@ MOTION={'rest':'Stay in place','float':'Rise and settle','sway':'Sway sideways',
         'lift':'Lift and return','pulse':'Breathe light'}
 def states(c):
     key=c.get('prop')
+    if key in nature.ITEMS:return nature.states(key)
+    if key in atelier.ITEMS:return atelier.states(key)
     if key in HEARTHS and not c.get('burn'):return WOOD
     if key=='cat':return CAT
     if key in BOTANICAL:return WIND
@@ -90,6 +96,14 @@ def time_in(c,seconds):
 
 def action_at(c,seconds):
     rows=program(c)
+    if atelier.enabled(c) and c.get('cues'):
+        try:
+            from . import prop_cues
+        except ImportError:
+            import prop_cues
+        cue=prop_cues.active(c,time_in(c,seconds))
+        if cue:
+            rows=[dict(r,state=cue['state']) for r in rows]
     pos=time_in(c,seconds)%(sum(r['cycles'] for r in rows)*6)
     for r in rows:
         pos-=r['cycles']*6
@@ -186,12 +200,16 @@ def instances(c,*,native=False):
     periods=defaultdict(list)
     cursor=0
     for row in rows:
-        key=(row['state'],row['effect'],row['amount'] if row['effect']!='rest' else 0)
+        # The object filter reads all states from one score. Only separate
+        # spatial motions still require different overlay expressions.
+        state=initial(c) if atelier.enabled(c) else row['state']
+        key=(state,row['effect'],row['amount'] if row['effect']!='rest' else 0)
         end=cursor+row['cycles']*6
         periods[key].append((cursor,end))
         cursor=end
     for (state,effect,amount),ranges in periods.items():
         for path,instructions in files(c,dict(state=state),native=native):
             options=dict(instructions,effect=effect,strength=amount/100)
+            if nature.enabled(c):options['nature_state']=state
             if len(periods)>1:options.update(period=total,ranges=ranges)
             yield dict(c,path=path),options

@@ -1,5 +1,6 @@
 """Searchable local assets and circular music sequencing."""
-import math, random, unicodedata
+import math, random, re, unicodedata
+from functools import lru_cache
 from pathlib import Path
 from PySide6.QtCore import QPoint,QTimer,QUrl,QMimeData,QSettings,QSignalBlocker,Signal
 from PySide6.QtGui import QDrag
@@ -10,15 +11,18 @@ from util import stock,fresh
 import engine
 import media_runtime
 import equalizer
+from music_credits import queue_timing
 
 PALETTE={'Effects':('#e4cf97','#383225'),'Fire':('#e4b287','#392e27'),'Wind':('#a7c5dc','#26343e'),
          'Music':('#c4b7d6','#332e3e'),'Ambience':('#8fc5b3','#243734')}
 
 def description(r):
     parts=[r.get('artist'),r.get('genre'),stamp(r['duration'])]
-    return '\n'.join(filter(None,[r['name'],'  ·  '.join(filter(None,parts)),r.get('notes'),
+    tags='  ·  '.join(filter(None,[r.get('category'),*r.get('moods',[])]))
+    return '\n'.join(filter(None,[r['name'],r.get('composer'),r.get('work'),
+        '  ·  '.join(filter(None,parts)),tags,r.get('notes'),
         *[f"  {i+1}. {t['title']}" for i,t in enumerate(r.get('tracks',[]))],
-        r.get('license'),r.get('source')]))
+        r.get('license'),r.get('license_url'),r.get('source')]))
 
 class SeekBar(QSlider):
     """Jump directly to any part of a preview on click or drag."""
@@ -163,7 +167,7 @@ class Rows(QListWidget):
     def add(self,r,listen,place,fave=None,order='',mood=''):
         item=QListWidgetItem()
         item.setData(Qt.UserRole,r)
-        tags=[]
+        tags=music_summary(r,order,mood)
         item.setSizeHint(QSize(172,64 if tags else 51))
         item.setToolTip(description(r)+'\nRight-click for details')
         self.addItem(item)
@@ -240,17 +244,99 @@ class Rows(QListWidget):
         actions.addWidget(add)
         self.setItemWidget(item,w)
 
+@lru_cache(maxsize=8192)
+def plain(s):
+    folded=unicodedata.normalize('NFKD',s.casefold())
+    return ''.join(c for c in folded if not unicodedata.combining(c) and c not in '-‑–—')
+
 def matches(row,text):
     if not text.strip():return True
-    def plain(s):
-        return ''.join(c for c in unicodedata.normalize('NFKD',s.casefold()) if not unicodedata.combining(c)).replace('-','')
-    terms=[row.get(k,'') for k in ('name','kind','genre','composer','work','artist','notes','album','original_title')]
-    terms.extend(t['title'] for t in row.get('tracks',[]))
+    terms=[row.get(k,'') for k in ('name','kind','genre','composer','work','artist','notes','album',
+                                   'original_title','category','license')]
+    terms.extend(row.get('moods',[]))
+    for track in row.get('tracks',[]):
+        terms.extend([track['title'],track.get('album','')])
     if row.get('composer'):terms.append('classical')
+    if row.get('category')=='Lo-fi':terms.append('lofi beats')
     if row.get('kind')=='Fire':terms.append('fireplace crackle wood')
     if row.get('file'):terms.append(Path(row['file']).parent.name)
     haystack=plain(' '.join([*terms,Path(row['path']).stem]))
-    return all(part in haystack for part in plain(text).split())
+    query=re.sub(r'\\blo +fi\\b','lofi',plain(text))
+    return all(part in haystack for part in query.split())
+
+def category(row):
+    return row.get('category') or ('Imported' if row['kind']=='Audio' else row['kind'])
+
+def music_summary(row,order,mood):
+    if not row.get('category'):return []
+    moods=row.get('moods',[])
+    if order=='Mood' and moods:return [moods[0],category(row),*moods[1:]]
+    if mood in moods:moods=[mood,*[m for m in moods if m!=mood]]
+    return [category(row),*moods]
+
+def sort_control(refresh):
+    sort=combo(['Sort by','Title A–Z','Artist','Composer','Category','Mood','Longest','Shortest'])
+    sort.setAccessibleName('Sort results by')
+    sort.setToolTip('Sort results by title, artist, composer, category, first mood or duration')
+    sort.currentIndexChanged.connect(refresh)
+    return sort
+
+def ordered(rows,order):
+    if order=='Sort by':return rows
+    if order in ('Longest','Shortest'):
+        return sorted(rows,key=lambda r:r['duration'],reverse=order=='Longest')
+    def key(r):
+        primary=None
+        if order=='Artist':primary=r.get('artist')
+        elif order=='Composer' and r.get('composer'):
+            # Musopen filenames begin with the work and include the movement
+            # number. The other releases provide their own album track order.
+            primary=plain(r['composer'].split()[-1])
+            release=plain(r.get('artist','')+' '+r.get('album',''))
+            if 'MusopenCollectionAsFlac/' in r.get('source',''):
+                return (False,primary,plain(r['source']))
+            return (False,primary,release,r.get('track_number',0),plain(r['name']))
+        elif order=='Category':primary=category(r)
+        elif order=='Mood' and r.get('moods'):primary=r['moods'][0]
+        return (not primary,plain(primary or ''),plain(r['name']))
+    return sorted(rows,key=key)
+
+class MusicFilters(QWidget):
+    """Classical piano belongs in both the instrument and repertoire filters."""
+    @staticmethod
+    def in_style(row,style):
+        return (category(row)==style
+                or (style=='Classical' and bool(row.get('composer')))
+                or (style=='Piano' and 'piano' in row.get('genre','').lower()))
+    def __init__(self,rows,refresh):
+        super().__init__()
+        layout=QHBoxLayout(self)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(5)
+        categories={category(r) for r in rows if r['kind'] in ('Music','Audio')}
+        moods={m for r in rows for m in r.get('moods',[])}
+        self.category=combo(['All styles',*sorted(categories)])
+        self.mood=combo(['All moods',*sorted(moods)])
+        self.by_category={c:{m for r in rows if self.in_style(r,c) for m in r.get('moods',[])}
+                          for c in categories}
+        self.category.currentIndexChanged.connect(self.available_moods)
+        for control,name in [(self.category,'Music category'),(self.mood,'Music mood')]:
+            control.setAccessibleName(name)
+            control.setStyleSheet('QComboBox {padding-right:13px; padding-left:5px;font-size:12px;}')
+            control.setToolTip(name+' · Choose the first option to clear this filter')
+            control.currentIndexChanged.connect(refresh)
+            layout.addWidget(control,1)
+    def available_moods(self):
+        available=self.by_category.get(self.category.currentText())
+        with QSignalBlocker(self.mood):
+            for i in range(1,self.mood.count()):
+                self.mood.model().item(i).setEnabled(available is None or self.mood.itemText(i) in available)
+            if available is not None and self.mood.currentText() not in available:
+                self.mood.setCurrentIndex(0)
+            self.mood.setEnabled(available is None or bool(available))
+    def accepts(self,r):
+        return ((not self.category.currentIndex() or self.in_style(r,self.category.currentText()))
+                and (not self.mood.currentIndex() or self.mood.currentText() in r.get('moods',[])))
 
 class Library(QWidget):
     add=Signal(dict)
@@ -310,15 +396,16 @@ class Library(QWidget):
         self.search.textChanged.connect(self.refresh)
         l.addWidget(self.search)
         self.filter=combo(['All sounds','Fire','Wind','Music','Ambience','Effects'])
+        self.filter.setAccessibleName('Sound type')
         self.filter.currentIndexChanged.connect(self.refresh)
         options,filters=box(True,gap=5)
         filters.addWidget(self.filter,1)
-        self.longest=button('Longest',None,'tab',tip='Show longest recordings first')
-        self.longest.setCheckable(True)
-        self.longest.toggled.connect(self.refresh)
-        filters.addWidget(self.longest)
+        self.sort=sort_control(self.refresh)
+        filters.addWidget(self.sort,1)
         l.addWidget(options)
         self.options=options
+        self.music=MusicFilters(self.stock,self.refresh)
+        l.addWidget(self.music)
         self.rows=Rows()
         self.rows.itemDoubleClicked.connect(lambda item:self.add.emit(item.data(Qt.UserRole)) if item.data(Qt.UserRole) else None)
         l.addWidget(self.rows,1)
@@ -350,21 +437,28 @@ class Library(QWidget):
         if self.mode=='Scene':
             self.total.setText(f'{self.scene_count} items')
             return
-        old=self.rows.verticalScrollBar().value()
+        old=self.rows.verticalScrollBar().value() if self.sender() is None else 0
         self.rows.clear()
         group=self.filter.currentText()
+        music=self.mode!='Media' and group=='Music'
+        self.music.setVisible(music)
         rows=self.media if self.mode=='Media' else self.stock
-        if self.mode!='Media' and self.longest.isChecked():rows=sorted(rows,key=lambda r:-r['duration'])
-        for r in rows:
-            if self.mode=='Favorites' and r['path'] not in self.fav:continue
-            if self.mode!='Media' and group!='All sounds' and r['kind']!=group:continue
-            if matches(r,self.search.text()):
-                self.rows.add(r,self.preview.emit,self.add.emit,None if self.mode=='Media' else (self.fav,self.toggle))
-        n=self.rows.count()
-        duration=sum(self.rows.item(i).data(Qt.UserRole)['duration'] for i in range(n))
+        order='Sort by' if self.mode=='Media' else self.sort.currentText()
+        text=self.search.text()
+        rows=[r for r in rows if (self.mode!='Favorites' or r['path'] in self.fav)
+              and (self.mode=='Media' or group=='All sounds' or r['kind']==group)
+              and (not music or self.music.accepts(r)) and matches(r,text)]
+        for r in ordered(rows,order):
+            self.rows.add(r,self.preview.emit,self.add.emit,None if self.mode=='Media' else (self.fav,self.toggle),
+                          order,self.music.mood.currentText() if music else '')
+        n=len(rows)
+        duration=sum(r['duration'] for r in rows)
         self.total.setText(f'{n}  ·  {stamp(duration)}' if group in ('Fire','Music') and n else f'{n} items')
         if not n:
-            item=QListWidgetItem('No matches' if self.search.text() else ('Star a sound to save it here' if self.mode=='Favorites' else 'Import files to get started'))
+            message='No matches'
+            if self.mode=='Favorites' and not self.fav:message='Star a sound to save it here'
+            if self.mode=='Media' and not self.media:message='Reading media…' if getattr(self,'scanning',False) else 'Import files to get started'
+            item=QListWidgetItem(message)
             item.setFlags(Qt.NoItemFlags);self.rows.addItem(item)
         self.rows.verticalScrollBar().setValue(old)
     def setmedia(self,rows,scanning=False):
@@ -380,16 +474,17 @@ def song_level(row):
 
 def sequence(rows,fade,job):
     """Crossfade a circular queue. The opening overlap is heard at the end."""
-    lengths=[r['duration'] for r in rows]
     if not rows:raise ValueError('Add at least one track.')
-    fade=min(fade,min(lengths)*.4)
+    fade,starts,cycle=queue_timing(rows,fade)
     args=[media_runtime.tool('ffmpeg'),'-v','error','-nostdin','-filter_complex_threads','2']
     lines=[]
     for i,r in enumerate(rows):
         if not Path(r['path']).is_file():raise ValueError('Missing audio file '+r['path'])
-        args+=['-protocol_whitelist','file,pipe','-i',r['path']]
+        args+=['-threads','1','-protocol_whitelist','file,pipe','-i',r['path']]
         level=song_level(r)
-        chain=['aresample=48000','aformat=sample_fmts=fltp:channel_layouts=stereo',
+        # Some FLACs use just 47 samples per packet. Batch them before the
+        # resampler and EQ. p=0 preserves the exact partial block at the end.
+        chain=['asetnsamples=n=4096:p=0','aresample=48000','aformat=sample_fmts=fltp:channel_layouts=stereo',
                *equalizer.filters(r.get('eq')),f'volume={level}','asetpts=N/SR/TB']
         lines.append(f'[{i}:a:0]'+','.join(chain)+f'[s{i}]')
     if fade:
@@ -406,13 +501,13 @@ def sequence(rows,fade,job):
     lines.append(f'[{last}]alimiter=limit=.96:level=0:latency=1[out]')
     args+=['-filter_complex',';'.join(lines),'-map','[out]','-c:a','flac','-sample_fmt','s32','-bits_per_raw_sample','24',dest]
     try:
-        engine._run(args,None,sum(lengths)-len(rows)*fade,job.events.progress.emit,lambda:job.cancel)
+        engine._run(args,None,cycle,job.events.progress.emit,lambda:job.cancel)
         duration=engine.probe(dest)['duration']
-        if abs(sum(lengths)-len(rows)*fade-duration)>.5:raise ValueError('Unexpected playlist length. Check the source files.')
+        if abs(cycle-duration)>.5:raise ValueError('Unexpected playlist length. Check the source files.')
     except Exception:
         Path(dest).unlink(missing_ok=True)
         raise
-    return dest,duration,[sum(lengths[:i])-i*fade for i in range(1,len(rows))]
+    return dest,duration,starts[1:]
 
 def mix_queue(rows, fade, previous, job):
     """Lane and repeat edits can use the same audio. Check files in the worker."""
@@ -437,34 +532,75 @@ class Playlist(QDialog):
     def __init__(self,parent,rows,transport,seconds,existing=None):
         super().__init__(parent)
         self.setWindowTitle('Embercut   /   Music arrangement')
-        self.resize(882,615)
+        area=self.screen().availableGeometry()
+        self.resize(min(1040,area.width()-24),min(710,area.height()-48))
         self.rows=[r for r in rows if r['kind']=='Music' or r['kind']=='Audio']
         self.player=transport
         self.existing=existing or {}
         self.seconds=max(0,seconds-self.existing.get('start',0))
         self.job=None
         self.clip=None
+        self.previous_queue=None
         l=QVBoxLayout(self)
         l.setContentsMargins(22,22,22,20)
         l.setSpacing(12)
-        l.addWidget(label('Arrange music','head'))
-        l.addWidget(label('Add songs with +, drag to reorder and select a song to adjust its volume and EQ. The queue repeats to fill the picture.','muted'))
+        title,b=box(True)
+        b.addWidget(label('Arrange music','head'))
+        b.addStretch()
+        self.restore=button('Restore queue',self.restore_queue,'flat','undo',
+                            tip='Restore the queue from before the last score change or clear')
+        self.restore.hide()
+        self.blank=button('Start blank',self.start_blank,'','plus',
+                          tip='Clear this draft and pick individual songs')
+        b.addWidget(self.restore)
+        b.addWidget(self.blank)
+        l.addWidget(title)
+        l.addWidget(label('Choose a score or add individual songs. Drag tracks to reorder them and select a track to adjust its volume or EQ.','muted'))
         panel,p=box(True,gap=15)
         l.addWidget(panel,1)
         left,v=box(False,10,6,'panel')
-        p.addWidget(left,1)
+        p.addWidget(left,11)
+        from score_browser import ScoreBrowser
+        self.scores=ScoreBrowser(self.rows,getattr(parent,'p',{}),getattr(parent,'t',0),transport)
+        self.scores.use.connect(self.load_score)
+        tabs,b=box(True,3,3,'rail')
+        self.tabs=QButtonGroup(self)
+        for i,(title,symbol) in enumerate((('Suggested scores','spark'),('Individual songs','Music'))):
+            tab=button(title,style='tab',symbol=symbol)
+            tab.setCheckable(True)
+            self.tabs.addButton(tab,i)
+            b.addWidget(tab,1)
+        tabs.setVisible(bool(self.scores.available))
+        v.addWidget(tabs)
+        self.sources=QStackedWidget()
+        self.sources.addWidget(self.scores)
+        manual,source=box(False,gap=6)
+        self.sources.addWidget(manual)
+        self.tabs.idClicked.connect(self.sources.setCurrentIndex)
+        self.tabs.button(int(bool(existing) or not self.scores.available)).click()
+        v.addWidget(self.sources,1)
+        self.bar=AuditionBar(transport.audition,self.rows)
+        v.addWidget(self.bar)
+        v=source
         self.search=QLineEdit(placeholderText='Search music and imported audio')
         self.search.addAction(icon('search'),QLineEdit.LeadingPosition)
+        self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
         v.addWidget(self.search)
+        options,filters=box(True,gap=5)
+        self.music=MusicFilters(self.rows,self.refresh)
+        self.sort=sort_control(self.refresh)
+        filters.addWidget(self.music,2)
+        filters.addWidget(self.sort,1)
+        v.addWidget(options)
+        self.results=label('','hint')
+        v.addWidget(self.results)
         self.songs=Rows()
         self.songs.itemDoubleClicked.connect(lambda item:self.append(item.data(Qt.UserRole)))
         v.addWidget(self.songs,1)
-        self.bar=AuditionBar(transport.audition,self.rows)
-        v.addWidget(self.bar)
         self.refresh()
         right,v=box(False,10,6,'panel')
-        p.addWidget(right,1)
+        p.addWidget(right,10)
         self.right=right
         self.left=left
         self.queue=QListWidget()
@@ -477,10 +613,25 @@ class Playlist(QDialog):
         header,b=box(True)
         self.count=label('Queue','title')
         b.addWidget(self.count);b.addStretch()
+        self.credits=button('Credits…',self.show_credits,'flat','copy',tip='Preview and copy YouTube credits for this queue')
+        b.addWidget(self.credits)
         b.addWidget(button('Shuffle',self.shuffle,'flat'))
         b.addWidget(tool('bin','Remove selected song',self.remove))
         v.addWidget(header)
         v.addWidget(self.queue,1)
+        self.empty_queue,empty=box(gap=8)
+        empty.addStretch()
+        glyph=label('')
+        glyph.setPixmap(icon('Music','#a89bbc',30).pixmap(30,30))
+        empty.addWidget(glyph,0,Qt.AlignHCenter)
+        empty.addWidget(label('Your queue is empty','title'),0,Qt.AlignHCenter)
+        self.empty_hint=label('','muted')
+        self.empty_hint.setAlignment(Qt.AlignCenter)
+        empty.addWidget(self.empty_hint)
+        empty.addStretch()
+        v.addWidget(self.empty_queue,1)
+        self.sources.currentChanged.connect(self.show_empty_hint)
+        self.show_empty_hint()
         self.volume_row,b=box(True)
         self.volume_row.setEnabled(False)
         b.addWidget(tool('play','Preview the selected song with its volume and EQ',self.preview_song,color='#c4b7d6'))
@@ -506,6 +657,11 @@ class Playlist(QDialog):
         self.fade.setMinimumWidth(74)
         self.fade.valueChanged.connect(self.summarize)
         b.addWidget(self.fade);b.addStretch()
+        b.addWidget(label('Mix','muted'))
+        self.mix_level=spin(0,200,100*self.existing.get('volume',.6),1,1,'%')
+        self.mix_level.setAccessibleName('Music queue volume')
+        self.mix_level.setToolTip('Volume of the complete queue on the timeline')
+        b.addWidget(self.mix_level);b.addStretch()
         b.addWidget(label('Lane','muted'))
         self.lane=combo(['A1','A2','A3','A4','A5'],self.existing.get('track','A3'))
         b.addWidget(self.lane);v.addWidget(r)
@@ -531,10 +687,56 @@ class Playlist(QDialog):
             for r in self.existing.get('playlist',[]):self.append(r,refresh=False)
         self.select_song(self.queue.currentItem())
         self.summarize()
+
+    def show_empty_hint(self):
+        self.empty_hint.setText('Select “Use score” to edit your own copy.' if not self.sources.currentIndex()
+                                else 'Use + to add a song or double-click its title.')
+
+    def remember_queue(self):
+        self.previous_queue=(self.entries(),self.queue.currentRow(),self.fade.value(),self.mix_level.value())
+        self.restore.show()
+
+    def set_queue(self,rows,index,fade,volume):
+        self.player.stop()
+        with QSignalBlocker(self.queue),QSignalBlocker(self.fade):
+            self.queue.clear()
+            for row in rows:self.append(row,refresh=False)
+            self.queue.setCurrentRow(index)
+            self.fade.setValue(fade)
+            self.mix_level.setValue(volume)
+        self.select_song(self.queue.currentItem())
+        self.summarize()
+
+    def load_score(self,score,rows,replace):
+        self.remember_queue()
+        if replace or not self.queue.count():
+            self.set_queue(rows,0,score.fade,100*score.volume)
+        else:
+            self.set_queue(self.entries()+rows,self.queue.count(),self.fade.value(),self.mix_level.value())
+        self.queue.scrollToItem(self.queue.currentItem())
+
+    def restore_queue(self):
+        if self.previous_queue is not None:
+            self.set_queue(*self.previous_queue)
+            self.previous_queue=None
+            self.restore.hide()
+
+    def start_blank(self):
+        if self.queue.count():
+            self.remember_queue()
+            self.set_queue([],-1,2,60)
+        self.tabs.button(1).click()
+        self.search.setFocus()
+
     def refresh(self):
         self.songs.clear()
-        for r in self.rows:
-            if matches(r,self.search.text()):self.songs.add(r,self.player.listen,self.append)
+        order=self.sort.currentText()
+        text=self.search.text()
+        rows=[r for r in self.rows if self.music.accepts(r) and matches(r,text)]
+        for r in ordered(rows,order):
+            self.songs.add(r,self.player.listen,self.append,order=order,mood=self.music.mood.currentText())
+        self.results.setText(f"{len(rows)} {'track' if len(rows)==1 else 'tracks'}  ·  "+
+                             stamp(sum(r['duration'] for r in rows)) if rows else 'No matches')
     def write_song(self,item,r):
         item.setData(Qt.UserRole,r)
         status='   ·   EQ' if equalizer.active(r) else '   ·   EQ off' if r.get('eq') else ''
@@ -591,15 +793,28 @@ class Playlist(QDialog):
         if not self.extend.isChecked():return self.seconds
         if self.align.isChecked():return math.ceil(self.seconds/cycle-1e-8)*cycle
         return max(self.seconds,cycle)
+    def show_credits(self):
+        from credits_ui import MusicCreditsDialog
+        rows=self.entries()
+        if not rows:return
+        fade,starts,cycle=queue_timing(rows,self.fade.value())
+        speed=self.existing.get('speed',1)
+        clip=dict(playlist=rows,track=self.lane.currentText(),crossfade=fade,cuts=starts[1:],
+                  start=self.existing.get('start',0),offset=self.existing.get('offset',0),
+                  speed=speed,duration=self.destination(cycle/speed))
+        MusicCreditsDialog(self,{'clips':[clip]},self.rows,queue=True).exec()
     def summarize(self):
         rows=self.entries()
+        self.scores.queue_state(bool(rows))
+        self.queue.setVisible(bool(rows))
+        self.empty_queue.setVisible(not rows)
+        self.credits.setEnabled(bool(rows))
         if not rows:
             self.count.setText('Queue')
-            self.summary.setText('Choose a song to begin.')
+            self.summary.setText('The queue repeats to fill the picture.')
             self.ok.setEnabled(False)
             return
-        f=min(self.fade.value(),min(r['duration'] for r in rows)*.4)
-        t=sum(r['duration']-f for r in rows)
+        _,_,t=queue_timing(rows,self.fade.value())
         t/=self.existing.get('speed',1)
         dest=self.destination(t)
         self.count.setText(f'{len(rows)} queued')
@@ -625,6 +840,7 @@ class Playlist(QDialog):
     def start(self):
         self.player.stop()
         self.ok.setEnabled(False);self.right.setEnabled(False);self.left.setEnabled(False)
+        self.restore.setEnabled(False);self.blank.setEnabled(False)
         rows=self.entries()
         fade=self.fade.value()
         self.info.setText('Mixing…')
@@ -634,6 +850,7 @@ class Playlist(QDialog):
     def fail(self,msg):
         self.job=None
         self.ok.setEnabled(True);self.right.setEnabled(True);self.left.setEnabled(True)
+        self.restore.setEnabled(True);self.blank.setEnabled(True)
         self.info.setText('')
         if 'cancel' not in msg.lower():QMessageBox.warning(self,'Playlist',msg)
     def finish(self,result):
@@ -642,9 +859,11 @@ class Playlist(QDialog):
         rows=self.entries()
         length/=self.existing.get('speed',1)
         duration=self.destination(length)
-        self.clip=dict(self.existing,path=path,duration=duration,name=f'Music queue  ·  {len(rows)} tracks',playlist=rows,
+        files=tuple(r.get('file') for r in rows)
+        title=next((s.name for s,_ in self.scores.available.values() if s.files==files),'Music queue')
+        self.clip=dict(self.existing,path=path,duration=duration,name=f'{title}  ·  {len(rows)} tracks',playlist=rows,
             crossfade=self.fade.value(),track=self.lane.currentText(),cuts=cuts,start=self.existing.get('start',0),extend=self.extend.isChecked(),
-            align=self.align.isChecked(),volume=self.existing.get('volume',.6))
+            align=self.align.isChecked(),volume=self.mix_level.value()/100)
         if abs(duration/length-round(duration/length))>.00001:
             self.clip.setdefault('fade',min(.6,duration*.1))
         self.accept()

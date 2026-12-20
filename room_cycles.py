@@ -17,12 +17,15 @@ from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import room_data
+import room_life
+import room_coats
 import room_models
 from room_mesh import GENERATORS
 import room_pillows
 import room_throws
 from room_curves import boundary, segments
 from room_data import WOODS
+import room_sky
 from room_shading import material, outside, rgb, weather_light
 
 
@@ -237,18 +240,23 @@ def prototype(*options):
     return collection
 
 
-def furniture(item, room):
+def furniture(item, room, actors):
     kind, power = item['kind'], item['power']
     group = link(kind, None, location=(item['x'], item['y'], item['z']))
     group.rotation_euler.z = radians(item['angle'])
-    if kind == 'glb':
+    if kind in room_life.MODELS:
+        dims=room_models.local_dimensions(item)
+        actor=room_coats.Actor(item,group,link)
+        if room_life.moving(item):
+            actors.append(actor)
+    elif kind == 'glb':
         meshes, dims = glb_meshes(item['path'])
         for mesh in meshes:
             link('Imported', mesh, group)
         if room_throws.sofa(item):
             add_throw(kind,dict(room_models.decor_options(item)),group,source=(meshes,dims))
     else:
-        dims = tuple(item[k] for k in 'wdh') if kind=='pillow' else room_models.MODELS[kind][2:5]
+        dims = room_models.local_dimensions(item)
         options = (kind, item['color'], power if kind in room_models.LIGHTS else 1.,
                    item.get('shelves', 0), item.get('stocked', True),
                    item.get('spin', 0), tuple(item.get('empty', ())),
@@ -273,14 +281,14 @@ def furniture(item, room):
     if kind in ('window', 'glassdoor', 'opening'):
         w, d, h = dims
         if kind != 'opening':
-            wet = room.get('intensity', .6) if room.get('weather') in ('Rain', 'Storm') else 0.
+            wet = room.get('intensity', .6) if room.get('weather') in ('Rain', 'Storm', 'Hurricane') else 0.
             panel([(-w/2, d/2, 0), (w/2, d/2, 0), (w/2, d/2, h), (-w/2, d/2, h)],
                   material('glass', '#fafaff', power=power, wet=wet), group)
         if room['daylight'] and power:
             sky = bpy.data.lights.new('Window light', 'AREA')
             sky.shape = 'RECTANGLE'
             sky.size, sky.size_y = w * .97, h * .97
-            sky.color = (.71, .83, 1.)
+            sky.color = room_sky.light_color(room,(.71,.83,1.))
             # The glass attenuates both this emitter and direct sunlight.
             _, fill = weather_light(room)
             sky.energy = 18 * room['daylight'] * item['w'] * item['h'] * fill
@@ -400,8 +408,12 @@ def build(room):
     panel([(x, y, room['height']) for x, y in reversed(poly)],
           material('ceiling', '#fff5e9', power=room['ambient']))
     walls(room)
+    if extent:=room_life.ground(room):
+        room_coats.yard(extent,panel)
+        room_coats.grass(room,extent,link)
+    actors=[]
     for item in room['objects']:
-        furniture(item, room)
+        furniture(item, room, actors)
     scene.world = bpy.data.worlds.new('Landscape')
     outside(scene.world, room)
     if room['sun']:
@@ -409,13 +421,15 @@ def build(room):
         light.angle = radians(1.2)
         sun_scale, _ = weather_light(room)
         light.energy = 5.8 * room['sun'] * sun_scale
-        light.color = Vector((.71, .85, 1.)).lerp(Vector((1., .56, .24)), room['warmth'])
+        base = Vector((.71, .85, 1.)).lerp(Vector((1., .56, .24)), room['warmth'])
+        light.color = room_sky.light_color(room,base,direct=True)
         az, alt = radians(room['azimuth']), radians(room['altitude'])
         direction = Vector((cos(az)*cos(alt), sin(az)*cos(alt), sin(alt)))
         sun = link('Sun', light)
         sun.rotation_euler = direction.to_track_quat('Z', 'Y').to_euler()
     scene.camera = link('Camera', bpy.data.cameras.new('Lens'))
     aim(scene,room['cameras'][room['active']])
+    return actors
 
 
 def aim(scene, shot):
@@ -458,14 +472,23 @@ def configure_device(cycles):
 
 
 def render(source, output, width, height, samples, *extra):
-    room = room_data.editable(json.loads(Path(source).read_text('utf-8')), files=True)
+    raw = json.loads(Path(source).read_text('utf-8'))
+    # The host validated these layers and baked them into outside.png. Keep
+    # their presence for the transparent film pass without importing Qt here.
+    garden = raw.pop('garden', None)
+    room = room_data.editable(raw, files=True)
+    if garden:
+        room['garden'] = garden
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.render.resolution_x = int(width)
     scene.render.resolution_y = int(height)
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = 'PNG'
-    scene.render.image_settings.color_mode = 'RGB'
+    # Preserve true subpixel visibility, including imported models, glass,
+    # foliage and depth of field, when compositing the moving background.
+    scene.render.film_transparent = room_data.outdoor_plate(room)
+    scene.render.image_settings.color_mode = 'RGBA' if scene.render.film_transparent else 'RGB'
     scene.render.image_settings.compression = 18
     scene.render.filepath = str(Path(output).resolve())
     scene.view_settings.view_transform = 'AgX'
@@ -484,7 +507,17 @@ def render(source, output, width, height, samples, *extra):
     cycles.caustics_reflective = False
     cycles.caustics_refractive = False
     scene.render.use_persistent_data = bool(extra)
-    build(room)
+    actors=build(room)
+    if extra and extra[0]=='--poses':
+        # Keep materials, acceleration structures and the camera alive for
+        # the shot. Publish only complete files to the downstream encoder.
+        for i in range(int(extra[1])):
+            if i:
+                for actor in actors:
+                    actor.pose(i/24.)
+            render_view(cycles)
+            os.replace(output,Path(output).with_name(f'pose-{i}.png'))
+        return
     render_view(cycles)
     for n, index in enumerate(extra, start=1):
         aim(scene,room['cameras'][int(index)])

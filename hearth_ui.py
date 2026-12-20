@@ -362,7 +362,7 @@ class HearthDialog(QDialog):
         layers = [deepcopy(c) for c in self.project['clips'] if c.get('track')=='T1']
         wind = self.project.get('wind')
         self.rendering = self.generation
-        self.job = style.Job(lambda _: paint_layers(self.backdrop, layers, self.seconds, wind))
+        self.job = style.Job(lambda _: paint_layers(self.backdrop, layers, self.seconds, wind, self.room))
         self.job.start(self.painted, self.failed)
 
     def painted(self, image):

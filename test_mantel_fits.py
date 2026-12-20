@@ -46,7 +46,7 @@ class MantelTests(unittest.TestCase):
                 self.assertLess(center.lightness(), 45)
 
     def test_all_surrounds_follow_both_views_and_restore_room_insert(self):
-        photos = [c for c in starters.catalog(True) if c.spec and c.fireplace]
+        photos = [c for c in starters.originals(True) if c.spec and c.fireplace]
         self.assertEqual(sum(c.group=='Wide rooms' for c in photos), 12)
         for card in photos:
             for mirror in (False, True):

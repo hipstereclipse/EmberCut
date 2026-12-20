@@ -18,7 +18,11 @@ from style import ACCENT, Job, box, button, combo, icon, label, line, spin, tool
 from util import savejson
 import room_data as data
 import room_arrange
+import room_balconies
 from room_models import MODELS, LIGHTS, parts
+import room_stairs
+import room_life
+import room_sky
 import room_view
 from room_canvas import Canvas
 import room_render
@@ -48,6 +52,10 @@ def small_text(text):
     return note
 
 
+def camera_label(index,cam):
+    return f"{index+1:02d}   {cam['name']}  ·  {cam['lens']:g} mm"
+
+
 def read_room(parent):
     path,_=QFileDialog.getOpenFileName(parent,'Open editable room','','Embercut rooms (*.emberroom)')
     if path:
@@ -62,6 +70,10 @@ def read_room(parent):
 @lru_cache(maxsize=180)
 def thumbnail(kind,layout=None):
     """Reuse actual model geometry, independent of viewport resolution."""
+    if kind in room_life.MODELS:
+        preview=Path(__file__).resolve().parent/'room_previews'/(kind+'.png')
+        if preview.is_file():
+            return QIcon(str(preview))
     obj = data.model(kind,0,0,z=0)
     size = max(obj['w'],obj['d'],obj['h'])
     room = data.default_room(False)
@@ -75,6 +87,19 @@ def thumbnail(kind,layout=None):
     if layout:
         pillows.arrange(room,0,layout)
     meshes=[room_view.furniture(item,i) for i,item in enumerate(room['objects'])]
+    if kind in room_stairs.MODELS or kind in room_balconies.MODELS or kind=='chandelier' or kind in room_life.MODELS:
+        # Use the projected silhouette. A bounding box leaves too much air
+        # above and below a rake, particularly on the curved flights.
+        yaw={'imperial':-80,'horseshoe':-86,'palace':-76,'quarter':-122,
+             'sweep':-116}.get(kind,-42 if kind in room_stairs.MODELS else -64)
+        view=room_view.Projection(room,'orbit',208,128,yaw,19 if kind in room_stairs.MODELS else 24)
+        points=meshes[0][:,:9].reshape(-1,3)
+        room.update(ambient=2.,exposure=.85,daylight=1.6)
+        view.scale=float('inf')
+        for axis,pixels in ((view.right,196),(view.up,116)):
+            extent=points@axis
+            view.eye+=axis*((extent.max()+extent.min())/2-view.eye@axis)
+            view.scale=min(view.scale,pixels/(extent.max()-extent.min()))
     room_view.raster(image,meshes,view,room,-1)
     return QIcon(QPixmap.fromImage(image))
 
@@ -165,6 +190,10 @@ class RoomBuilder(QDialog):
         self.snap.setChecked(True)
         row.addWidget(self.snap)
         self.canvas=Canvas(self)
+        self.motion=tool('play','Play 3D motion')
+        self.motion.setCheckable(True)
+        self.motion.toggled.connect(self.play_motion)
+        row.addWidget(self.motion)
         self.bend_button=button('Curve',self.curve_mode,'tab',tip='Drag a blue midpoint to curve a wall')
         self.bend_button.setCheckable(True)
         row.addWidget(self.bend_button)
@@ -236,6 +265,10 @@ class RoomBuilder(QDialog):
         self.fire.setToolTip('Loop six seconds of live flame and a crackling recording in visible, front-facing marble hearths. The camera preview is static.')
         self.fire.toggled.connect(lambda on:self.change(lambda r:r.update(fire_loop=on)))
         side.addWidget(self.fire)
+        self.animate_models=QCheckBox('Animate 3D models')
+        self.animate_models.setToolTip('Render every pose with lighting and shadows. Turn off for a still pose at the chosen start time.')
+        self.animate_models.toggled.connect(lambda on:self.change(lambda r:r.update(model_motion=on)))
+        side.addWidget(self.animate_models)
         self.info=small_text('')
         self.quality.currentTextChanged.connect(self.quality_hint)
         self.quality_hint()
@@ -310,11 +343,11 @@ class RoomBuilder(QDialog):
         col.addWidget(label('Furnish','title'))
         self.search=QLineEdit()
         self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText('Find furniture or holidays')
+        self.search.setPlaceholderText('Find objects or holidays')
         self.search.setAccessibleName('Find objects')
         self.search.addAction(icon('search'),QLineEdit.LeadingPosition)
         col.addWidget(self.search)
-        self.group=combo(['All objects','For this room','All holidays',
+        self.group=combo(['All objects','For this room','Animals & plants',*room_life.FAMILIES,'All holidays',
                           *dict.fromkeys(v[1] for v in MODELS.values())])
         self.group.setAccessibleName('Object category')
         col.addWidget(self.group)
@@ -337,12 +370,22 @@ class RoomBuilder(QDialog):
                   'QListWidget::item:selected {border-color:'+ACCENT+';} QListWidget::item:hover {background:#303337;}')
         self.items.setAccessibleName('Built-in objects')
         for kind,(name,group,w,d,h,_) in MODELS.items():
-            item=QListWidgetItem(icon('layers'),name)
+            living=kind in room_life.MODELS
+            caption=room_life.SHORT.get(kind.split('-')[-1],name) if living else name
+            item=QListWidgetItem(thumbnail(kind) if living and
+                    (Path(__file__).resolve().parent/'room_previews'/(kind+'.png')).is_file()
+                    else icon('layers'),caption)
             item.setSizeHint(QSize(108,94))
             item.setData(Qt.UserRole,kind)
             occasions=' · '.join(room_looks.HOLIDAYS.get(kind,()))
             hint = 'Choose pillows before placement or in Object' if kind in room_throws.SOFAS else (
                     'Customize in Object' if kind=='tree' else '')
+            if kind in room_life.MODELS:
+                hint='3D · Click inside or beyond the walls. Set motion and size in Object.'
+            if kind in room_stairs.MODELS:
+                hint='Choose treads, carpet, railing and rise in Object'
+            if kind in room_balconies.MODELS:
+                hint='Add stairs or arrange furniture on the deck in Object'
             item.setToolTip(f'{name} · {w:g} × {d:g} × {h:g} m'+
                             (f'\n{occasions}' if occasions else '')+(f'\n{hint}' if hint else ''))
             self.items.addItem(item)
@@ -377,6 +420,9 @@ class RoomBuilder(QDialog):
         self.icons.start()
 
     def next_icon(self):
+        # Give navigation priority over building the remaining catalogue icons.
+        if self.canvas.is_navigating():
+            return
         item=self.items.item(self.icon_idx)
         if item is None:
             self.icons.stop()
@@ -398,10 +444,27 @@ class RoomBuilder(QDialog):
             tags=room_looks.HOLIDAYS.get(key,())
             aliases='couch sofa throw pillow blanket' if key in room_throws.SOFAS else (
                     'fir pine baubles ornaments lights xmas' if key=='tree' else '')
+            aliases+=' '+room_life.tags(key)
             if key=='pillow':
                 aliases+=' bolster round lumbar square'
+            if key in room_stairs.MODELS:
+                aliases+=' stairs steps staircase carpet runner wood marble railing'
+                aliases+=' '+{'sweep':'curved circular','manor':'straight classic',
+                              'imperial':'split bifurcated curved double sweeping mansion twin',
+                              'horseshoe':'foyer grand mansion double curved sweeping arched estate twin',
+                              'palace':'foyer grand mansion double estate split bifurcated twin marble',
+                              'grand':'straight flared','floating':'straight contemporary',
+                              'switchback':'U shaped half turn','quarter':'L shaped quarter turn',
+                              'well_spiral':'curved helical','spiral':'curved helical'}.get(key,'')
+            if key in room_balconies.MODELS:
+                aliases+=' balcony deck gallery mezzanine railing'
+                aliases+=' '+{'balcony_box':'rectangular small','balcony_loft':'rectangular large',
+                              'balcony_twin':'grand foyer double imperial palace mansion',
+                              'balcony_bow':'curved round semicircle','balcony_bay':'faceted angled'}[key]
             terms=plain(' '.join((name,key,group,aliases,*tags,'holiday holidays' if tags else ''))).replace("'","")
             match=(category in ('All objects',group) or key in suggestions or
+                   (category=='Animals & plants' and key in room_life.MODELS) or
+                   category==room_life.FAMILY.get(key) or
                    (category=='All holidays' and tags and (not occasion or occasion in tags)))
             match=bool(match) and all(q in terms for q in query)
             item.setHidden(not match)
@@ -413,8 +476,18 @@ class RoomBuilder(QDialog):
         self.message.setText(text)
         self.message.setToolTip(text)
 
+    def play_motion(self,enabled):
+        self.canvas.play(enabled)
+        self.motion.setIcon(icon('pause' if enabled else 'play'))
+        title='Stop 3D motion' if enabled else 'Play 3D motion'
+        self.motion.setToolTip(title)
+        self.motion.setAccessibleName(title)
+
     def quality_hint(self):
         samples=QUALITY[self.quality.currentText()]
+        if samples and self.room.get('model_motion',True) and room_life.animated(self.room):
+            self.info.setText('Cycles renders each moving frame. Use Draft for a faster preview.')
+            return
         self.info.setText(f'{self.dimensions[0]} × {self.dimensions[1]}   ·   '+
                           (f'Up to {samples} samples per pixel' if samples else 'Interactive lighting'))
 
@@ -424,6 +497,10 @@ class RoomBuilder(QDialog):
         elif self.canvas.pending and self.canvas.pending['kind']=='pillow':
             self.note('Click to place the pillow on the seat   ·   Esc to cancel' if self.canvas.focus is not None else
                       'Click a sofa or chair to attach the pillow, or click the floor   ·   Esc to cancel')
+        elif self.canvas.inspecting():
+            self.note('Drag to orbit the model   ·   Scroll to zoom   ·   Play to preview motion   ·   Full room to return')
+        elif self.canvas.pending and self.canvas.pending['kind'] in room_life.MODELS and self.canvas.focus is None:
+            self.note('Click a surface, floor or beyond the walls   ·   Scroll out to reach the garden   ·   Esc to cancel')
         elif self.canvas.focus is not None and pillows.seating(self.room['objects'][self.canvas.focus]):
             self.note('Drag a pillow to move it   ·   Ctrl+D to duplicate   ·   Delete to remove   ·   Click Seat for layouts')
         elif self.canvas.focus is not None:
@@ -446,7 +523,7 @@ class RoomBuilder(QDialog):
             self.forward.clear()
             self.clear_photo()
 
-    def change(self,fn,follow=True):
+    def change(self,fn,follow=True,*,refresh=None):
         updated=deepcopy(self.room)
         try:
             fn(updated)
@@ -460,8 +537,26 @@ class RoomBuilder(QDialog):
             return False
         before,self.room=self.room,updated
         self.record(before)
-        self.refresh()
+        (refresh or self.refresh)()
         return True
+
+    def zoom_camera(self,steps):
+        """A lens adjustment leaves the geometry and the other controls intact."""
+        i=self.room['active']
+        current=self.room['cameras'][i]['lens']
+        lens=round(min(180,max(10,current*1.085**steps)),1)
+        if current==lens:
+            return False
+
+        def update_lens():
+            self.undo_btn.setEnabled(True)
+            self.redo_btn.setEnabled(False)
+            self.cameras.setItemText(i,camera_label(i,self.room['cameras'][i]))
+            if self.panel=='Camera':
+                with QSignalBlocker(self.lens_field):
+                    self.lens_field.setValue(lens)
+        return self.change(lambda room:room['cameras'][i].update(lens=lens),
+                           follow=False,refresh=update_lens)
 
     def history(self,source,dest):
         if source:
@@ -540,7 +635,7 @@ class RoomBuilder(QDialog):
     def aim(self):
         if self.change(lambda r:surfaces.camera(r,r['objects'][self.selected],
                        self.dimensions[0]/self.dimensions[1],
-                       self.canvas.level if self.selected==self.canvas.focus else None)):
+                       self.canvas.level if self.selected==self.canvas.focus and not self.canvas.inspecting() else None)):
             self.mode('camera')
 
     def refresh(self):
@@ -550,7 +645,12 @@ class RoomBuilder(QDialog):
             self.selected=-1
         if self.canvas.focus is not None:
             index=self.canvas.focus
-            if index>=len(self.room['objects']) or not surfaces.usable(self.room['objects'][index]):
+            if self.canvas.inspecting():
+                self.base_name.setText(self.room['objects'][index]['name'])
+                self.levels.hide()
+                self.add_pillow.hide()
+                self.seat_button.hide()
+            elif index>=len(self.room['objects']) or not surfaces.usable(self.room['objects'][index]):
                 self.unfocus()
             else:
                 base=self.room['objects'][index]
@@ -570,14 +670,24 @@ class RoomBuilder(QDialog):
         self.undo_btn.setEnabled(bool(self.back))
         self.redo_btn.setEnabled(bool(self.forward))
         self.name.setText(self.room['name'])
+        moving=room_life.animated(self.room)
+        self.motion.setVisible(moving)
+        if not moving:
+            self.motion.setChecked(False)
+        self.animate_models.setVisible(moving)
+        with QSignalBlocker(self.animate_models):
+            self.animate_models.setChecked(self.room.get('model_motion',True))
+        self.quality_hint()
         self.fire.setVisible(any(o['kind']=='fireplace' for o in self.room['objects']))
         with QSignalBlocker(self.fire):
             self.fire.setChecked(self.room.get('fire_loop',False))
         with QSignalBlocker(self.cameras):
             self.cameras.clear()
-            self.cameras.addItems([f"{i+1:02d}   {c['name']}  ·  {c['lens']:g} mm" for i,c in enumerate(self.room['cameras'])])
+            self.cameras.addItems([camera_label(i,c) for i,c in enumerate(self.room['cameras'])])
             self.cameras.setCurrentIndex(self.room['active'])
-        self.floor_info.setText(f"{data.area(room_curves.boundary(self.room)):.1f} m²  ·  {len(self.room['objects'])} objects")
+        count=len(self.room['objects'])
+        self.floor_info.setText(f"{data.area(room_curves.boundary(self.room)):.1f} m²  ·  {count} "+
+                                ('object' if count==1 else 'objects'))
         self.inspect()
         self.canvas.update()
         self.hint()
@@ -597,14 +707,38 @@ class RoomBuilder(QDialog):
     def prepare_model(self,item):
         kind=item.data(Qt.UserRole)
         obj=data.model(kind,0,0)
+        if kind in room_life.MODELS and room_life.MODELS[kind][1]=='Trees':
+            weather=self.room.get('weather')
+            if weather in ('Snow','Blizzard') or self.room['outside']=='snowwood':
+                obj['season']='winter'
+            elif weather=='Falling leaves':
+                obj['season']='autumn'
+            elif weather=='Cherry blossoms' or kind=='botany-cherry':
+                obj['season']='spring'
         if self.group.currentText()=='For this room':
             room_looks.apply({'objects':[obj]},room_looks.ranked(self.room)[0][0],
                              finishes=False,lighting=False)
         if kind in ('balcony','gallery'):
             obj['z']=0 if kind=='balcony' else min(3.25,self.room['height']-1.35)
+        # Leave room for the rail even in a low-ceilinged starter room.
+        if kind in room_stairs.MODELS:
+            obj['h']=max(room_stairs.GUARD+.60,min(obj['h'],self.room['height']-.10))
+        if kind in room_balconies.MODELS:
+            obj['z']=max(0,min(obj['z'],self.room['height']-obj['h']-.10))
+        if kind in (*room_stairs.TWIN,'horseshoe','balcony_twin'):
+            # Leave space for the corresponding upper gallery in smaller rooms.
+            x,y=zip(*room_curves.boundary(self.room))
+            flight='imperial' if kind=='balcony_twin' else kind
+            gallery='balcony_bow' if kind=='horseshoe' else 'balcony_twin'
+            width=max(MODELS[gallery][2],MODELS[flight][2])
+            depth=MODELS[flight][3]+MODELS[gallery][3]
+            scale=min(1.,(max(x)-min(x))/width,(max(y)-min(y))/depth)
+            obj.update(w=obj['w']*scale,d=obj['d']*scale)
         if kind in ('stove','pillar'):
             obj['h']=self.room['height']
-        if kind=='pendant':
+        if kind=='chandelier':
+            obj['h']=min(obj['h'],max(1.52,self.room['height']-2.25))
+        if kind in ('pendant','chandelier'):
             obj['z']=self.room['height']-obj['h']
         if kind in data.OPENINGS:
             obj['h']=min(obj['h'],self.room['height']-obj['z']-.1)
@@ -613,9 +747,11 @@ class RoomBuilder(QDialog):
     def prepare(self,obj):
         obj.pop('support',None)
         obj.pop('bay',None)
+        if self.canvas.inspecting():
+            self.unfocus()
         focused = self.canvas.focus
-        on_deck = focused is not None and self.room['objects'][focused]['kind'] in ('gallery','balcony')
-        if obj['kind'] in (*data.OPENINGS,'gallery','balcony') or (pillows.seating(obj) and not on_deck):
+        on_deck = focused is not None and self.room['objects'][focused]['kind'] in surfaces.DECKS
+        if obj['kind'] in (*data.OPENINGS,*surfaces.DECKS,*room_stairs.MODELS) or (pillows.seating(obj) and not on_deck):
             self.unfocus()
         if self.canvas.mode=='camera':
             self.mode('orbit')
@@ -815,7 +951,7 @@ class RoomBuilder(QDialog):
             w,l=box(True)
             l.addWidget(label(title),1)
             control.setAccessibleName(title)
-            control.setFixedWidth(144)
+            control.setFixedWidth(188 if title in ('View','Sky','Weather') else 144)
             l.addWidget(control)
             col.addWidget(w)
         def target(room):
@@ -827,8 +963,16 @@ class RoomBuilder(QDialog):
         def set_value(key,value):
             def edit(room):
                 v=target(room)
+                if key=='sky':
+                    room_sky.select(room,value)
+                    return
                 if key=='is_sofa' and value:
                     v.pop('loose_pillow',None)
+                if key=='steps' and value is None:
+                    v.pop('steps',None)
+                    return
+                if key=='h' and v.get('kind')=='chandelier' and abs(v['z']+v['h']-room['height'])<.001:
+                    v['z']=max(0.,room['height']-value)
                 v[key]=value
                 if key=='shelves':
                     room_arrange.set_levels(v,int(value))
@@ -846,13 +990,15 @@ class RoomBuilder(QDialog):
             else:
                 self.change(edit)
         def number(title,key,lo,hi,step=.1,digits=2,suffix=' m'):
-            defaults={'incline':0,'tilt':0,'spin':0,'lean':0,'taper':0,'shelves':6,'intensity':.6,'grade':.75}
+            defaults={'phase':0.,'incline':0,'tilt':0,'spin':0,'lean':0,'taper':0,'shelves':6,'intensity':.6,'grade':.75}
             v=target(r).get(key,defaults.get(key))
             w=spin(lo,hi,v,step,digits,suffix)
             row(title,w)
             w.valueChanged.connect(lambda v:set_value(key,v))
+            return w
         def tint(title,key):
-            value=target(r).get(key,pillows.TRIM if key=='trim' else room_throws.COLORS.get(key))
+            value=target(r).get(key,pillows.TRIM if key=='trim' else
+                                room_throws.COLORS.get(key,room_stairs.COLORS.get(key)))
             def pick():
                 chosen=QColorDialog.getColor(QColor(value),self,'Choose finish')
                 if chosen.isValid():
@@ -905,12 +1051,34 @@ class RoomBuilder(QDialog):
             scene=label('')
             scene.setFixedHeight(95)
             scene.setAlignment(Qt.AlignCenter)
-            scene.setPixmap(QPixmap.fromImage(room_view.exterior(r['outside'])).scaled(
+            if data.outdoor_plate(r) and self.canvas.ready:
+                from room_sky_ui import preview
+                image=preview(r,492,190,0)
+            else:
+                image=room_view.exterior(r['outside'])
+            scene.setPixmap(QPixmap.fromImage(image).scaled(
                 246,95,Qt.KeepAspectRatioByExpanding,Qt.SmoothTransformation))
             scene.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
             col.addWidget(scene)
+            choice('Sky','sky',{k:k for k in room_sky.SKIES})
+            col.addWidget(button('Sky && motion…',self.sky_dialog,'ai','spark',
+                                 tip='Preview the sky, place suns and moons and set the passage of time'))
+            col.addWidget(button('3D animals && plants',lambda:self.show_group('Animals & plants'),'ai','plus',
+                                 tip='Choose a model, then click inside or beyond the walls'))
+            col.addWidget(button('Distant plants && wildlife…',lambda:self.sky_dialog(garden=True),'flat',
+                                 tip='Place scenery on the distant panorama'))
+            if any(o['kind'] in room_life.MODELS for o in r['objects']):
+                choice('Ground','yard',room_life.GROUND)
             choice('Weather','weather',{k:k for k in data.WEATHER})
             number('Intensity','intensity',0,1,.05,2,'')
+            if r.get('weather') in data.WEATHER_FIELDS:
+                animate=QCheckBox('Animate weather')
+                animate.setChecked(r.get('weather_loop',False))
+                animate.setToolTip('Add six seconds of looping motion outside the windows on the timeline.')
+                animate.toggled.connect(lambda on:set_value('weather_loop',on))
+                col.addWidget(animate)
+            if room_sky.moving(r):
+                col.addWidget(small_text(f"Sky moves at {room_sky.value(r,'sky_speed'):g}× for the full shot."))
             section('Layout')
             col.addWidget(button('Meridian Library',self.load_library,'','layers'))
             col.addWidget(button('Grand archive',self.load_archive,'','layers'))
@@ -929,6 +1097,91 @@ class RoomBuilder(QDialog):
                 obj=r['objects'][selected]
                 kind=obj['kind']
                 text_field('Object name')
+                stair=kind in room_stairs.MODELS
+                deck=kind in room_balconies.MODELS
+                if kind in room_life.MODELS:
+                    animal=room_life.animal(kind)
+                    section('Outdoor model' if room_life.outside(r,obj) else 'Indoor model')
+                    if animal:
+                        family=room_life.FAMILY[kind]
+                        related=['wildlife-'+k for k in room_life.FAMILIES[family]]
+                        names=[room_life.SHORT.get(k.split('-')[-1],MODELS[k][0]) for k in related]
+                        options=combo(names,names[related.index(kind)])
+                        options.setToolTip(MODELS[kind][0])
+                        row('Breed' if family in ('Cats','Dogs') else 'Animal',options)
+                        def switch(index):
+                            def replace(room):
+                                item=target(room)
+                                room_life.switch(item,related[index])
+                                if 'support' in item:
+                                    surfaces.attach(room,item,*item['support'],item['x'],item['y'],True)
+                            self.change(replace)
+                        options.activated.connect(switch)
+                    else:
+                        choice('Season','season',room_life.SEASONS)
+                    choice('Action' if animal else 'Wind','action',room_life.ACTIONS[kind])
+                    if room_life.moving(obj):
+                        choice('Speed','pace',room_life.SPEEDS)
+                        number('Start at','phase',0,6,.1,2,' s')
+                    dims=MODELS[kind][2:5]
+                    size=spin(max(.1,.1/min(dims)),4000/max(dims),100*obj['h']/dims[2],5,1,' %')
+                    row('Scale',size)
+                    size.valueChanged.connect(lambda v:self.change(lambda room:room_life.resize(target(room),v/100)))
+                    col.addWidget(small_text(' × '.join(f'{obj[k]:.3g}' for k in 'wdh')+' m'))
+                    tint('Color' if animal else 'Trunk' if MODELS[kind][1]=='Trees' else 'Pot','color')
+                    if not self.canvas.inspecting():
+                        col.addWidget(button('Inspect in 3D',self.focus_surface,'ai','expand',
+                                             tip='Orbit this model up close without moving the camera'))
+                if stair or deck:
+                    section('Staircase' if stair else 'Interior balcony')
+                    if stair:
+                        rise=obj['h']-room_stairs.GUARD
+                        control=spin(.60,40-room_stairs.GUARD,rise,.05,3,' m')
+                        row('Rise',control)
+                        control.valueChanged.connect(lambda v:set_value('h',v+room_stairs.GUARD))
+                        automatic=room_stairs.automatic_steps(rise)
+                        count=obj.get('steps',automatic)
+                        choice('Steps','steps',{None:f'Automatic · {automatic}',
+                                                **{i:str(i) for i in range(8,29)}})
+                        level=obj['z']+rise
+                        col.addWidget(small_text(f'Landing at {level:.2f} m   ·   {100*rise/count:.1f} cm per step'))
+                    else:
+                        level=surfaces.heights(obj)[0]
+                        below=level-obj['z']
+                        control=spin(below,40+below,level,.05,3,' m')
+                        row('Deck level',control)
+                        control.valueChanged.connect(lambda v:set_value('z',max(0.,v-below)))
+                    if level+2>r['height']:
+                        col.addWidget(small_text('For more headroom above the landing, raise the ceiling in Room.'))
+                    choice('Wood grain','finish',{k:k.title() for k in data.WOODS})
+                    if obj.get('finish','original')=='original':
+                        tint('Wood color','color')
+                    for key,(title,values) in data.DECOR[kind].items():
+                        if key=='runner_width' and obj.get('runner',data.DECOR[kind]['runner'][1][0])=='None':
+                            continue
+                        choice(title,key,{v:v for v in values})
+                    if stair:
+                        runner=obj.get('runner',data.DECOR[kind]['runner'][1][0])
+                        if runner!='None':
+                            tint('Carpet color','runner_color')
+                            if runner!='Plain velvet':
+                                tint('Border color','runner_trim')
+                    section('Landing')
+                    twin=kind in (*room_stairs.TWIN,'balcony_twin')
+                    candidates=room_balconies.MODELS if stair else room_stairs.MODELS
+                    others={k:v for k,v in candidates.items() if (k in (*room_stairs.TWIN,'balcony_twin'))==twin}
+                    add=combo(['Add matching balcony…' if stair else 'Add staircase…',
+                               *(spec[0] for spec in others.values())])
+                    add.setAccessibleName('Add matching balcony' if stair else 'Add staircase')
+                    add.activated.connect(lambda i:i and self.join_landing(list(others)[i-1]))
+                    col.addWidget(add)
+                    decks=[i for i,o in enumerate(r['objects']) if o['kind'] in others]
+                    if stair and decks:
+                        align=combo(['Fit to balcony…',*(f"{i+1:02d}   {r['objects'][i]['name']}" for i in decks)])
+                        align.setAccessibleName('Fit to balcony')
+                        align.activated.connect(lambda i:i and self.join_landing(None,decks[i-1]))
+                        col.addWidget(align)
+                    col.addWidget(small_text('The pieces stay editable separately. Fit to balcony realigns the stairs after a move.'))
                 if kind=='glb':
                     sofa=QCheckBox('Use as sofa')
                     sofa.setChecked(room_throws.sofa(obj))
@@ -1005,7 +1258,7 @@ class RoomBuilder(QDialog):
                 if kind in data.UPHOLSTERED and kind!='pillow':
                     choice('Upholstery','textile',data.FABRICS)
                     tint('Color','color')
-                if kind!='glb' and any(p[4]=='wood' for p in parts(kind)):
+                if not (stair or deck) and kind!='glb' and any(p[4]=='wood' for p in parts(kind)):
                     choice('Wood','finish',{k:k.title() for k in data.WOODS})
                 if kind in data.SHELVES:
                     section('Bookcase')
@@ -1065,23 +1318,27 @@ class RoomBuilder(QDialog):
                     owner,level=obj['support']
                     col.addWidget(small_text(f"On {r['objects'][owner]['name']}   ·   {obj['z']:.3f} m"))
                     col.addWidget(button('Detach from surface',self.detach,'flat'))
-                else:
+                elif not deck:
                     number('Sill' if kind=='window' else 'Elevation','z',0,40,.05,3)
                 if kind not in data.OPENINGS:
                     number('Rotation','angle',-360,360,5,1,'°')
                 else:
                     col.addWidget(small_text(f"Snapped to wall {obj['wall']+1}. Drag to another wall to reattach."))
-                section('Dimensions')
-                number('Width','w',.001,40,.05,3)
-                if kind not in data.OPENINGS:
-                    number('Depth','d',.001,40,.05,3)
-                number('Loft' if kind=='pillow' else 'Height','h',.001,40,.05,3)
-                if not surfaces.usable(obj) and kind not in data.OPENINGS and kind!='pillow':
+                if kind not in room_life.MODELS:
+                    section('Dimensions')
+                    number('Width','w',.001,40,.05,3)
+                    if kind not in data.OPENINGS:
+                        number('Depth','d',.001,40,.05,3)
+                if kind=='chandelier':
+                    number('Drop','h',.001,40,.05,3)
+                elif not stair and kind not in room_life.MODELS:
+                    number('Loft' if kind=='pillow' else 'Height','h',.001,40,.05,3)
+                if not surfaces.usable(obj) and kind not in data.OPENINGS and kind!='pillow' and not stair and kind not in room_life.MODELS:
                     number('Taper','taper',-.85,1.5,.05,2,'')
                     number('Top offset','lean',-3,3,.02,2)
                 if kind in LIGHTS or kind in ('window','glassdoor'):
                     number('Window light' if kind in ('window','glassdoor') else 'Light output','power',0,3,.1,2,'×')
-                if kind!='glb' and kind not in data.UPHOLSTERED:
+                if kind!='glb' and kind not in data.UPHOLSTERED and not (stair or deck) and kind not in room_life.MODELS:
                     tint('Finish','color')
                 if kind=='glb':
                     col.addWidget(small_text(Path(obj['path']).name+'  ·  Original materials in Cycles'))
@@ -1115,7 +1372,7 @@ class RoomBuilder(QDialog):
             number('Strength','grade',0,1,.05,2,'')
             section('Active camera')
             text_field('Camera name')
-            number('Focal length','lens',10,180,1,1,' mm')
+            self.lens_field=number('Focal length','lens',10,180,1,1,' mm')
             choice('Aperture','aperture',{0:'Deep focus',**{f:f'f/{f}' for f in (1.4,2,2.8,4,5.6,8,11,16)}})
             col.addWidget(small_text('Cycles focuses at the camera target. Lower f-numbers soften the foreground and background.'))
             section('Position')
@@ -1173,6 +1430,36 @@ class RoomBuilder(QDialog):
         item=data.model('balcony',x,y,(obj['angle']+360)%360-180,
                         w=max(3.6,obj['w']+.6),z=obj['z'])
         self.place_object(item,x,y)
+
+    def join_landing(self,kind,index=None):
+        """Match an existing deck or place a complementary piece in one undo step."""
+        selected=self.selected
+        def join(room):
+            item=room['objects'][selected]
+            if kind is not None:
+                style=item.get('railing',data.DECOR[item['kind']]['railing'][1][0])
+                other=data.model(kind,0,0,color=item['color'],finish=item.get('finish','original'),railing=style)
+                room['objects'].append(other)
+            else:
+                other=room['objects'][index]
+            stair,deck=(item,other) if item['kind'] in room_stairs.MODELS else (other,item)
+            surfaces.join_landing(stair,deck,move_stair=kind not in room_balconies.MODELS)
+        self.unfocus()
+        self.cancel_place()
+        if self.change(join):
+            self.select(len(self.room['objects'])-1 if kind is not None else selected)
+
+    def sky_dialog(self,garden=False):
+        from room_sky_ui import SkyDialog
+        dialog=SkyDialog(self,self.room,self.dimensions,self.duration.value(),garden=garden)
+        try:
+            if dialog.exec() and dialog.room!=self.room:
+                def apply(room):
+                    room.clear()
+                    room.update(dialog.room)
+                self.change(apply,follow=False)
+        finally:
+            dialog.deleteLater()
 
     def load_library(self):
         self.record_open(data.library_room())
@@ -1271,6 +1558,7 @@ class RoomBuilder(QDialog):
                 self.note('These shots would exceed the 12-hour limit. Reduce the duration.')
                 return
         self.cancel_place()
+        self.motion.setChecked(False)
         self.controls.setEnabled(False)
         self.progress.setRange(0,0)
         self.progress.show()

@@ -124,6 +124,7 @@ class SceneCard(QPushButton):
     def __init__(self, page, preset, gallery):
         super().__init__(page.shelf)
         self.page, self.preset = page, preset
+        layered = getattr(preset, 'layered', False)
         self.keywords = plain(preset.keywords+' '+preset.key)
         self.setAccessibleName(preset.name)
         self.setAccessibleDescription(preset.group+' · Click to edit this scene')
@@ -142,12 +143,20 @@ class SceneCard(QPushButton):
         self.name = label(preset.name, 'sceneName')
         self.name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         col.addWidget(self.name)
-        col.addWidget(label(preset.group, 'hint'))
+        subtitle = label(preset.group, 'hint')
+        if layered:
+            subtitle.setStyleSheet('color:#d8bc97;')
+            from score_guide import ARRANGEMENTS, PICTURES, playable
+            from score_sets import BY_KEY
+            picks = playable(ARRANGEMENTS.get(preset.key, PICTURES[preset.spec.key]))
+            hint = '\nSuggested score  ·  '+BY_KEY[picks[0]].name if picks else ''
+            self.setToolTip(preset.mix.detail + hint)
+        col.addWidget(subtitle)
         col.addStretch()
         row.addWidget(texts, 1)
         if preset.spec:
             self.customize = tool('controls', 'Preview and customize '+preset.name,
-                                  lambda: gallery(preset.spec))
+                                  lambda: page.studio.customize_preset(preset) if layered else gallery(preset.spec))
             row.addWidget(self.customize)
         layout.addWidget(caption)
         self.star = button('', style='star')
@@ -237,6 +246,9 @@ class SceneStart(QWidget):
         row.addStretch()
         self.restore = button('Restore draft',studio.restore,'flat','undo')
         row.addWidget(self.restore)
+        self.recent = button('Recent',studio.show_recent,'flat','down',tip='Open a recent project')
+        self.recent.setLayoutDirection(Qt.RightToLeft)
+        row.addWidget(self.recent)
         self.open = button('Open project',studio.open,'','folder',tip='Open project   Ctrl+O')
         self.open.setFixedHeight(34)
         row.addWidget(self.open)
@@ -274,16 +286,22 @@ class SceneStart(QWidget):
         layout.addWidget(self.banner)
         # Mix collections on the first screen without changing stable scene IDs.
         presets = catalog(bool(gallery))
-        featured = ('room','atrium','fjord','fjordlodge','study','garden','chalet','tower','cabin','rose',
-                    'shire','village','aurora','bellagio','nordic','arches','loft')
+        featured = ('mix_piano','mix_ryokan','mix_shire','mix_mallard','room','mix_musicroom','mix_chalet',
+                    'mix_dog','mix_robin','mix_tarn','mix_jardin','mix_captain','mix_deer','atrium','mix_study','fjord','fjordlodge',
+                    'study','garden','chalet','tower','cabin','rose','shire','village','aurora','bellagio',
+                    'nordic','arches','loft')
         order = {key:i for i,key in enumerate(featured)}
         presets = sorted(presets, key=lambda item: order.get(item.key, len(featured)))
         self.toolbar, row = box(True, gap=10)
         self.filters = QButtonGroup(self)
-        for i, (text, symbol) in enumerate((('All scenes','grid'),('Fireplaces','Fire'),
-                                            ('Views','landscape'),('Favorites','star'),
-                                            (backgrounds.GROUP,'spark'))):
-            tab = button(text, style='filter', symbol=symbol)
+        tabs = [(0,'All scenes','grid'),(1,'Fireplaces','Fire'),(2,'Views','landscape'),
+                (3,'Favorites','star'),(4,backgrounds.GROUP,'spark')]
+        if gallery:
+            tabs.insert(1, (5,'Layered','layers'))
+        for i, text, symbol in tabs:
+            tab = button(text, style='filter', symbol=symbol, tip=(
+                'Editable scenes with ambient sound and motion' if i==5 else text))
+            tab.setAccessibleName(text)
             tab.setCheckable(True)
             tab.toggled.connect(lambda on, t=tab, s=symbol: t.setIcon(icon(s, ACCENT if on else MUTED)))
             tab.setChecked(i==0)
@@ -389,7 +407,8 @@ class SceneStart(QWidget):
         for key, card in self.cards.items():
             preset = card.preset
             show = ((kind == 0 or kind == 1 and preset.fireplace or kind == 2 and not preset.fireplace
-                     or kind == 3 and key in self.favorites or kind == 4 and preset.group == backgrounds.GROUP)
+                     or kind == 3 and key in self.favorites or kind == 4 and preset.group == backgrounds.GROUP
+                     or kind == 5 and getattr(preset,'layered',False))
                     and (not self.group.currentIndex() or preset.group == self.group.currentText())
                     and all(term in card.keywords for term in terms))
             card.setVisible(show)
@@ -414,8 +433,11 @@ class SceneStart(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.count.setVisible(self.width() >= 1150)
-        self.toolbar.layout().setSpacing(6 if self.width() < 1150 else 10)
+        self.count.setVisible(self.width() >= 1270)
+        self.toolbar.layout().setSpacing(6 if self.width() < 1270 else 10)
+        for i in (3,4):
+            tab = self.filters.button(i)
+            tab.setText('' if self.width() < 1150 else tab.accessibleName())
         inset = max(32, round(self.width()*.039), (self.width()-1760)//2)
         self.header.setFixedHeight(max(56, min(74, self.height()//14)))
         self.banner.setFixedHeight(max(174, min(252, round(self.height()*.242))))
@@ -493,9 +515,10 @@ class SceneStart(QWidget):
         self.refresh_backgrounds()
         self.title.setText('Add a scene' if adding else 'Start a scene')
         self.description.setText('Click a scene to add it after the current picture.' if adding else
-                                 'Choose a scene below or drop in your own photo or video.')
+                                 'Start with editable layers and sound, or bring your own photo or video.')
         self.blank.setVisible(not adding)
         self.open.setVisible(not adding)
+        self.recent.setVisible(not adding and bool(self.studio.recents()))
         self.restore.setVisible(not adding and (DATA/'last-draft.ember').is_file())
         self.back.setVisible(adding)
         if adding:
@@ -568,6 +591,9 @@ class SceneList(QWidget):
         self.tip = label('','hint')
         self.tip.setWordWrap(True)
         layout.addWidget(self.tip)
+        self.music = button('Suggested scores',studio.arrange,'ai','Music',
+                            tip='Preview playlists for the current scene or build your own music queue')
+        layout.addWidget(self.music)
 
     def reselect(self,item):
         # The selected clip can be offscreen after scrubbing or opening Mixer.
@@ -680,5 +706,7 @@ class SceneList(QWidget):
                 self.load_props()
                 self.tip.setText('Click an object or window in the preview, or select an item here.' if clips else
                                  'Add a scene or use Media to bring in your own files.')
+                self.music.setVisible(any(c['track'].startswith('V') for c in clips))
+                self.music.setText('Edit music queue' if any(c.get('playlist') for c in clips) else 'Suggested scores')
             if self.rows.currentItem() != self.items.get(selected):
                 self.rows.setCurrentItem(self.items.get(selected))

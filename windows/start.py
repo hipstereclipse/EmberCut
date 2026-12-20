@@ -8,6 +8,8 @@ import traceback
 
 
 def smoke_test():
+    # Setup must not run any personal plugins from a previous installation.
+    os.environ['EMBERCUT_NO_PLUGINS'] = '1'
     import tempfile
     import embercut
     import engine

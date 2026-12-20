@@ -214,7 +214,12 @@
     "gain_db": 0,
     "lufs": -20.4,
     "true_peak_dbtp": -0.7,
-    "loudness_range_lu": 10.1
+    "loudness_range_lu": 10.1,
+    "category": "Classical",
+    "moods": [
+      "Dreamy",
+      "Reflective"
+    ]
   },
   {
     "name": "The Last Ferry",
@@ -228,7 +233,12 @@
     "source": "ballads/scores.py",
     "notes": "A lilting six-eight air in D minor. The lute passes its tune to flute and fiddle, with a quieter harp interlude and a final unhurried crossing.",
     "lufs": -20.0,
-    "true_peak_dbtp": -4.4
+    "true_peak_dbtp": -4.4,
+    "category": "Folk",
+    "moods": [
+      "Reflective",
+      "Melancholy"
+    ]
   },
   {
     "name": "Swan ride",
@@ -246,7 +256,12 @@
     "sha256": "767a6520f7fc9c13788c206976c7d62a9c39fffd1dbe1df8a12aa838d2adab2d",
     "lufs": -10.3,
     "peak_dbfs": 0.2,
-    "level": 0.327341
+    "level": 0.327341,
+    "category": "Cinematic",
+    "moods": [
+      "Dreamy",
+      "Playful"
+    ]
   },
   {
     "name": "Hearthside Carols",
@@ -265,29 +280,39 @@
         "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/angels-we-have-heard-on-high-lo-fi/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/Wzc1tRprsSHlVi6GvvDgK0MNk2dqqV5mv0jjKq6e.mp3",
         "sha256": "63b7319febb6331af6a5371e2e659efdacac537865740d15168955d135fa7902",
-        "gain_db": -4.9
+        "gain_db": -4.9,
+        "start": 0.0
       },
       {
         "title": "Oh Holy Night ( Lo-Fi )",
         "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/oh-holy-night-lo-fi/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/3lD7yhbHYuYMoraKq7etTlkeCNJzl17OT1nVbLAG.mp3",
         "sha256": "f08d66738945ba31003f1f185bb0be95b680ac906008d7f2400cac64d51c07cb",
-        "gain_db": -9.4
+        "gain_db": -9.4,
+        "start": 189.952979
       },
       {
         "title": "Silent Night ( Lo-Fi )",
         "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/silent-night-lo-fi/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/9Yh88Nag95UZbOYDbq9iicFjK8OjPLqXfRMaDNGX.mp3",
         "sha256": "e57e0d0b82b3adf3944d02c29e957eebba6f97091de5890c223a0de78b9d9508",
-        "gain_db": -5.7
+        "gain_db": -5.7,
+        "start": 514.305958
       },
       {
         "title": "Auld Lang Syne ( Lo-Fi )",
         "source": "https://freemusicarchive.org/music/holiznacc0/a-lo-fi-christmas-special/auld-lang-syne-lo-fi/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/ZuNhP7gYa1ipbopoB7e7JZu7nRO8mUgbKDNpAmti.mp3",
         "sha256": "58e88f6b92be9062dbcaac531b606cb9254030ba81b55f0974a29d22133777e1",
-        "gain_db": -6.0
+        "gain_db": -6.0,
+        "start": 647.786938
       }
+    ],
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Cozy",
+      "Calm"
     ]
   },
   {
@@ -306,7 +331,12 @@
     "lufs": -10.8,
     "peak_dbfs": 0.0,
     "decoded_duration": 1319.952979,
-    "level": 0.346737
+    "level": 0.346737,
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Calm"
+    ]
   },
   {
     "name": "After Closing Time",
@@ -320,7 +350,12 @@
     "source": "ballads/scores.py",
     "notes": "A late-night swing tune for electric piano, vibraphone, double bass and brushes. Walking bass verses alternate with half-time passages.",
     "lufs": -20.0,
-    "true_peak_dbtp": -3.9
+    "true_peak_dbtp": -3.9,
+    "category": "Jazz",
+    "moods": [
+      "Cozy",
+      "Calm"
+    ]
   },
   {
     "name": "Inversions - Part 1",
@@ -338,7 +373,12 @@
     "sha256": "d4eac72aab80146ba4bd4a78b6c64f45f5c98fb214a349b61851faf069401b85",
     "lufs": -10.0,
     "peak_dbfs": 0.8,
-    "level": 0.316228
+    "level": 0.316228,
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Dreamy"
+    ]
   },
   {
     "name": "Across the Glen",
@@ -357,15 +397,23 @@
         "source": "https://freemusicarchive.org/music/maarten-schellekens/public-domain-1/whispers-of-the-glen/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/GP2wACoXIlIsL0bq27muowQztPcRSZ3oVM85CUHJ.mp3",
         "sha256": "bba42f8a7d828d3631b2ed66f05455b19c5f88b59b3895e4a28a8533b07b6ae4",
-        "gain_db": -4.8
+        "gain_db": -4.8,
+        "start": 0.0
       },
       {
         "title": "Medieval Theme",
         "source": "https://freemusicarchive.org/music/maarten-schellekens/public-domain-1/medieval-theme/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/iuMMQc2RWtRrOV9HQHWKS4qB0RIVBuWz3y3lCgA0.mp3",
         "sha256": "c8e0f62c730001b881fdff86fc52a262e1654e778382661f97ce78f39c681ea7",
-        "gain_db": -3.8
+        "gain_db": -3.8,
+        "start": 159.568
       }
+    ],
+    "category": "Folk",
+    "moods": [
+      "Adventurous",
+      "Playful",
+      "Festive"
     ]
   },
   {
@@ -391,7 +439,13 @@
     "gain_db": 4.6,
     "lufs": -21.8,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 19.8
+    "loudness_range_lu": 19.8,
+    "category": "Piano",
+    "moods": [
+      "Melancholy",
+      "Reflective",
+      "Calm"
+    ]
   },
   {
     "name": "Coffee & Vinyl",
@@ -410,22 +464,30 @@
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/morning-coffee/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/3oECfGbiMKRefansiQFDoumFo0fXknIhsLtlE3x4.mp3",
         "sha256": "91de2d8f409730a7fa9b0d94f52d5637d7f913e8cee11d54e462a99b06a86758",
-        "gain_db": -7.3
+        "gain_db": -7.3,
+        "start": 0.0
       },
       {
         "title": "Busted Jazz",
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/busted-jazz-1/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/gKRQyCxgKhxwPv4V3Hr0j8q1IaQU7fM7ROxkQVBJ.mp3",
         "sha256": "4f6a7df67dc447c31d474f282a78beef28c40107ca373d87c1961a0f285dbe1c",
-        "gain_db": -9.8
+        "gain_db": -9.8,
+        "start": 189.952979
       },
       {
         "title": "Vintage.mp3",
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/vintagemp3/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/Bki0dtfe4SfgBMxIBMOaXcuePHGCLbaL7QjZAcH4.mp3",
         "sha256": "42039b4362a0c8fac40fabba2c63de75e7e21d092b58ba00a701283824f3ebf7",
-        "gain_db": -8.2
+        "gain_db": -8.2,
+        "start": 337.233958
       }
+    ],
+    "category": "Lo-fi",
+    "moods": [
+      "Cozy",
+      "Uplifting"
     ]
   },
   {
@@ -440,7 +502,13 @@
     "source": "ballads/scores.py",
     "notes": "A slow piano nocturne in F. An A minor middle section gives way to an octave reprise, with the final phrase played almost at a whisper.",
     "lufs": -20.0,
-    "true_peak_dbtp": -3.9
+    "true_peak_dbtp": -3.9,
+    "category": "Piano",
+    "moods": [
+      "Calm",
+      "Reflective",
+      "Cozy"
+    ]
   },
   {
     "name": "The Solstice Fair",
@@ -454,7 +522,12 @@
     "source": "ballads/scores.py",
     "notes": "A music-box waltz in G for celesta, flute, horns and strings. A short harp interlude separates two rounds of the dance.",
     "lufs": -20.0,
-    "true_peak_dbtp": -4.5
+    "true_peak_dbtp": -4.5,
+    "category": "Holiday",
+    "moods": [
+      "Playful",
+      "Festive"
+    ]
   },
   {
     "name": "Harbor Lights",
@@ -468,7 +541,12 @@
     "source": "ballads/scores.py",
     "notes": "Two nylon-string guitars trade syncopated chords and a bossa nova melody. Flute and vibraphone take turns over a quiet rhythm section.",
     "lufs": -20.0,
-    "true_peak_dbtp": -2.4
+    "true_peak_dbtp": -2.4,
+    "category": "Jazz",
+    "moods": [
+      "Uplifting",
+      "Playful"
+    ]
   },
   {
     "name": "Northern Signal",
@@ -482,7 +560,12 @@
     "source": "ballads/scores.py",
     "notes": "A spacious electronic ballad in C minor. Two rippling keyboard parts meet over a half-time beat and drift apart again.",
     "lufs": -20.0,
-    "true_peak_dbtp": -5.0
+    "true_peak_dbtp": -5.0,
+    "category": "Electronic",
+    "moods": [
+      "Dreamy",
+      "Reflective"
+    ]
   },
   {
     "name": "Inversions - Part 2",
@@ -500,7 +583,12 @@
     "sha256": "8e6f0ea07c507c34c41f0fdaa6ad13c39a2bdcb6f24471fbe0f2efd7790fd546",
     "lufs": -8.6,
     "peak_dbfs": 1.2,
-    "level": 0.269153
+    "level": 0.269153,
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Dramatic"
+    ]
   },
   {
     "name": "a song from the past",
@@ -518,7 +606,12 @@
     "sha256": "107ccb4719fcee0a92455d80431c2bb0b91da03d3578e5cae8340be82009995b",
     "lufs": -20.8,
     "peak_dbfs": 0.1,
-    "level": 0.785236
+    "level": 0.785236,
+    "category": "Indie & Rock",
+    "moods": [
+      "Reflective",
+      "Melancholy"
+    ]
   },
   {
     "name": "The silver bus",
@@ -536,7 +629,12 @@
     "sha256": "f75f01b8dd6c6804b87b1cb249448a3cb1a4013311b748e5fd466c81039382ba",
     "lufs": -9.4,
     "peak_dbfs": 0.6,
-    "level": 0.295121
+    "level": 0.295121,
+    "category": "Cinematic",
+    "moods": [
+      "Dreamy",
+      "Adventurous"
+    ]
   },
   {
     "name": "A Christmas adventure",
@@ -554,7 +652,13 @@
     "sha256": "a7a9c149ca770ed496cd99341d50d67099c6ecdcacbb542ffff09274a29f0af5",
     "lufs": -12.6,
     "peak_dbfs": 0.4,
-    "level": 0.42658
+    "level": 0.42658,
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Adventurous",
+      "Playful"
+    ]
   },
   {
     "name": "Santa's journey",
@@ -572,7 +676,12 @@
     "sha256": "63ec127062e772388a29ee10e4f9039c674a7e6e0e48f58e92d53976514ccadb",
     "lufs": -8.1,
     "peak_dbfs": 0.3,
-    "level": 0.254097
+    "level": 0.254097,
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Uplifting"
+    ]
   },
   {
     "name": "Sur Tout Le Trajet",
@@ -590,7 +699,12 @@
     "sha256": "4e78450f337b1e0f7d49d6481c59e506c4ccb33eeafe90ee0ed733706683291e",
     "lufs": -16.0,
     "peak_dbfs": -1.0,
-    "level": 0.630957
+    "level": 0.630957,
+    "category": "Electronic",
+    "moods": [
+      "Mysterious",
+      "Adventurous"
+    ]
   },
   {
     "name": "Sur Tout Le Retour",
@@ -608,7 +722,12 @@
     "sha256": "43b528520e147e93240ff172c5ce151c0cde00de61ae1f5bd50d2d75fb706792",
     "lufs": -14.9,
     "peak_dbfs": -2.1,
-    "level": 0.555904
+    "level": 0.555904,
+    "category": "Electronic",
+    "moods": [
+      "Mysterious",
+      "Dramatic"
+    ]
   },
   {
     "name": "King Numpty and his Knights (Part 1)",
@@ -626,7 +745,12 @@
     "sha256": "298ceea4f44a70950481935aaab0afb3c503fc71ca9ad33c15d286c4faaea1ba",
     "lufs": -11.0,
     "peak_dbfs": 0.2,
-    "level": 0.354813
+    "level": 0.354813,
+    "category": "Cinematic",
+    "moods": [
+      "Adventurous",
+      "Playful"
+    ]
   },
   {
     "name": "King Numpty and his Knights (Part 2)",
@@ -644,7 +768,12 @@
     "sha256": "a608fe21e7515031e256bf205a559e23c577d4cf916c9f51b55d9777fce44f55",
     "lufs": -11.3,
     "peak_dbfs": 0.5,
-    "level": 0.367282
+    "level": 0.367282,
+    "category": "Cinematic",
+    "moods": [
+      "Adventurous",
+      "Dramatic"
+    ]
   },
   {
     "name": "Fading road",
@@ -662,7 +791,12 @@
     "sha256": "5aa72b83dbbbf3b5bd192c7a1ca37e96140f56e6941310ffca30e1f8897ac400",
     "lufs": -9.7,
     "peak_dbfs": 0.5,
-    "level": 0.305492
+    "level": 0.305492,
+    "category": "Cinematic",
+    "moods": [
+      "Reflective",
+      "Dramatic"
+    ]
   },
   {
     "name": "Knot",
@@ -680,7 +814,12 @@
     "sha256": "85a215caf4a590cdbdc4fdd568eb7b331d6a4ce888f10fc740f607b5bebe5848",
     "lufs": -13.1,
     "peak_dbfs": 0.2,
-    "level": 0.451856
+    "level": 0.451856,
+    "category": "Indie & Rock",
+    "moods": [
+      "Reflective",
+      "Mysterious"
+    ]
   },
   {
     "name": "Adventures with Paddy",
@@ -698,7 +837,12 @@
     "sha256": "22cb7eb61281788f7e7aaef4360c1c8a81cf5153c28c2f64b51bc3a4c1a76917",
     "lufs": -10.9,
     "peak_dbfs": 0.1,
-    "level": 0.350752
+    "level": 0.350752,
+    "category": "Cinematic",
+    "moods": [
+      "Playful",
+      "Adventurous"
+    ]
   },
   {
     "name": "Holdin'",
@@ -716,7 +860,12 @@
     "sha256": "315a630c069ee476a8e4420205b403377f2b45e7c28bc922fff4da1d4b48b3d2",
     "lufs": -20.5,
     "peak_dbfs": 0.0,
-    "level": 0.794328
+    "level": 0.794328,
+    "category": "Indie & Rock",
+    "moods": [
+      "Cozy",
+      "Reflective"
+    ]
   },
   {
     "name": "Pantomime Town",
@@ -734,7 +883,12 @@
     "sha256": "a7e340fdbe67c188312b3f8ee8c181bd92f3c78a08643be0e096f746fcdb5067",
     "lufs": -9.5,
     "peak_dbfs": -0.0,
-    "level": 0.298538
+    "level": 0.298538,
+    "category": "Cinematic",
+    "moods": [
+      "Playful",
+      "Mysterious"
+    ]
   },
   {
     "name": "Across the border",
@@ -752,7 +906,12 @@
     "sha256": "dd52ba24445db81073d70c01a11faf5be3383fd42c2063e72eb654c84e43335f",
     "lufs": -10.9,
     "peak_dbfs": 0.1,
-    "level": 0.350752
+    "level": 0.350752,
+    "category": "Ambient",
+    "moods": [
+      "Adventurous",
+      "Dreamy"
+    ]
   },
   {
     "name": "Into the sunset",
@@ -770,7 +929,12 @@
     "sha256": "60fb4d35104b9ff095ab61bc25395cdba6f58e8e00063b5d69d05d52d626fe1c",
     "lufs": -8.7,
     "peak_dbfs": 1.1,
-    "level": 0.27227
+    "level": 0.27227,
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Uplifting"
+    ]
   },
   {
     "name": "Unraveling Chords",
@@ -788,7 +952,12 @@
     "sha256": "60581267a62ff62ab54a39fe2b3ac21054227ccaa3ad911b56b5dd38660037d6",
     "lufs": -16.6,
     "peak_dbfs": 0.0,
-    "level": 0.676083
+    "level": 0.676083,
+    "category": "Indie & Rock",
+    "moods": [
+      "Dramatic",
+      "Mysterious"
+    ]
   },
   {
     "name": "Turbochaser",
@@ -806,7 +975,12 @@
     "sha256": "779561538dace1c87a45ade79a40c391114795dce4502b4bd72ae8c549fa67c5",
     "lufs": -12.9,
     "peak_dbfs": 0.7,
-    "level": 0.44157
+    "level": 0.44157,
+    "category": "Cinematic",
+    "moods": [
+      "Adventurous",
+      "Dramatic"
+    ]
   },
   {
     "name": "October Windows",
@@ -825,22 +999,30 @@
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/clouds-6/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/hjYBS3lAHkfXNRjdRlACQbBwNPDMdW0dfLh4W2Tw.mp3",
         "sha256": "ae970bdaf997065c5b5ea3520c909514f3a4ed2c84521a83eed1325bffaa26c9",
-        "gain_db": -7.5
+        "gain_db": -7.5,
+        "start": 0.0
       },
       {
         "title": "Autumn",
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/autumn/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/G9jhd1SmuzSTxEjWyzPlUKulshtcz7q4axOZDTxa.mp3",
         "sha256": "c12190c1c3587e61580078d01c54d4ab7ab1f742857dc07b9d9d712735631b1a",
-        "gain_db": -7.7
+        "gain_db": -7.7,
+        "start": 227.656979
       },
       {
         "title": "Foggy Headed",
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/foggy-headed/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/Pk3CLIg1d1BOKpDCDcfguGVECJ0j0Ox0xHbknvMd.mp3",
         "sha256": "5180de0ab1c2d14e232ba086f7b8574f21106c62b4c95127e92513dc5ad3474f",
-        "gain_db": -11.3
+        "gain_db": -11.3,
+        "start": 395.457958
       }
+    ],
+    "category": "Lo-fi",
+    "moods": [
+      "Cozy",
+      "Reflective"
     ]
   },
   {
@@ -860,22 +1042,30 @@
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/plantsmp3/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/b7Npf9c4J22DcRdEw3OvyZvLhqY5EpN5BXQuWAHK.mp3",
         "sha256": "c8c4e0c09a3885c6b7e200ec3963a5eb3fbe0a705b130f2426b05defbc4bb2a7",
-        "gain_db": -6.4
+        "gain_db": -6.4,
+        "start": 0.0
       },
       {
         "title": "Everything You Ever Dreamed.",
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/everything-you-ever-dreamed/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/yFLu7P69mDjxhW2aF5MS16GVCqpw4oCqSKw4eSVN.mp3",
         "sha256": "c5a2e0aa16cd92df54bb76322ab49e83b0bff5c30e751fe74d3a603e3ddb030f",
-        "gain_db": -8.9
+        "gain_db": -8.9,
+        "start": 230.536979
       },
       {
         "title": "Creature Comforts",
         "source": "https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/creature-comforts/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/1186U6k2bOt7pNuiQ1F8bstYFgzO9wS0Wv8F9xIU.mp3",
         "sha256": "07982da35ea272ff4c4dab555f024816d34c341bc079640dcbc372228cc5572b",
-        "gain_db": -3.8
+        "gain_db": -3.8,
+        "start": 448.568979
       }
+    ],
+    "category": "Lo-fi",
+    "moods": [
+      "Calm",
+      "Cozy"
     ]
   },
   {
@@ -895,29 +1085,38 @@
         "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/god-rest-ye-merry-gentlemen-synth-wave/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/MTpQpvDjy9siVyuTB0xBNo3O4Xoaxv1CJSBVEaK4.mp3",
         "sha256": "a9a015e8aec6fe47b903523d2045fa9ff728ab29adf97a4d66408b8e276fb784",
-        "gain_db": -8.1
+        "gain_db": -8.1,
+        "start": 0.0
       },
       {
         "title": "We Three Kings ( Synth Wave )",
         "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/we-three-kings-synth-wave/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/6U7MjFyfDiFumve1F8DNYpmWjUmdiGk4xByjAnob.mp3",
         "sha256": "10c217e28d42e3708cad2408639a01cca0fcd8fd789e9895b08e262d18e1d381",
-        "gain_db": -7.9
+        "gain_db": -7.9,
+        "start": 185.944979
       },
       {
         "title": "The First Noel ( Synth Wave )",
         "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/the-first-noel-synth-wave/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/e9Pux3ZQ8LQWKMbcxTDT9AGa4HTbabCaToOu0tBX.mp3",
         "sha256": "78a2f94f3884057baadfd9773b541488ded1296d007ef7034cbc75eb5fd7e698",
-        "gain_db": -9.0
+        "gain_db": -9.0,
+        "start": 365.889958
       },
       {
         "title": "Joy To The World ( Synth Wave )",
         "source": "https://freemusicarchive.org/music/holiznacc0/a-synth-wave-christmas-special/joy-to-the-world-synth-wave/",
         "original": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/2xBquRjM0KqrQjySstv6aqVaj2K1Qj3gO25VMT7W.mp3",
         "sha256": "a058a18e47ac373dd900607498285deefe37ff1a9319e43d1f5004414491bb15",
-        "gain_db": -10.4
+        "gain_db": -10.4,
+        "start": 501.842938
       }
+    ],
+    "category": "Holiday",
+    "moods": [
+      "Festive",
+      "Uplifting"
     ]
   },
   {
@@ -943,7 +1142,12 @@
     "gain_db": 3.6,
     "lufs": -23.1,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 10.8
+    "loudness_range_lu": 10.8,
+    "category": "Classical",
+    "moods": [
+      "Melancholy",
+      "Reflective"
+    ]
   },
   {
     "name": "Dvořák — American Quartet, Lento",
@@ -968,7 +1172,12 @@
     "gain_db": 2.8,
     "lufs": -21.1,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 13.0
+    "loudness_range_lu": 13.0,
+    "category": "Classical",
+    "moods": [
+      "Melancholy",
+      "Reflective"
+    ]
   },
   {
     "name": "Schubert — Andante poco mosso",
@@ -993,7 +1202,12 @@
     "gain_db": 0.4,
     "lufs": -20.5,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 12.5
+    "loudness_range_lu": 12.5,
+    "category": "Piano",
+    "moods": [
+      "Calm",
+      "Playful"
+    ]
   },
   {
     "name": "Mozart — Symphony 40, Andante",
@@ -1018,7 +1232,12 @@
     "gain_db": 0,
     "lufs": -19.8,
     "true_peak_dbtp": -1.0,
-    "loudness_range_lu": 18.5
+    "loudness_range_lu": 18.5,
+    "category": "Classical",
+    "moods": [
+      "Reflective",
+      "Mysterious"
+    ]
   },
   {
     "name": "Mozart — Andante cantabile",
@@ -1043,7 +1262,12 @@
     "gain_db": 1.0,
     "lufs": -20.1,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 12.4
+    "loudness_range_lu": 12.4,
+    "category": "Classical",
+    "moods": [
+      "Calm",
+      "Cozy"
+    ]
   },
   {
     "name": "Borodin — In the Steppes of Central Asia",
@@ -1068,7 +1292,12 @@
     "gain_db": 0,
     "lufs": -20.9,
     "true_peak_dbtp": -1.0,
-    "loudness_range_lu": 22.7
+    "loudness_range_lu": 22.7,
+    "category": "Classical",
+    "moods": [
+      "Adventurous",
+      "Dreamy"
+    ]
   },
   {
     "name": "Mendelssohn — Scottish Adagio",
@@ -1093,7 +1322,12 @@
     "gain_db": 0.3,
     "lufs": -21.3,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 20.0
+    "loudness_range_lu": 20.0,
+    "category": "Classical",
+    "moods": [
+      "Dramatic",
+      "Melancholy"
+    ]
   },
   {
     "name": "Schubert — C minor Sonata, Adagio",
@@ -1118,7 +1352,12 @@
     "gain_db": 1.8,
     "lufs": -20.3,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 16.1
+    "loudness_range_lu": 16.1,
+    "category": "Piano",
+    "moods": [
+      "Reflective",
+      "Dramatic"
+    ]
   },
   {
     "name": "Beethoven — Quartet 6, Adagio",
@@ -1143,7 +1382,12 @@
     "gain_db": 3.6,
     "lufs": -20.4,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 12.7
+    "loudness_range_lu": 12.7,
+    "category": "Classical",
+    "moods": [
+      "Calm",
+      "Reflective"
+    ]
   },
   {
     "name": "Brahms — Symphony 2, Adagio",
@@ -1168,7 +1412,12 @@
     "gain_db": -1.7,
     "lufs": -19.5,
     "true_peak_dbtp": -2.6,
-    "loudness_range_lu": 16.8
+    "loudness_range_lu": 16.8,
+    "category": "Classical",
+    "moods": [
+      "Reflective",
+      "Dramatic"
+    ]
   },
   {
     "name": "Tchaikovsky — Adagio lamentoso",
@@ -1193,7 +1442,12 @@
     "gain_db": 3.8,
     "lufs": -20.3,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 21.7
+    "loudness_range_lu": 21.7,
+    "category": "Classical",
+    "moods": [
+      "Melancholy",
+      "Dramatic"
+    ]
   },
   {
     "name": "Beethoven — Eroica, Funeral March",
@@ -1218,7 +1472,12 @@
     "gain_db": 0.5,
     "lufs": -20.3,
     "true_peak_dbtp": -0.9,
-    "loudness_range_lu": 19.5
+    "loudness_range_lu": 19.5,
+    "category": "Classical",
+    "moods": [
+      "Dramatic",
+      "Melancholy"
+    ]
   },
   {
     "name": "Cosmic Waves",
@@ -1236,7 +1495,12 @@
     "lufs": -15.9,
     "peak_dbfs": -1.5,
     "decoded_duration": 1984.536979,
-    "level": 0.623735
+    "level": 0.623735,
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Dramatic"
+    ]
   },
   {
     "name": "Too Brief A Time To Be Anything",
@@ -1254,7 +1518,12 @@
     "lufs": -13.1,
     "peak_dbfs": 0.0,
     "decoded_duration": 2700.096979,
-    "level": 0.451856
+    "level": 0.451856,
+    "category": "Ambient",
+    "moods": [
+      "Reflective",
+      "Dreamy"
+    ]
   },
   {
     "name": "Rain · Sleep · Meditation",
@@ -1272,7 +1541,12 @@
     "lufs": -14.7,
     "peak_dbfs": -1.4,
     "decoded_duration": 875.952979,
-    "level": 0.54325
+    "level": 0.54325,
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Cozy"
+    ]
   },
   {
     "name": "20 Minute Meditation 12",
@@ -1290,7 +1564,12 @@
     "lufs": -17.6,
     "peak_dbfs": -1.9,
     "decoded_duration": 1343.952979,
-    "level": 0.758578
+    "level": 0.758578,
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Uplifting"
+    ]
   },
   {
     "name": "20 Minute Meditation 11",
@@ -1308,7 +1587,12 @@
     "lufs": -13.7,
     "peak_dbfs": -0.8,
     "decoded_duration": 1199.952979,
-    "level": 0.484172
+    "level": 0.484172,
+    "category": "Ambient",
+    "moods": [
+      "Reflective",
+      "Melancholy"
+    ]
   },
   {
     "name": "20 Minute Meditation 7",
@@ -1326,7 +1610,12 @@
     "lufs": -9.6,
     "peak_dbfs": 0.0,
     "decoded_duration": 1199.952979,
-    "level": 0.301995
+    "level": 0.301995,
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Reflective"
+    ]
   },
   {
     "name": "20 Minute Meditation 8",
@@ -1344,7 +1633,12 @@
     "lufs": -12.1,
     "peak_dbfs": -0.3,
     "decoded_duration": 1211.952979,
-    "level": 0.402717
+    "level": 0.402717,
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Uplifting"
+    ]
   },
   {
     "name": "20 Minute Meditation 1",
@@ -1362,7 +1656,12 @@
     "lufs": -10.8,
     "peak_dbfs": 0.0,
     "decoded_duration": 1279.944979,
-    "level": 0.346737
+    "level": 0.346737,
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Calm"
+    ]
   },
   {
     "name": "20 Minute Meditation 6",
@@ -1380,7 +1679,12 @@
     "lufs": -15.0,
     "peak_dbfs": -2.3,
     "decoded_duration": 1199.952979,
-    "level": 0.562341
+    "level": 0.562341,
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Uplifting"
+    ]
   },
   {
     "name": "20 Minute Meditation 5",
@@ -1398,7 +1702,12 @@
     "lufs": -13.5,
     "peak_dbfs": 0.0,
     "decoded_duration": 1199.952979,
-    "level": 0.473151
+    "level": 0.473151,
+    "category": "Ambient",
+    "moods": [
+      "Dreamy",
+      "Reflective"
+    ]
   },
   {
     "name": "20 Minute Meditation 3",
@@ -1416,7 +1725,12 @@
     "lufs": -9.3,
     "peak_dbfs": 0.0,
     "decoded_duration": 1199.952979,
-    "level": 0.291743
+    "level": 0.291743,
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Cozy"
+    ]
   },
   {
     "name": "20 Minute Meditation 9",
@@ -1434,7 +1748,12 @@
     "lufs": -27.1,
     "peak_dbfs": -12.5,
     "decoded_duration": 1187.952979,
-    "level": 2.264644
+    "level": 2.264644,
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Calm"
+    ]
   },
   {
     "name": "20 Minute Meditation 10",
@@ -1452,7 +1771,12 @@
     "lufs": -19.4,
     "peak_dbfs": -6.0,
     "decoded_duration": 1259.952979,
-    "level": 0.933254
+    "level": 0.933254,
+    "category": "Ambient",
+    "moods": [
+      "Calm",
+      "Dreamy"
+    ]
   },
   {
     "name": "20 Minute Meditation 2",
@@ -1470,7 +1794,12 @@
     "lufs": -9.8,
     "peak_dbfs": 0.1,
     "decoded_duration": 1202.952979,
-    "level": 0.30903
+    "level": 0.30903,
+    "category": "Ambient",
+    "moods": [
+      "Uplifting",
+      "Dreamy"
+    ]
   },
   {
     "name": "20 Minute Meditation 4",
@@ -1488,7 +1817,12 @@
     "lufs": -12.7,
     "peak_dbfs": 0.0,
     "decoded_duration": 1199.952979,
-    "level": 0.431519
+    "level": 0.431519,
+    "category": "Ambient",
+    "moods": [
+      "Mysterious",
+      "Melancholy"
+    ]
   },
   {
     "name": "Pines Under Snow",

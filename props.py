@@ -2,6 +2,8 @@
 from util import LIB,baseproject
 import behavior
 import flight
+import atelier
+import nature
 
 ART=LIB/'props'
 # Positions are relative to the 16:9 stage. Each group shares a baseline.
@@ -34,6 +36,8 @@ STYLES=[
     ('alhambra','Alhambra lace','Fireplace',.458,.245,.506),
 ]
 def asset(key):
+    if key in nature.ITEMS:return nature.asset(key)
+    if key in atelier.ITEMS:return atelier.asset(key)
     if key in flight.MOTIONS:return flight.ART/(key+'.png')
     if key=='inset':return ART/(behavior.INSET_WOOD+'.mov')
     if key in behavior.MANTELS:return behavior.surround(key)
@@ -44,9 +48,10 @@ def asset(key):
 def catalog():
     return [dict(id=key,name=name,group=group,path=str(asset(key)),
                  preview=str(asset(key).with_suffix('.png')),w=w,x=x,y=y)
-            for key,name,group,w,x,y in STYLES]
+            for key,name,group,w,x,y in STYLES] + list(nature.catalog()) + list(atelier.catalog())
 
 def default_actions(key):
+    if key in atelier.ITEMS or key in nature.ITEMS:return behavior.program(dict(prop=key))
     if key=='cat':
         return [dict(state=s,cycles=n,effect='rest',amount=40) for s,n in (
             ('breathing',4),('ear-flick',1),('breathing',8),('tail-flick',1),('breathing',6),('nestle',1))]

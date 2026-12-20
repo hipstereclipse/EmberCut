@@ -1,0 +1,17 @@
+Use case: photorealistic-natural
+Asset type: transparent PNG atlas of 4 separate photorealistic animal cutouts for a wildlife scene compositor. Wide, landscape, 1536x1024.
+Exactly four distinct complete isolated animals in a 2 by 2 grid of four equal cells. One animal per quadrant. Full body cutouts from wildlife photographs. All oriented to the left. Large detailed tack sharp animals with soft, natural, diffused afternoon illumination from above left. Fine separate fur detail, lifelike proportions, side views. All on a truly transparent background with only a very soft local contact shadow. Empty transparent margin around each animal; nothing crosses the center lines of this sheet.
+Top left quadrant: a golden retriever dog resting on his belly asleep, chin lying on his front paws pointing left, floppy tawny ears, soft wavy pale amber coat, fluffy tail lying along the floor out to the right. No collar.
+Top right quadrant: a young red fox lying down with head raised, looking alert to the left. Rust orange fur, white bib, black tipped erect ears, black paws, bushy long tail curled across foreground with white tip.
+Bottom left quadrant: small gray-brown wild cottontail rabbit sitting in profile facing left with ears upright, round dark eye, white tail, paws tucked to the ground.
+Bottom right quadrant: chestnut red squirrel in side profile facing left, sitting up on haunches with paws holding a small nut by its mouth, lush bushy tail arching up to the right.
+No scenery, no floor, no leaves, no grass, no accessories, no text, no panel lines, no grid marks, no labels. Real photographs, not icons or stylized art.
+
+Use case: photorealistic-natural
+Asset type: transparent PNG atlas of 4 separate photorealistic animal cutouts for a wildlife scene compositor. Wide, landscape, 1536x1024.
+Exactly four distinct complete isolated animals in a 2 by 2 grid of four equal cells. One animal per quadrant. Full body cutouts from wildlife photographs. Large detailed tack sharp animals with soft, natural, diffused afternoon illumination from above left. Fine separate fur and feather detail, lifelike proportions, natural eyes. All isolated on a truly transparent background. Empty transparent margin around each animal, no crop; nothing crosses the center lines of this sheet.
+Top left quadrant: a white-tailed deer doe grazing with neck and head reaching down to her left close to the ground, all four long legs and dark hooves visible in side view, soft warm brown coat, short white tail lowered, no antlers.
+Top right quadrant: a European robin perched on her two little feet facing left in profile, vivid orange breast, closed beak, tail pointing to the right, two dark delicate feet fully visible. No branch, bird only.
+Bottom left quadrant: a tawny brown owl sitting upright facing directly towards the camera, closed folded wings with deep beautiful mottled brown plumage, a round face, round dark eyes, pale tawny feather rings around both eyes and tiny beak, both gripping talons visible. No branch, owl only.
+Bottom right quadrant: a male mallard duck with dark glossy emerald head, yellow bill, gray body and curled tail, closed wings, floating pose in side profile facing the left, belly meeting an invisible horizontal waterline with no legs visible. No water, duck only.
+No scenery, no branch, no ground, no water, no vegetation, no text, no panel lines, no grid marks or labels. Photographic, realistic wildlife.

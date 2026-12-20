@@ -7,6 +7,8 @@ import style
 from controls import row
 from prop_preview import ClipPreview
 import behavior
+import atelier
+import nature
 
 class Actions(QDialog):
     def __init__(self,parent,clip):
@@ -119,7 +121,7 @@ class Actions(QDialog):
             offset=sum(r['cycles'] for r in self.program[:i])*6
             duration=6/self.speed
             self.now.setText(self.options[cue['state']]+'  ·  '+behavior.MOTION[cue['effect']])
-        self.preview.play(dict(self.clip,program=steps,speed=self.speed),self.wind,
+        self.preview.play(dict(self.clip,program=steps,speed=self.speed,cues=[]),self.wind,
                           offset=offset,duration=duration)
     def describe(self,i):
         step=self.program[i]
@@ -180,6 +182,14 @@ class Actions(QDialog):
             self.program.insert(i+n,self.program.pop(i))
             self.relist(i+n)
     def natural(self):
+        if nature.enabled(self.clip):
+            self.program=nature.natural(self.clip['prop'])
+            self.relist(0)
+            return
+        if atelier.enabled(self.clip):
+            self.program=atelier.natural(self.clip['prop'])
+            self.relist(0)
+            return
         sequence={
             'breathing':[('breathing',5),('ear-flick',1),('breathing',3),('tail-flick',1),('breathing',7),('nestle',1)],
             'calm':[('calm',4),('gust',1),('calm',7),('gust',2)],

@@ -12,6 +12,7 @@ import room_data as data
 import room_look
 import room_looks as looks
 import room_starters as starters
+import room_life
 import room_view
 from scene_start import plain
 from style import ACCENT, INK, MUTED, Job, box, button, combo, icon, label, line, tool
@@ -25,7 +26,7 @@ def preview(room):
     return room_look.grade(image, room) if mode == 'camera' else image
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=len(starters.STARTERS))
 def poster(key):
     return preview(starters.make(key))
 
@@ -34,7 +35,7 @@ class _Cards(QListWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         width = self.viewport().width()
-        stride = max(160, width//max(2, width//222))
+        stride = max(160, (width-10)//max(2, width//222))
         self.setGridSize(QSize(stride, round((stride-16)*9/16)+68))
 
 
@@ -121,8 +122,9 @@ class RoomGallery(QDialog):
                             for key,reason in looks.ranked(current)}
             row.addWidget(label('Closest matches first   ·   Your layout and cameras stay in place','hint'))
         else:
-            featured = ('larch','yuletide','library','silver','halloween','coast','archive',
-                        'thanksgiving','breakfast','diwali','skyline','easter','storybook')
+            featured = ('inkfire','florist','beacon','moons','yuletide','vinyl','whiteout','lesson',
+                        'estate','wedding','observatory','gambit','larch','library','palace','silver',
+                        'halloween','coast','archive','thanksgiving','breakfast','diwali','skyline','easter','storybook')
             order = {k:i for i,k in enumerate(featured)}
             self.entries = dict(sorted(starters.STARTERS.items(),
                                        key=lambda pair:order.get(pair[0],len(order))))
@@ -176,12 +178,17 @@ class RoomGallery(QDialog):
             if not self.styling:
                 room = starters.make(key)
                 words.extend((room.get('weather','Clear'),data.VIEWS[room['outside']]))
+                if room.get('garden'):
+                    import nature
+                    words.extend(('plants wildlife outdoors',))
+                    for item in room['garden']:
+                        words.extend((nature.ITEMS[item['key']]['name'], item.get('season','')))
                 if group in ('Christmas','Holidays'):
                     words.extend(('holiday','holidays'))
                 if group=='Christmas':
                     words.append('xmas')
                 for obj in room['objects']:
-                    words.extend((obj['name'],obj['kind']))
+                    words.extend((obj['name'],obj['kind'],room_life.tags(obj['kind']),obj.get('season','')))
                     words.extend(obj[k] for k in data.DECOR.get(obj['kind'],{}) if k in obj)
                 if any(o.get('throw','None') != 'None' for o in room['objects']):
                     words.extend(('throw','blanket','couch'))
@@ -228,6 +235,11 @@ class RoomGallery(QDialog):
             self.weather = combo(list(data.WEATHER))
             self.style_choice = combo([])
             self.style_choice.setToolTip('Styles that suit this starter appear first.')
+            self.pairing = label('','hint')
+            self.pairing.setWordWrap(True)
+            self.pairing.setStyleSheet('color:#d8bc97;')
+            self.pairing.setToolTip('Open Music queue after placing the shot to hear or edit this suggestion.')
+            side.addWidget(self.pairing)
             for title,control in (('Camera',self.camera),('Weather',self.weather),('Style',self.style_choice)):
                 field,row = box(True)
                 row.addWidget(label(title))
@@ -308,6 +320,12 @@ class RoomGallery(QDialog):
         if self.styling:
             self.details.setText('Matches your '+group if group!='More styles' else 'More styles to try')
         else:
+            from score_guide import ROOMS, playable
+            from score_sets import BY_KEY
+            picks = playable(ROOMS.get(self.key, ()))
+            self.pairing.setVisible(bool(picks))
+            if picks:
+                self.pairing.setText('Suggested score   ·   '+BY_KEY[picks[0]].name)
             self.show_star()
             self.base = starters.make(self.key)
             self.camera.clear()

@@ -15,6 +15,7 @@ import behavior
 import engine
 import firelight
 import flight
+import nature
 
 
 def alpha(c, seconds):
@@ -149,6 +150,11 @@ def _candidates(project, seconds, frame, indices):
             pose = _flight_pose(c, seconds, frame)
             if not pose:
                 continue
+        if nature.placeable(c):
+            art = nature.poster(c, seconds)
+            tx, rect = geometry(c, seconds, frame, art.size())
+            yield i, c, tx, rect, (art,)
+            continue
         files = tuple(_files(c, seconds))
         if not files:
             continue
@@ -162,7 +168,12 @@ def pick_layer(project, seconds, x, y):
         return -1
     frame = QRectF(0, 0, *engine.dimensions(project))
     point = QPointF(x * frame.width(), y * frame.height())
-    order = reversed(range(len(project['clips'])))
+    order = sorted(reversed(range(len(project['clips']))),
+                   key=lambda i:nature.outside(project['clips'][i]))
+    if any(nature.outside(c) for c in project['clips']):
+        from window_pick import pick_window
+        if nature.glass(nature.picture(project,seconds)) and pick_window(project,seconds,x,y)<0:
+            order = [i for i in order if not nature.outside(project['clips'][i])]
     return pick_stack(point, _candidates(project, seconds, frame, order))
 
 

@@ -5,10 +5,12 @@ from pathlib import Path
 from queue import Empty
 
 from PySide6.QtCore import QEvent, QObject, QSize, QTemporaryDir, QTimer, Qt, Signal
-from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QDialog, QListWidget, QListWidgetItem, QProgressBar,
                                QSizePolicy, QVBoxLayout, QWidget)
 
+import atelier
+import nature
 import behavior
 import firelight
 import flight
@@ -80,7 +82,7 @@ class Thumbnails(QObject):
     def __init__(self, parent, catalog, palette, combo=None):
         super().__init__(parent)
         self.palette, self.combo = palette, combo
-        self.paths = [p['preview'] for p in catalog]
+        self.paths = [p.get('thumbnail',p['preview']) for p in catalog]
         self.job = None
         parent.finished.connect(self.stop)
 
@@ -106,7 +108,8 @@ class Thumbnails(QObject):
             if image.isNull():
                 continue
             icon = QIcon(QPixmap.fromImage(image))
-            self.palette.item(index).setIcon(icon)
+            if self.palette is not None:
+                self.palette.item(index).setIcon(icon)
             if self.combo is not None:
                 self.combo.setItemIcon(index, icon)
         self.ready.emit()
@@ -163,6 +166,7 @@ class ClipPreview(QWidget):
         duration = max(1/24, duration if duration is not None else 6/speed)
         c.update(start=start, duration=duration, offset=offset, track='T1')
         c.setdefault('layer', 'prop')
+        c.pop('outside',None)
         if c['layer'] == 'text':
             # A new title has no file until Apply layers. Only write to a
             # private temporary directory and never change its saved path.
@@ -179,7 +183,7 @@ class ClipPreview(QWidget):
         elif not c.get('path') and c.get('prop'):
             c['path'] = str(props.asset(c['prop']))
         _place(c, zoom)
-        still = (not flight.enabled(c) and not firelight.enabled(c) and not c.get('burn')
+        still = (not nature.enabled(c) and not atelier.enabled(c) and not flight.enabled(c) and not firelight.enabled(c) and not c.get('burn')
                  and c.get('prop') not in behavior.HEARTHS
                  and Path(c['path']).suffix.lower() in ('.png', '.jpg', '.jpeg', '.bmp', '.webp')
                  and all(row['effect'] == 'rest' for row in behavior.program(c)))
@@ -224,6 +228,13 @@ class ClipPreview(QWidget):
     def _start(self):
         self.cursor = 0
         clip = self.project['clips'][0]
+        if nature.enabled(clip):
+            # Paint from the same articulated source as the video master.
+            # Moving across the shelf must not encode an entire loop per hover.
+            self.timer.start()
+            self._play_icon()
+            self.tick()
+            return
         self.stream = player.Stream(self.project, clip['start'])
         # A parent may be deleted even if its dialog never receives done().
         self.destroyed.connect(self.stream.cancel.set)
@@ -241,7 +252,7 @@ class ClipPreview(QWidget):
     def pause(self):
         if self.timer.isActive():
             self.timer.stop()
-        elif self.stream:
+        elif self.stream or (self.project and nature.enabled(self.project['clips'][0])):
             self.timer.start()
         self._play_icon()
 
@@ -254,6 +265,19 @@ class ClipPreview(QWidget):
 
     def tick(self):
         s = self.stream
+        if self.project and nature.enabled(self.project['clips'][0]):
+            from scene_overlay import paint_layers
+            c = self.project['clips'][0]
+            clock = self.cursor/self.project['fps']
+            if clock >= c['duration']:
+                self.cursor = clock = 0
+            image = QImage(self.project['width'],self.project['height'],QImage.Format_RGBA8888)
+            image.fill(QColor('#15181c'))
+            try:
+                self.show_frame(paint_layers(image,[c],c['start']+clock))
+            except (RuntimeError, ValueError) as error:
+                self._error(str(error))
+            return
         if s is None:
             return
         s.pcm.clear()
@@ -270,6 +294,9 @@ class ClipPreview(QWidget):
                 else:
                     self._error('The renderer did not return any frames.')
             return
+        self.show_frame(frame)
+
+    def show_frame(self, frame):
         self.screen.draw(frame)
         self.toggle.setEnabled(True)
         self.cursor += 1
@@ -342,6 +369,7 @@ class PropChooser(QDialog):
         super().__init__(parent)
         self.catalog, self.wind = catalog, wind
         self.index, self.simulated, self.selected_wood = index, False, None
+        self.selected_state = self.preview_id = None
         self.setWindowTitle('Preview props  ·  Embercut')
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
@@ -350,6 +378,10 @@ class PropChooser(QDialog):
         root.addWidget(header)
         bar.addWidget(style.label('Preview props', 'head'))
         bar.addStretch()
+        for group, title in (('Animal','Animals'),('Tree','Plants && trees')):
+            first=next((i for i,p in enumerate(catalog) if p['id'] in nature.ITEMS and p['group']==group),None)
+            if first is not None:
+                bar.addWidget(style.button(title, lambda checked=False,i=first:self.jump_to(i), 'ai'))
         mantel = next((i for i, p in enumerate(catalog) if p['id'] in behavior.MANTELS), None)
         if mantel is not None:
             bar.addWidget(style.button('Mantels', lambda: self.jump_to(mantel), 'ai', 'Fire',
@@ -401,6 +433,21 @@ class PropChooser(QDialog):
         self.simulation.setToolTip('Use animated light, smoke particles and scene wind. Edit in Firelight after adding.')
         self.simulation.toggled.connect(lambda: self.select(self.list.currentRow()))
         controls.addWidget(self.simulation)
+        self.state_row, state_layout = style.box(True, gap=7)
+        self.motion = style.combo([])
+        self.motion.setAccessibleName('Object animation')
+        self.motion.currentIndexChanged.connect(lambda _: self.select(self.list.currentRow()))
+        state_layout.addWidget(style.label('Animation', 'hint'))
+        state_layout.addWidget(self.motion, 1)
+        controls.addWidget(self.state_row, 1)
+        self.season = style.combo(list(nature.SEASONS.values()), 'Summer')
+        self.season.setAccessibleName('Season')
+        self.season.currentIndexChanged.connect(lambda _: self.select(self.list.currentRow()))
+        controls.addWidget(self.season)
+        self.outdoors = QCheckBox('Outside')
+        self.outdoors.setToolTip('Place behind the other objects, visible through the glass in a windowed scene.')
+        self.outdoors.toggled.connect(lambda _: self.select(self.list.currentRow()))
+        controls.addWidget(self.outdoors)
         self.wood_row, line = style.box(True, gap=7)
         controls.addWidget(self.wood_row, 1)
         self.wood = wood_picker()
@@ -453,6 +500,22 @@ class PropChooser(QDialog):
         prop = self.catalog[i]
         self.name.setText(prop['name'])
         self.group.setText(prop['group'])
+        living = prop['id'] in nature.ITEMS
+        seasonal = nature.seasonal(prop['id'])
+        self.outdoors.setVisible(living or prop['id']=='cat')
+        self.season.setVisible(seasonal)
+        self.selected_season = list(nature.SEASONS)[self.season.currentIndex()] if seasonal else None
+        self.selected_outside = (living or prop['id']=='cat') and self.outdoors.isChecked()
+        self.state_row.setVisible(prop['id'] in atelier.ITEMS or living)
+        if self.preview_id != prop['id']:
+            self.preview_id = prop['id']
+            self.motion.blockSignals(True)
+            self.motion.clear()
+            if prop['id'] in atelier.ITEMS or living:
+                for key, label in behavior.states(dict(prop=prop['id'])).items():
+                    self.motion.addItem(label, key)
+            self.motion.blockSignals(False)
+        self.selected_state = self.motion.currentData()
         eligible = prop['id'] in firelight.SOURCES
         self.simulation.setVisible(eligible)
         self.simulated = eligible and self.simulation.isChecked()
@@ -466,6 +529,12 @@ class PropChooser(QDialog):
         if prop['id'] in flight.MOTIONS:
             self.hint.setText('After adding, use Flight & timing to set a path and schedule visits.')
         clip = dict(prop=prop['id'], path=prop['path'], program=props.default_actions(prop['id']))
+        if self.selected_state:
+            clip['program'][0]['state'] = self.selected_state
+            self.hint.setText('Add with this animation. Schedule changes on the timeline.')
+        if living:
+            clip['season'] = self.selected_season
+            self.hint.setText('Use Animation sequence to combine moves after placing the object.')
         if self.selected_wood:
             clip['wood'] = self.selected_wood
         if self.simulated:

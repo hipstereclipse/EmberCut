@@ -1,5 +1,8 @@
 """Render each shot once to durable media. Playback and export use normal V clips."""
 from copy import deepcopy
+from contextlib import contextmanager
+import math
+import room_life
 import hashlib
 import json
 import os
@@ -11,7 +14,8 @@ import time
 
 from PySide6.QtGui import QImage, QImageReader
 from PySide6.QtCore import QSize, Qt
-from room_data import editable, validate
+from room_data import editable, outdoor_motion, outdoor_plate, validate
+import room_sky
 from util import DATA, ROOT, baseproject
 
 
@@ -32,21 +36,36 @@ def blender():
 def fingerprint(room, width, height, samples):
     # A retitle or tweak to a different camera does not invalidate this shot.
     setup = dict(room, active=0, cameras=[dict(room['cameras'][room['active']], name='shot')], name='')
-    for key in ('look','grade','fire_loop'):
+    for key in ('look','grade','fire_loop','weather_loop'):
         setup.pop(key,None)
     h = hashlib.sha256(json.dumps([setup, width, height, samples], sort_keys=True,
                                   allow_nan=False).encode())
     files=['room_models.py', 'room_shelving.py', 'room_heritage.py', 'room_data.py', 'room_curves.py']
     files+=['room_mesh.py', 'room_armor.py', 'room_furnishings.py', 'room_table_mesh.py']
     files+=['room_detail.py', 'room_seasonal.py', 'room_shelf_mesh.py', 'room_tabletop.py', 'room_wall.py']
+    files+=['room_stairs.py','room_balconies.py','room_rails.py','room_chandelier.py']
     files+=['room_pillows.py', 'room_throws.py', 'room_throw_fit.py', 'room_tree.py', 'room_holidays.py']
-    files+=['room_shading.py','room_cycles.py'] if samples else ['room_view.py','room_outside.py']
-    if not samples:
-        files.append('windows/bin/embercut_room.dll' if os.name=='nt' else 'room_view.cpp')
+    files+=['room_shading.py','room_cycles.py'] if samples else ['room_view.py','room_outside.py','room_prints.py']
+    if any(o['kind'] in room_life.MODELS for o in room['objects']):
+        files+=['room_life.py','room_mammals.py','room_birds.py','room_botanical.py','room_butterflies.py',
+                'room_coats.py','room_fur.py','room_render.py','room_weather_loop.py']
+    if room.get('garden'):
+        files+=['room_garden.py','nature.py','botany.py','wildlife.py']
+    if outdoor_plate(room):
+        files+=['room_weather.py','room_sky.py','room_horizons.py','room_terrain.py','room_weather_loop.py',
+                'room_stars.py','room_stars.csv.gz']
+        if samples:
+            files+=['room_view.py','room_outside.py']
+    if not samples or outdoor_plate(room):
+        files += (['windows/bin/embercut_room.dll'] if os.name=='nt' else
+                  ['room_view.cpp','room_sky.hpp','room_surfaces_draft.hpp','room_prints.hpp'])
     for file in files:
         h.update((ROOT/file).read_bytes())
     files = {Path(o['path']) for o in room['objects'] if o['kind']=='glb'}
     files.add(ROOT/'scenes'/(room['outside']+'.png'))
+    if room.get('garden'):
+        import nature
+        files.update(Path(nature.asset(obj['key'])) for obj in room['garden'])
     if any(o["kind"]=="art" for o in room["objects"]):
         files.add(ROOT/"scenes/highlands.png")
     if any(o['kind'] in ('globe','atlas') or 'curios' in o.get('rows',()) for o in room['objects']):
@@ -57,35 +76,34 @@ def fingerprint(room, width, height, samples):
     return h.hexdigest()[:32]
 
 
-def trace(room, path, width, height, samples, job, extra=()):
+@contextmanager
+def _cycles(room, path, width, height, samples, args):
     executable = blender()
     if not executable:
         raise RuntimeError('Install Blender 4.2 or later for Cycles, or set EMBERCUT_BLENDER to the executable. '
                            'You can still save a room and use Draft.')
     with tempfile.TemporaryDirectory(dir=path.parent) as temp:
         src, png = Path(temp)/'scene.json', Path(temp)/'shot.png'
+        if outdoor_plate(room):
+            from room_outside import panorama
+            panorama(room,Path(temp)/'outside.png')
         src.write_text(json.dumps(room, allow_nan=False), encoding='utf8')
         command = [executable, '--background', '-noaudio', '--factory-startup', '--disable-autoexec',
                    '--threads', str(max(1, (os.cpu_count() or 4)-2)), '--python-exit-code', '1',
                    '--python', str(ROOT/'room_cycles.py'), '--', str(src), str(png),
                    str(width), str(height), str(samples)]
-        targets = [(png,path)]
-        for n,(index,destination) in enumerate(extra,start=1):
-            command.append(str(index))
-            targets.append((Path(temp)/f'shot-{n}.png',destination))
-        completed = 0
+        command.extend(args)
         flags = {'creationflags':subprocess.CREATE_NO_WINDOW} if os.name=='nt' else {}
         with tempfile.TemporaryFile() as log:
             process = subprocess.Popen(command, cwd=temp, stdout=log, stderr=subprocess.STDOUT,
                                        env=dict(os.environ, ALSOFT_DRIVERS='null'), **flags)
             try:
-                while process.poll() is None:
-                    if job.cancel:
-                        raise RuntimeError('Render canceled.')
-                    if extra and completed<len(targets) and targets[completed][0].is_file():
-                        completed+=1
-                        job.events.progress.emit(.90*completed/len(targets))
-                    time.sleep(.12)
+                def fail():
+                    log.seek(max(0,log.tell()-1600))
+                    raise RuntimeError('Cycles could not render this shot.\n'+log.read().decode(errors='replace'))
+                yield process,png,fail
+                if process.wait():
+                    fail()
             finally:
                 if process.poll() is None:
                     process.terminate()
@@ -94,9 +112,21 @@ def trace(room, path, width, height, samples, job, extra=()):
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait()
-            if process.returncode or any(QImageReader(str(file)).size()!=QSize(width,height) for file,_ in targets):
-                log.seek(max(0,log.tell()-1200))
-                raise RuntimeError('Cycles could not render this shot.\n'+log.read().decode(errors='replace'))
+
+
+def trace(room, path, width, height, samples, job, extra=()):
+    with _cycles(room,path,width,height,samples,[str(index) for index,_ in extra]) as (process,png,fail):
+        targets=[(png,path)]+[(png.with_name(f'shot-{i}.png'),dest) for i,(_,dest) in enumerate(extra,1)]
+        completed=0
+        while process.poll() is None:
+            if job.cancel:
+                raise RuntimeError('Render canceled.')
+            if extra and completed<len(targets) and targets[completed][0].is_file():
+                completed+=1
+                job.events.progress.emit(.90*completed/len(targets))
+            time.sleep(.12)
+        if process.returncode or any(QImageReader(str(file)).size()!=QSize(width,height) for file,_ in targets):
+            fail()
         for file,destination in targets:
             os.replace(file,destination)
 
@@ -112,7 +142,7 @@ def _prepare(room,width,height,job,directory):
     return directory
 
 
-def frame(room, width, height, samples, job, directory=None):
+def frame(room, width, height, samples, job, directory=None, *, plate=False):
     directory = _prepare(room,width,height,job,directory)
     digest = fingerprint(room,width,height,samples)
     path = directory/f'Room-{digest}.png'
@@ -125,7 +155,8 @@ def frame(room, width, height, samples, job, directory=None):
             # Retain thin details such as quills and gilt spine tooling on
             # saved draft plates. Bound the temporary buffer to a 4K frame.
             factor = 2 if max(width,height)<=2048 and width*height<=2048*1080 else 1
-            image,_ = draw(room,Projection(room,'camera',width*factor,height*factor),'camera')
+            image,_ = draw(room,Projection(room,'camera',width*factor,height*factor),'camera',
+                           transparent=outdoor_plate(room))
             if factor>1:
                 image = image.scaled(width,height,Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
             with tempfile.TemporaryDirectory(dir=directory) as temp:
@@ -133,8 +164,71 @@ def frame(room, width, height, samples, job, directory=None):
                 if not image.save(str(draft)):
                     raise OSError('Could not save the draft render.')
                 os.replace(draft,path)
+    return str(path) if plate else _finish(path,room)
+
+
+def _finish(path,room):
     from room_look import finish
+    if outdoor_plate(room):
+        from room_weather_loop import still
+        path=still(room,Path(path))
     return finish(path,room)
+
+
+def render_motion(room,width,height,samples,job,directory,duration,progress):
+    from room_weather_loop import _check, _valid, _encode, _load, FPS
+    import room_view
+    import room_look
+    directory=_prepare(room,width,height,job,directory)
+    count=max(1,math.ceil(FPS*duration))
+    unique=min(count,round(room_life.period(room)*FPS))
+    if not room_sky.moving(room):
+        count=unique
+    key=fingerprint(room,width,height,samples)
+    grade=room.get('look','Neutral')
+    opts=(count,grade,room_look.STOCKS.get(grade),room.get('grade',.75),room.get('weather_loop'))
+    digest=hashlib.sha256(repr(opts).encode()).hexdigest()[:16]
+    target=directory/f'Room-{key}-motion-{digest}.mp4'
+    if target.is_file() and _valid(target,width,height,count):
+        return str(target)
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        movie=Path(tmp)/'scene.mp4'
+        if samples:
+            # A single persistent Cycles scene updates vertex buffers and
+            # hair roots. Read each plate only after Blender has renamed it.
+            args=['--poses',str(unique)]
+            with _cycles(room,movie,width,height,samples,args) as (process,png,fail):
+                def pose(i):
+                    source=png.with_name(f'pose-{i%unique}.png')
+                    while not source.exists():
+                        _check(job)
+                        if process.poll() is not None and not source.exists():
+                            fail()
+                        time.sleep(.06)
+                    image,ids=_load(source)
+                    if image.size()!=QSize(width,height):
+                        fail()
+                    if i+unique>=count:
+                        source.unlink()
+                    return image,ids
+                _encode(movie,room,None,None,job,count,progress,pose,(width,height))
+        else:
+            # Draft uses a true depth test for every pose. Reuse static
+            # furniture, supersample the small subjects and their silhouettes.
+            factor=2 if max(width,height)<=1100 else 1
+            view=room_view.Projection(room,'camera',width*factor,height*factor)
+            cache=room_view.ViewCache()
+            def pose(i):
+                image,_=room_view.draw(room,view,'camera',cache=cache,elapsed=i/FPS)
+                if factor>1:
+                    image=image.scaled(width,height,Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
+                return image,None
+            _encode(movie,room,None,None,job,count,progress,pose,(width,height))
+        _check(job)
+        if not _valid(movie,width,height,count):
+            raise RuntimeError('Could not verify the 3D animation.')
+        os.replace(movie,target)
+    return str(target)
 
 
 def shots(room, indices, dimensions, samples, duration, job, directory=None):
@@ -143,8 +237,8 @@ def shots(room, indices, dimensions, samples, duration, job, directory=None):
     project.update(width=dimensions[0], height=dimensions[1])
     # Import models, build meshes and set up the ray tracer once for all uncached angles.
     plates=[]
-    if samples and len(indices)>1:
-        from room_look import finish
+    animated=room.get('model_motion',True) and room_life.animated(room)
+    if samples and len(indices)>1 and not animated:
         directory=_prepare(room,*dimensions,job,directory)
         missing={}
         for index in indices:
@@ -162,10 +256,22 @@ def shots(room, indices, dimensions, samples, duration, job, directory=None):
             raise RuntimeError('Render canceled.')
         shot = deepcopy(room)
         shot['active'] = index
-        path = finish(plates[i],shot) if plates else frame(shot,*dimensions,samples,job,directory)
+        if i and room_sky.moving(shot):
+            shot['sky_offset'] = room_sky.value(shot,'sky_offset')+i*duration*room_sky.value(shot,'sky_speed')/3600
+        def report(fraction):
+            progress=(i+fraction)/len(indices)
+            job.events.progress.emit(.90+.1*progress if plates else progress)
+        if animated:
+            path=render_motion(shot,*dimensions,samples,job,directory,duration,report)
+        elif outdoor_motion(shot):
+            from room_weather_loop import animate
+            plate = plates[i] if plates else frame(shot,*dimensions,samples,job,directory,plate=True)
+            path=animate(shot,plate,*dimensions,job,duration,report)
+        else:
+            path = _finish(plates[i],shot) if plates else frame(shot,*dimensions,samples,job,directory)
         if shot.get('fire_loop'):
             from room_fire import animate
-            path=animate(shot,path,*dimensions,job)
+            path=animate(shot,path,*dimensions,job,duration=duration if room_sky.moving(shot) else min(room_life.period(shot),duration) if animated else 6)
         project['clips'].append(dict(name=f"{room['name']} · {room['cameras'][index]['name']}",
                      track='V1',start=i*duration,duration=duration,path=path,room3d=shot,room_samples=samples))
         if path not in project['media']:

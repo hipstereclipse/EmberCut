@@ -202,7 +202,8 @@ class SceneWorkflowTests(unittest.TestCase):
 
     def test_favorite_filter_and_keyboard_start(self):
         w, page = self.window, self.window.start_page
-        expected = 72 if hasattr(w, 'gallery') else 6
+        from starters import catalog
+        expected = len(catalog(hasattr(w, 'gallery')))
         self.assertEqual(len(page.matches), expected)
         page.filters.button(2).click()
         self.assertTrue(all(not c.preset.fireplace for c in page.matches))
@@ -235,7 +236,8 @@ class SceneWorkflowTests(unittest.TestCase):
     def test_direct_generated_scene_and_append(self):
         w, page = self.window, self.window.start_page
         page.filters.button(1).click()
-        self.assertEqual(len(page.matches), 48)
+        self.assertEqual(sum(not c.preset.layered for c in page.matches), 48)
+        self.assertGreater(sum(c.preset.layered for c in page.matches), 20)
         page.group.setCurrentText('City & office')
         page.search.setText('library RAIN')
         card = page.cards['study']

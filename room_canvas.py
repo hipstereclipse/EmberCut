@@ -1,17 +1,65 @@
 """Direct manipulation of the room, fixtures and cameras in a shared coordinate system."""
-from copy import deepcopy
+from copy import copy, deepcopy
+from dataclasses import dataclass
+from functools import partial
 import math
+from time import perf_counter
 
-from PySide6.QtCore import Qt, QPointF, QRectF
+import numpy as np
+from PySide6.QtCore import Qt, QPointF, QRectF, QTimer, Slot
 from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 import room_data as data
 import room_arrange
+import room_balconies
 import room_pillows as pillows
 import room_curves as curves
 import room_surfaces as surfaces
-from room_view import Projection, draw
-from style import ACCENT
+import room_look
+import room_life
+from room_view import Projection, ViewCache, draw
+from style import ACCENT, Job
+
+
+@dataclass(frozen=True)
+class _Draft:
+    """An editor snapshot. Workers never touch a widget or a live room."""
+    room: dict
+    mode: str
+    w: int
+    h: int
+    camera: tuple
+    focus: int | None
+    level: int | None
+    selected: int
+    ratio: float
+    elapsed: float = 0.
+
+    def render(self, cache, budget, job=None):
+        if job and job.cancel:
+            return
+        start = perf_counter()
+        view = Projection(self.room,self.mode,self.w,self.h,*self.camera,self.focus,self.level)
+        # Scale the *finished* projection so pan (in widget pixels), framing
+        # and the focus plane are identical in motion and at rest.
+        motion = budget is not None
+        if motion and self.focus is not None and self.room['objects'][self.focus]['kind'] in room_life.MODELS:
+            # A single isolated mesh leaves room for finer coat and eye detail.
+            budget=max(budget,640_000)
+        scale = min(1 if motion else 2, math.sqrt((budget or 2_500_000)/(self.w*self.h)))
+        sample = copy(view)
+        sample.w, sample.h = max(1,round(self.w*scale)), max(1,round(self.h*scale))
+        sample.scale *= sample.w / self.w
+        timing={'elapsed':self.elapsed} if self.elapsed else {}
+        image, ids = draw(self.room,sample,self.mode,self.selected,self.focus,cache,motion=motion,**timing)
+        if job and job.cancel:
+            return
+        if not motion and scale>self.ratio:
+            image = image.scaled(round(self.w*self.ratio),round(self.h*self.ratio),
+                                 Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
+        if not motion and self.mode=='camera':
+            image = room_look.grade(image,self.room)
+        return self, cache, view, image, ids, perf_counter()-start
 
 
 class Canvas(QWidget):
@@ -20,8 +68,16 @@ class Canvas(QWidget):
         self.editor = editor
         self.mode = 'orbit'
         self.drag = self.corner = self.pending = None
-        self.ids = self.view = self.photo = None
-        self.cache={}
+        self._ids = self.view = self.photo = None
+        self.cache=ViewCache()
+        self._wanted=self._shown=self._image=None
+        self._preview=self._refinement=None
+        self._navigating=self._sharp=False
+        self._idle=QTimer(self, singleShot=True, interval=180)
+        self._idle.timeout.connect(self._pump)
+        self.elapsed=0.
+        self.clock=QTimer(self, interval=40)
+        self.clock.timeout.connect(self._tick)
         self.focus=None
         self.focus_row=False
         self.level=0
@@ -33,9 +89,48 @@ class Canvas(QWidget):
         self.setAccessibleName('Room placement')
         self.fit()
 
+    def play(self, enabled):
+        if enabled:
+            self.editor.clear_photo()
+            self.started=perf_counter()
+            self.clock.start()
+        else:
+            self.clock.stop()
+            self.elapsed=0.
+            self.update()
+
+    def _tick(self):
+        # The worker keeps only one frame in flight. Sample wall time, so a
+        # complex room drops preview frames without slowing the animation.
+        if self.isVisible() and not self.photo and self._preview is None:
+            self.elapsed=perf_counter()-self.started
+            self._navigate()
+
+    def inspecting(self):
+        return (self.focus is not None and self.focus<len(self.editor.room['objects'])
+                and self.editor.room['objects'][self.focus]['kind'] in room_life.MODELS)
+
     def fit(self):
+        self._navigating=False
         self.zoom, self.yaw, self.pitch, self.pan = 1., -65, 35, (0.,0.)
         self.update()
+
+    def is_navigating(self):
+        return bool(self.drag or self._navigating or self._preview or self._idle.isActive())
+
+    def _cancel_refinement(self):
+        job = self._refinement
+        if job and not job.cancel:
+            job.cancel = True
+            if job.scene is not None:
+                job.scene.interrupt()
+
+    def hideEvent(self,event):
+        self._idle.stop()
+        self._cancel_refinement()
+        if self._preview:
+            self._preview.cancel = True
+        super().hideEvent(event)
 
     def focus_on(self,index):
         self.fit()
@@ -46,18 +141,125 @@ class Canvas(QWidget):
             obj=self.editor.room['objects'][index]
             self.yaw=pillows.frame(obj)['angle']-90
             self.pitch=10 if obj['kind'] in data.SHELVES else 32
+            if self.inspecting():
+                self.pitch=14
+                self.yaw+=22
             if pillows.seating(obj):
                 self.pitch=24
                 self.zoom=1.15
         self.update()
 
     def plane(self):
-        if self.focus is None:
+        if self.focus is None or self.inspecting():
             return 0.
         return surfaces.heights(self.editor.room['objects'][self.focus])[self.level]
 
     def point(self, x, y, z=0):
         return QPointF(*self.view.screen(x,y,z))
+
+    @property
+    def ids(self):
+        """Return a widget-sized pick map only when the entire map is requested."""
+        if self._ids is not None:
+            for axis,n in enumerate((self.view.h,self.view.w)):
+                size = self._ids.shape[axis]
+                if size!=n:
+                    i = (2*np.arange(n)+1)*size//(2*n)
+                    self._ids = self._ids.take(i,axis=axis)
+        return self._ids
+
+    def _request(self, room, w, h, selected):
+        moving, self._navigating = self._navigating, False
+        # Reuse the immutable snapshot when only the orbit or zoom changed.
+        snapshot = self._wanted.room if self._wanted and self._wanted.room==room else deepcopy(room)
+        request = _Draft(snapshot,self.mode,w,h,(self.yaw,self.pitch,self.zoom,self.pan),
+                         self.focus,self.level if self.focus_row else None,selected,
+                         self.devicePixelRatioF(),self.elapsed)
+        if request == self._wanted:
+            self._pump()
+            return
+        if not self._wanted or self._wanted.mode!=self.mode:
+            self._budget = 250_000 if self.mode=='camera' else 420_000
+            self._frame_time = .028
+        self._wanted = request
+        self._cancel_refinement()
+        if (moving and self._shown and (self._shown.mode,self._shown.focus,self._shown.w,self._shown.h)
+                == (self.mode,self.focus,w,h) and len(self._shown.room['objects'])==len(room['objects'])):
+            self._idle.start()
+            self._pump()
+        else:
+            # First paint and structural edits need an up-to-date pick map
+            # immediately. No in-flight frame can supersede this one.
+            if self._preview:
+                self._preview.cancel = True
+            self._show(self._wanted.render(self.cache,self._budget))
+            # Building a large mesh can outlast the idle timer. Give the
+            # user a chance to navigate before starting supersampling.
+            self._idle.start()
+
+    def _show(self, result, sharp=False):
+        self._shown, _, self.view, self._image, self._ids, _ = result
+        self._sharp = sharp
+
+    def _pump(self):
+        """Keep one motion frame in flight. Pointer events replace the destination."""
+        if self._navigating or self._preview or not self._wanted or self.photo or not self.isVisible():
+            return
+        if self._shown is not self._wanted:
+            work = partial(self._wanted.render,self.cache.fork(),self._budget)
+            self._preview = Job(work).start(self._arrived,self._failed)
+        elif not self.clock.isActive() and not self._sharp and not self._idle.isActive() and not self._refinement:
+            # A costly supersampled pass must never delay the next orbit.
+            cache = self.cache.fork()
+            cache.refining = True
+            work = partial(self._wanted.render,cache,None)
+            job = Job(work)
+            job.scene = cache.scene
+            self._refinement = job.start(self._refined,self._refinement_failed)
+
+    @Slot(object)
+    def _arrived(self, result):
+        job, self._preview = self._preview, None
+        if not job.cancel:
+            shot, self.cache, _, _, _, elapsed = result
+            # Follow each completed step while moving, even if the mouse
+            # sends more events than we can render. Skip old poses at rest.
+            if shot is self._wanted or self._idle.isActive() or self.clock.isActive():
+                self._show(result)
+            # Aim for a 28 ms render, leaving time for input and painting.
+            # Damping and a dead band avoid constantly changing pixel size.
+            self._frame_time = .6*self._frame_time+.4*elapsed
+            if self._frame_time>.034 or self._frame_time<.024:
+                scale = .8 if self._frame_time>.034 else 1.16
+                self._budget = min(500_000,max(160_000,int(self._budget*scale)))
+                self._frame_time = .028
+        self.update()
+        self._pump()
+
+    @Slot(str)
+    def _failed(self, message):
+        job, self._preview = self._preview, None
+        if not job.cancel:
+            self._wanted = None
+        self.update()
+
+    @Slot(object)
+    def _refined(self, result):
+        job, self._refinement = self._refinement, None
+        if not job.cancel and result[0] is self._wanted:
+            self._show(result,True)
+            self.update()
+        else:
+            self._pump()
+
+    @Slot(str)
+    def _refinement_failed(self, message):
+        # Retain a usable preview if the higher-resolution pass failed.
+        job, self._refinement = self._refinement, None
+        if job.cancel:
+            self._pump()
+        else:
+            self._sharp = True
 
     def paintEvent(self, _):
         editor = self.editor
@@ -78,29 +280,30 @@ class Canvas(QWidget):
             self.offset = QPointF()
             if self.mode=='camera':
                 aspect = editor.dimensions[0]/editor.dimensions[1]
-                w,h = min(w,round(h*aspect)),min(h,round(w/aspect))
+                w,h = max(1,min(w,round(h*aspect))),max(1,min(h,round(w/aspect)))
                 self.offset = QPointF((self.width()-w)//2,(self.height()-h)//2)
                 p.translate(self.offset)
-            self.view = Projection(room,self.mode,w,h,self.yaw,self.pitch,self.zoom,self.pan,self.focus,
-                                   self.level if self.focus_row else None)
             try:
                 selected = -1 if self.mode=='camera' else editor.selected
-                if self.focus is not None and selected==self.focus and pillows.seating(room['objects'][selected]):
+                if self.focus is not None and selected==self.focus and (self.inspecting() or pillows.seating(room['objects'][selected])):
                     selected=-1
-                image,self.ids = draw(room,self.view,self.mode,selected,self.focus,self.cache)
+                self._request(room,w,h,selected)
             except (RuntimeError,OSError,ValueError) as error:
-                self.ids = None
+                self._wanted = None
+                self._ids = None
                 p.setPen(QColor('#ffbfa0'))
                 p.drawText(self.rect().adjusted(18,10,-18,-10),Qt.AlignCenter|Qt.TextWordWrap,str(error))
                 return
-            p.drawImage(0,0,image)
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawImage(QRectF(0,0,w,h),self._image)
+            room = self._shown.room
             p.setRenderHint(QPainter.Antialiasing)
             if self.mode=='plan':
                 self.plan(p,room)
             if self.mode!='camera':
                 if self.focus is None:
                     self.cameras(p,room)
-                elif self.pending or not pillows.seating(room['objects'][self.focus]):
+                elif not self.inspecting() and (self.pending or not pillows.seating(room['objects'][self.focus])):
                     base=room['objects'][self.focus]
                     w,d,center=base['w']/2,base['d']/2,0
                     if pillows.seating(base):
@@ -109,8 +312,10 @@ class Canvas(QWidget):
                         w,d=width/2,depth/2
                     p.setPen(QPen(QColor(ACCENT),1.6,Qt.DashLine))
                     p.setBrush(QColor(229,191,137,36))
+                    boundary=(room_balconies.outline(base['kind'],2*w,2*d)
+                              if base['kind'] in room_balconies.MODELS else ((-w,-d),(w,-d),(w,d),(-w,d)))
                     p.drawPolygon(QPolygonF([self.point(*surfaces.world(base,x,y+center),self.plane()+.003)
-                                            for x,y in ((-w,-d),(w,-d),(w,d),(-w,d))]))
+                                            for x,y in boundary]))
                 m = self.view.scale
                 units = next(n for n in (.1,.25,.5,1,2,5,10,25,50,100) if n*m>=38 or n==100)
                 p.setPen(QPen(QColor('#e1ddd7'),1.4))
@@ -191,7 +396,7 @@ class Canvas(QWidget):
             p.drawText(QRectF(start.x()-13,start.y()-11,26,22),Qt.AlignCenter,str(i+1))
 
     def hit(self,pt):
-        if self.ids is None:
+        if self._ids is None:
             return -1
         x,y = round(pt.x()),round(pt.y())
         if not (0<=x<self.view.w and 0<=y<self.view.h):
@@ -204,7 +409,10 @@ class Canvas(QWidget):
                     if (abs(q.x()*math.cos(a)-q.y()*math.sin(a))<=obj['w']/2 and
                             abs(q.x()*math.sin(a)+q.y()*math.cos(a))*self.view.scale<=8):
                         return i
-        return max(-1,int(self.ids[y,x]))
+        # Map the widget pixel centre into the displayed frame. Never blend
+        # neighbouring IDs or resize an entire image just to read one pixel.
+        h,w = self._ids.shape
+        return max(-1,int(self._ids[int((y+.5)*h/self.view.h),int((x+.5)*w/self.view.w)]))
 
     def snap(self, xy):
         if self.editor.snap.isChecked() and self.focus is None:
@@ -229,7 +437,7 @@ class Canvas(QWidget):
         if self.photo:
             self.editor.clear_photo()
             return
-        if self.ids is None:
+        if self._ids is None:
             return
         e = self.editor
         pos = event.position()-self.offset
@@ -253,6 +461,10 @@ class Canvas(QWidget):
         self.origin = self.view.floor(*pos.toTuple(),self.plane())
         if self.pending:
             seat=None
+            if self.focus is None and self.pending['kind'] in room_life.MODELS:
+                i=self.hit(pos)
+                if i>=0 and surfaces.usable(e.room['objects'][i]) and e.room['objects'][i]['kind'] not in data.SHELVES:
+                    seat=i
             if self.focus is None and pillows.loose(self.pending):
                 i=self.hit(pos)
                 if i>=0:
@@ -302,7 +514,7 @@ class Canvas(QWidget):
             self.drag=('pan',self.pan)
 
     def mouseMoveEvent(self,event):
-        if self.ids is None or self.photo:
+        if self._ids is None or self.photo:
             return
         pos = event.position()-self.offset
         if self.pending:
@@ -318,9 +530,9 @@ class Canvas(QWidget):
             self.pan = (value[0]+delta.x(),value[1]+delta.y())
         elif op=='orbit':
             self.yaw = value[0]-delta.x()*.45
-            self.pitch = min(85,max(12,value[1]+delta.y()*.35))
+            self.pitch = min(89,max(-89 if self.inspecting() else 12,value[1]+delta.y()*.35))
         elif op=='look':
-            r=deepcopy(self.before)
+            r=dict(self.before,cameras=deepcopy(self.before['cameras']))
             cam=r['cameras'][r['active']]
             dx,dy=cam['tx']-cam['x'],cam['ty']-cam['y']
             d=math.hypot(dx,dy)
@@ -361,7 +573,14 @@ class Canvas(QWidget):
             except ValueError as ex:
                 self.editor.note(str(ex))
                 return
-        self.update()
+        self._navigate()
+
+    def _navigate(self):
+        self._navigating = True
+        # A running preview will trigger the next paint. Hundreds of mouse
+        # events can arrive per second without requiring extra copies or blits.
+        if not self._preview:
+            self.update()
 
     def mouseReleaseEvent(self,event):
         if self.drag and self.drag[0] in ('corner','object','camera','curve','look'):
@@ -370,11 +589,12 @@ class Canvas(QWidget):
         self.drag=None
 
     def wheelEvent(self,event):
-        if self.mode=='camera' and not self.photo:
-            def adjust(r):
-                cam=r['cameras'][r['active']]
-                cam['lens']=round(min(180,max(10,cam['lens']*1.085**(event.angleDelta().y()/120))),1)
-            self.editor.change(adjust)
-        elif not self.photo:
-            self.zoom=max(.25,min(6,self.zoom*1.13**(event.angleDelta().y()/120)))
-            self.update()
+        if self.photo:
+            return
+        steps=event.angleDelta().y()/120
+        if self.mode=='camera':
+            if not self.editor.zoom_camera(steps):
+                return
+        else:
+            self.zoom=max(.25,min(6,self.zoom*1.13**steps))
+        self._navigate()

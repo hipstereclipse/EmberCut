@@ -248,7 +248,7 @@ class ScenePreview(ClipPreview):
                                    data.get('aurora', 0), data.get('aurora_strength', .72))
             if base.get('mirror'):
                 image = image.mirrored(True, False)
-            return renderer, paint_layers(image, layers, wind=wind)
+            return renderer, paint_layers(image, layers, wind=wind, base=base)
 
         def done(result):
             self.draft_job = None
@@ -271,17 +271,19 @@ class ScenePreview(ClipPreview):
 
 class SceneDialog(QDialog):
     """When editing, only change the selected scene and its own garland."""
-    def __init__(self, parent, scene, *, clip=None, layers=(), replace=False):
+    def __init__(self, parent, scene, *, clip=None, layers=(), replace=False, starter=None):
         super().__init__(parent)
+        self.starter = starter
         self.original = clip
         self.related = deepcopy(scenery.room_layers(clip, layers)) if clip else []
         self.playhead = 0
         self.wind = None
         self.hide_layers = False
         self.preview_layers = self.related
-        if clip and scene.windows:
-            project = getattr(parent, 'p', None) or getattr(parent, 'project', None) or {}
-            self.playhead = getattr(parent, 't', getattr(parent, 'seconds', 0))
+        if clip:
+            project = starter or getattr(parent, 'p', None) or getattr(parent, 'project', None) or {}
+            if not starter:
+                self.playhead = getattr(parent, 't', getattr(parent, 'seconds', 0))
             self.wind = deepcopy(project.get('wind'))
             self.hide_layers = project.get('mix', {}).get('T1', {}).get('off')
             # Include the user's placed objects, in order. Only the tagged
@@ -316,7 +318,7 @@ class SceneDialog(QDialog):
         self.variation = style.button('New variation', self.shuffle, 'flat', 'spark',
                                       tip='Vary the natural motion, weather and aurora')
         bar.addWidget(self.variation)
-        bar.addWidget(style.button('Reset', lambda: self.select(self.spec, reset=True), 'flat', 'undo'))
+        bar.addWidget(style.button('Reset', lambda: self.select(self.spec, reset=not self.starter), 'flat', 'undo'))
         body, columns = style.box(True, gap=14)
         layout.addWidget(body, 1)
         self.outside = None
@@ -454,8 +456,9 @@ class SceneDialog(QDialog):
         self.hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         bar.addWidget(self.hint, 1)
         bar.addWidget(style.button('Cancel', self.reject, 'flat'))
-        self.submit = style.button('Apply changes' if clip else 'Add scene', self.accept, 'accent',
-                                   symbol=None if clip else 'plus')
+        editing = clip and not starter
+        self.submit = style.button('Apply changes' if editing else 'Add scene', self.accept, 'accent',
+                                   symbol=None if editing else 'plus')
         self.add_icon = self.submit.icon()
         if not clip:
             self.replace.toggled.connect(self.placement)
@@ -506,8 +509,8 @@ class SceneDialog(QDialog):
     def select(self, scene, reset=False):
         self.updating = True
         self.spec = scene
-        self.heading.setText(scene.name)
-        self.badge.setText(scene.group.upper())
+        self.heading.setText(self.starter['title'] if self.starter else scene.name)
+        self.badge.setText('LAYERED' if self.starter else scene.group.upper())
         self.clip = deepcopy(self.original) if self.original else scene.clip()
         data = scenery.settings(scene.clip() if reset else self.clip)
         self.seed = data['seed']
@@ -598,6 +601,8 @@ class SceneDialog(QDialog):
         if self.outside is not None:
             self.outside.sync(self.view)
             tip = 'Select a view to preview it in the room. Apply changes to keep it.'
+        if self.starter:
+            tip = 'Silent preview. Add this scene to edit its layers, mix the ambience and choose a score.'
         self.hint.setText(tip)
         self.submit.setEnabled(self.has_matches)
         path = data['view']
@@ -650,9 +655,12 @@ class SceneDialog(QDialog):
     def decorate(self, clip, layers):
         if self.spec.fireplace and clip.get('scene_id'):
             if self.was_mirrored != bool(clip.get('mirror')):
+                import nature
                 for item in scenery.room_layers(clip, layers):
                     item.update(x=1-item['x'], rotation=-item.get('rotation', 0),
                                 skew=-item.get('skew', 0))
+                    if nature.placeable(item):
+                        item['flip_subject'] = not item.get('flip_subject')
             scenery.set_decor(clip, layers, self.decor_key)
 
     def accept(self):
