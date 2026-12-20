@@ -49,7 +49,7 @@ On Linux, install Python 3.11+, MinGW-w64 x86-64 GCC with C++17, OpenMP and wind
 python3 windows/build.py --standalone
 ```
 
-The build verifies its Python and FFmpeg archives, compiles the GUI launcher, three frei0r plugins, live mixer, window compositor and 3D placement renderer, then creates **Install-Embercut.exe** in the repository and **windows/build/Embercut-Setup-x64.exe** for Releases. Rebuild after native changes or changes to the installed file list. The repository installer reads the listed source files at install time. The release installer embeds a snapshot. Keep its release tag aligned with the source revision.
+The build verifies its Python and FFmpeg archives, compiles the GUI launcher, three frei0r plugins, live mixer, window compositor and 3D placement renderer, then creates **Install-Embercut.exe** in the repository and **windows/build/Embercut-Setup-x64.exe** for Releases. Rebuild after native changes or changes to the installed file list, including any new Python module. The installer only copies files named in that list, so a new module that is missing from it stops setup with `ModuleNotFoundError`. The repository installer reads the listed source files at install time. The release installer embeds a snapshot. Keep its release tag aligned with the source revision.
 
 [Windows installation checks](../.github/workflows/windows.yml) compare a fresh installation with the checkout and exercise the editor on a clean Windows runner. For a quick local check, run `Embercut.exe --smoke-test` from the installed folder. This opens a temporary studio, renders a short H.264/AAC video, a still and a 3D room, checks the model catalog, mixer and native plugins, then exits. A zero exit code indicates success.
 

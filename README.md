@@ -26,7 +26,7 @@ Embercut uses Python, Qt 6, C++ and FFmpeg. Editing, playback and export work of
 - **3D hearths and wood stoves** have editable firewood, flame color and burn schedules. Frame the full firebox and enable **Animate visible fire with sound**. Use a steady fire or time the burn from smolder to cooling coals. [Set up a fire and time a 3D shot](ROOMS.md#set-the-fire-and-time-a-3d-shot).
 - **3D animals and plants** can change actions on cue. Schedule a start and duration in the room builder or choose **Trigger at playhead** on a timeline shot. **All cameras** carries fire and cue timing across cuts. [Schedule and review cues](ROOMS.md#set-the-fire-and-time-a-3d-shot).
 
-The Windows installer and source ZIP linked below are for the `rooms-v2` release. To try these changes from source on Linux, follow the Git clone or update instructions below.
+The Windows installer and source ZIP linked below are for the `rooms-v2` release. To try these changes on Windows, download the [`main` source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/heads/main.zip), choose **Extract All** and run **Install-Embercut.exe** beside `embercut.py`. Setup reuses media you already installed. On Linux, follow the Git clone or update instructions below.
 
 ## What’s new in rooms-v2
 
