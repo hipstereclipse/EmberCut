@@ -1,10 +1,11 @@
 """Silent, isolated layer previews using the timeline's FFmpeg renderer."""
 from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 from queue import Empty
 
-from PySide6.QtCore import QEvent, QObject, QSize, QTemporaryDir, QTimer, Qt
-from PySide6.QtGui import QIcon, QImage, QImageReader
+from PySide6.QtCore import QEvent, QObject, QSize, QTemporaryDir, QTimer, Qt, Signal
+from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QDialog, QListWidget, QListWidgetItem, QProgressBar,
                                QSizePolicy, QVBoxLayout, QWidget)
 
@@ -60,6 +61,59 @@ def _place(clip, zoom):
     width = .95*zoom*min(1/(1+2*sway), .8*aspect/(1+lift))
     y = .5 + lift*width/(1.6*aspect) - .32*(zoom-1)
     clip.update(x=.5, y=y, w=width, opacity=1., rotation=0., fade=0., phase=0., hidden=False)
+
+
+@lru_cache(maxsize=64)
+def thumbnail(path):
+    # Decode each catalogue image once off the GUI thread. Store only the
+    # small QImage, as Qt must create the QIcon and QPixmap on the GUI thread.
+    reader = QImageReader(path)
+    size = reader.size()
+    if size.isValid():
+        reader.setScaledSize(size.scaled(104, 84, Qt.KeepAspectRatio))
+    return reader.read()
+
+
+class Thumbnails(QObject):
+    ready = Signal()
+
+    def __init__(self, parent, catalog, palette, combo=None):
+        super().__init__(parent)
+        self.palette, self.combo = palette, combo
+        self.paths = [p['preview'] for p in catalog]
+        self.job = None
+        parent.finished.connect(self.stop)
+
+    def start(self):
+        if self.job:
+            return
+        paths = self.paths
+
+        def read(job):
+            images = []
+            for path in paths:
+                if job.cancel:
+                    return []
+                images.append(thumbnail(path))
+            return images
+
+        self.job = style.Job(read).start(self.install, lambda _: None)
+
+    def install(self, images):
+        if self.job.cancel:
+            return
+        for index, image in enumerate(images):
+            if image.isNull():
+                continue
+            icon = QIcon(QPixmap.fromImage(image))
+            self.palette.item(index).setIcon(icon)
+            if self.combo is not None:
+                self.combo.setItemIcon(index, icon)
+        self.ready.emit()
+
+    def stop(self):
+        if self.job:
+            self.job.cancel = True
 
 
 class ClipPreview(QWidget):
@@ -319,9 +373,10 @@ class PropChooser(QDialog):
         self.list.setCursor(Qt.PointingHandCursor)
         v.addWidget(self.list)
         for prop in catalog:
-            item = QListWidgetItem(QIcon(prop['preview']), prop['name'])
+            item = QListWidgetItem(prop['name'])
             item.setSizeHint(QSize(215, 50))
             self.list.addItem(item)
+        self.thumbnails = Thumbnails(self, catalog, self.list)
         right, v = style.box(margin=12, style='panel')
         columns.addWidget(right, 2)
         header, bar = style.box(True)
@@ -373,6 +428,10 @@ class PropChooser(QDialog):
         if event.type() == QEvent.Leave:
             self.hover.stop()
         return super().eventFilter(obj, event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.thumbnails.start()
 
     def browse(self, item):
         self.hovered = self.list.row(item)

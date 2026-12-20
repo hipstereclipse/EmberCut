@@ -2,7 +2,22 @@
 
 [Back to the README](../README.md) · [Example projects](../WinterHearth/README.md) · [Sound catalog](../library/README.md) · [Keyboard shortcuts](#keyboard-shortcuts)
 
-Start with **Project menu → Open firelight example** for a 12-second exercise. The project menu is the three-line button next to the Embercut logo. Use **Ctrl+Shift+S** to keep an editable copy before trying a longer render.
+## Start a scene
+
+1. Choose **New** or press **Ctrl+N**. Click a thumbnail to start editing. Search by name, filter by **Fireplaces** or **Views**, or click a star to keep a scene in **Favorites**. Press **Enter** in search to open the first match. You can also drop in a photo or video, choose **Start blank**, or use **Ctrl+I** to import several files.
+2. Click a placed object in the viewer. The scene list, timeline and Inspector select it together. Open **Layers** to move or resize it. Use the **Scene** list to select covered objects, backgrounds or sounds.
+3. Use **Props**, **Text** or **Image** above the timeline. Search for a prop and click to insert it. **Play scene** previews motion silently while you edit. Choose **Apply layers**, then press **Space** to hear the mix. Under **Sounds**, use **+** to add a recording.
+4. Use **Add scene** above the timeline to place another scene after the picture. Press **Esc** to return without adding one. **Ctrl+Z** undoes an addition. Click the project name for format and frame rate, **Ctrl+S** to save and **Ctrl+E** to export.
+
+Click the glass in a room to try a different outside view. Click the mantel, flames or logs to compare fireplace designs and firewood in the room. Choose **Play preview** to see the fire move. **Reset** restores the starting fireplace. **Cancel** discards your choices. Choose **Apply changes** to keep the edit. In **Layers**, finish with **Apply layers** as well. Press **Ctrl+S** to save the project.
+
+Changing wood keeps the burn schedule. For a fire sequence, the choice affects the current step. The fire recording stays on its own audio track. In a generated fireplace room, **Room mantel** reveals the original surround. Use **Décor** to try garlands and **Flame** to change the color of a simulated fire.
+
+For the winter chamber or cabin, choose **Weather** above the viewer and **Apply in background**. Keep editing while the bottom bar shows progress. **Cancel** keeps the original view. Wait for the new picture and save again to include it. Moving or replacing the room can invalidate the pending change. Inside **Layers**, the weather edit stays in that dialog until you apply the layers.
+
+The gallery contains 54 generated scenes, two classic rooms and four animated views. Click **Scenes** or **Add scene** to add one at the end of the picture. The sliders icon on a generated scene opens a preview with more controls, including **Replace timeline**. Replacing removes current clips and markers. Leave it unchecked to append.
+
+Choose **Start blank → Project → Open firelight example** for a 12-second exercise. Use **Ctrl+Shift+S** to keep an editable copy before trying a longer render.
 
 ## Extend a scene to hours
 
@@ -26,7 +41,7 @@ Each transition straddles the cut without shortening the edit. Its duration rang
 
 ## Preview before choosing
 
-Open **Props** or **Layers → Preview props**. Hover over a prop or move with the arrow keys to watch a silent loop. Pause or replay as needed. For a candle or fireplace, switch **Firelight simulation** on and off to compare. It starts on for new lights in this browser. **Add prop** places the choice in Layers. **Apply layers** keeps your edits.
+Open **Layers → Preview props**. Hover over a prop or move with the arrow keys to watch a silent loop. Pause or replay as needed. For a candle or fireplace, switch **Firelight simulation** on and off to compare. It starts on for new lights in this browser. **Add prop** places the choice in Layers. **Apply layers** keeps your edits.
 
 Choose **Flight & timing** for a sky prop. For the other layers, open **Animation sequence**. Hover over a state or motion in its menu to watch one cycle. Press **Esc** to dismiss the menu without selecting the candidate. **Full sequence** plays every step at the configured layer speed. Choose **Set animation** to keep the sequence or **Cancel** to discard it. The layer canvas also previews choices while you browse the prop, wood and smoke menus.
 
@@ -49,7 +64,7 @@ On Linux, the native fire renderer requires FFmpeg with the frei0r filter and a 
 
 [Open the 36-second comparison](../WinterHearth/Mantels-and-Embers.ember) with **Ctrl+O**. Each room cuts to a close-up of the logs breaking apart. Jump to 00:30 for the glowing coals.
 
-Open **Props → Mantels**. Select **Close-up** to inspect the grain, then pick a species under **Wood**. **Auto** follows the mantel. A specific wood stays selected as you compare designs.
+Open **Layers → Preview props → Mantels**. Select **Close-up** to inspect the grain, then pick a species under **Wood**. **Auto** follows the mantel. A specific wood stays selected as you compare designs.
 
 | Mantel | Automatic pairing | Detail to look for |
 | --- | --- | --- |
@@ -94,7 +109,7 @@ Choose **Project menu → Open scene sampler** for twelve four-second shots. Pau
 
 ![Astronomer's tower above the twelve-shot timeline in the scene sampler](sampler.png)
 
-Choose **Generate → Browse 54 scenes**. Filter by collection or fireplace position, then select **Glacier chalet** to watch a silent preview. Choose **New variation** to change the motion. **Replace timeline** starts a fresh edit. Leave it unchecked to append the scene.
+Open **Scenes** and search for **Glacier chalet**. Click the picture to use it immediately. For a silent preview first, click the sliders icon beside its name. Try **New variation** or filter by fireplace position. Choose **Add scene** and press **Space** to play the timeline with sound.
 
 ![Glacier chalet and its window, firewood, décor and snow controls in the scene browser](scenes.png)
 
@@ -108,11 +123,11 @@ Use **Add scene**, then select the room on **V1** for **Window, weather & décor
 
 ## Build and animate a room
 
-Choose **Build editable winter room** or **Build alpine cabin** in the project menu. In **Layers**, select an object directly or choose a prop in the palette. Drag to move, drag a corner to resize, and use the top handle to rotate. Reorder, hide or duplicate items in the stack. Add an image or a multiline title with an adjustable font, color, shadow, outline and background. Double-click a T1 clip to return to its controls.
+Choose **Winter chamber** or **Alpine cabin** on the start screen or under **Add scene**. In **Layers**, select an object directly or choose a prop in the palette. Drag to move, drag a corner to resize, and use the top handle to rotate. Reorder, hide or duplicate items in the stack. Add an image or a multiline title with an adjustable font, color, shadow, outline and background. Double-click a T1 clip to return to its controls.
 
 ![Positioning a fireplace in the winter chamber](layers.png)
 
-- **Window & weather** changes the exterior in either room. Choose a view or supply a local PNG or JPEG. Set **Aurora** and **Brightness** separately from weather intensity. Use **Window detail** to inspect the frame. **Apply view** renders a new 16-second room clip. Reapply an older classic view to use the new frame blending.
+- **Window & weather** changes the exterior in either room. Choose a view or supply a local PNG or JPEG. Set **Aurora** and **Brightness** separately from weather intensity. Use **Window detail** to inspect the frame. In the main editor, **Apply in background** renders a new 16-second room clip. Reapply an older classic view to use the new frame blending.
 - **Animation sequence** assigns up to 12 actions to one prop, image or title. Set the state, motion, strength and number of six-second cycles for each action. Layer speed ranges from 0.5× to 2×. Sequences repeat until their clip ends. Split a clip to change actions at a specific time.
 - The [cat](cat.png) can sleep, twitch an ear, flick its tail or nestle. Plants, linen and velvet have gentle and gust states. Candles can flicker or hold still. Other layers can sway, lift, drift, rise and settle or pulse in brightness. Scheduled fireplaces use the separate one-way control above. Press **Space** on the main timeline to review motion and audio together.
 
@@ -126,7 +141,7 @@ Choose **Project menu → Open night sky example**. The 16-second scene combines
 
 ![Flight path and timing controls over Starlit Rockies](flight.png)
 
-To add a flight to your own shot, choose **Props → Sky props**, select an object and choose **Add prop**. Drag it to set the anchor for its flight. Set the layer duration to cover the time the prop can appear.
+To add a flight to your own shot, choose **Layers → Preview props → Sky props**, select an object and choose **Add prop**. Drag it to set the anchor for its flight. Set the layer duration to cover the time the prop can appear.
 
 Open **Flight & timing** in Layers or the Inspector. A UFO can hover, fly past, or arrive, scan and dash away. A meteor can streak diagonally, plunge or skim the horizon. A lantern can rise, drift or sway. Pick a direction, change **Travel** to adjust distance, and tune the searchlight, fragments or glow. For lake shots, turn on **Reflect on water** and set **Shore** to the distance from the top of the frame to the far shore as a percentage of frame height. The reflection assumes open water below that line.
 

@@ -50,7 +50,7 @@ class CutTests(unittest.TestCase):
             self.assertFalse(transitions.Plan(p).edits)
 
 
-@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('c++'), 'Needs local renderer')
+@unittest.skipUnless(shutil.which('ffmpeg') and (os.name == 'nt' or shutil.which('c++')), 'Needs local renderer')
 class RenderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -10,6 +10,11 @@ import tempfile
 import threading
 import weakref
 
+if __package__:
+    from . import media_runtime
+else:
+    import media_runtime
+
 ROOT = Path(__file__).resolve().parent
 MODULE = 'embercut_scenery'
 _build_lock = threading.Lock()
@@ -18,13 +23,15 @@ _build_lock = threading.Lock()
 @lru_cache(maxsize=1)
 def module():
     """Build only from the shipped sources and install atomically in the cache."""
+    if media_runtime.WINDOWS:
+        return media_runtime.plugin_folder(MODULE)
     sources = ['scenery.cpp', 'frame.hpp', 'scenes.hpp', 'scintillation.hpp',
                'canopy.hpp', 'weather_scene.hpp', 'panes.hpp', 'glazing.hpp', 'window_aurora.hpp']
     digest = hashlib.sha256(b''.join((ROOT / f).read_bytes() for f in sources)).hexdigest()[:16]
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
     folder = cache.absolute() / 'Embercut' / ('scenery-' + digest)
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = folder / (MODULE + '.so')
+    target = folder / (MODULE + media_runtime.SUFFIX)
     with _build_lock:
         if target.is_file():
             return folder
@@ -76,7 +83,7 @@ def filter_expression(index, settings, offset, speed, directory=None, clip_index
 
 @lru_cache(maxsize=1)
 def _library():
-    lib = ctypes.CDLL(str(module() / (MODULE + '.so')))
+    lib = ctypes.CDLL(str(module() / (MODULE + media_runtime.SUFFIX)))
     ptr, integer = ctypes.c_void_p, ctypes.c_int
     lib.scene_view_size.argtypes = [integer, integer, integer, ctypes.POINTER(integer)]
     lib.scene_view_size.restype = integer

@@ -1,15 +1,16 @@
 """Edit the timeline's T1 stack. Only Apply writes new title assets."""
 from copy import deepcopy
+from functools import lru_cache
 from math import atan2, ceil, degrees, hypot
 from pathlib import Path
 import tempfile
 import time
 
-from PySide6.QtCore import QPointF, QRectF, QSize, QTimer, Qt
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QIcon, QImage, QImageReader,
-                           QKeySequence, QPainter, QPainterPath, QPen, QTransform)
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog,
-                               QFontComboBox, QGridLayout, QHBoxLayout, QListWidget,
+from PySide6.QtCore import QPointF, QRectF, QSize, QTemporaryDir, QTimer, Qt
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QImageReader,
+                           QKeySequence, QPainter, QPainterPath, QPen)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog,
+                               QFontComboBox, QGridLayout, QHBoxLayout, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPlainTextEdit, QScrollArea,
                                QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
@@ -22,6 +23,8 @@ import style
 import util
 import behavior
 import weather
+from object_pick import alpha, geometry, pick_layer, pick_stack
+from prop_preview import Thumbnails
 from prop_preview import MenuPreview, show_pairing, wood_picker
 
 PRESETS = {
@@ -36,6 +39,34 @@ PRESETS = {
 }
 TEXT_KEYS = ('text', *PRESETS['Cinema'])
 IMAGE_TYPES = ('.jpg', '.jpeg', '.png', '.webp', '.bmp')
+
+
+@lru_cache(maxsize=10)
+def prop_art(path):
+    """Reuse decoded plates while smoke, wood or the playhead changes."""
+    return QImage(path).convertToFormat(QImage.Format_ARGB32_Premultiplied)
+
+
+def draw_hearth(c, action, stage, wind):
+    """Render into a private raster. No widgets or GUI resources in this worker."""
+    project = {'wind': wind}
+    wood = behavior.fire_state(c, action['state'])
+    if not c.get('burn'):
+        still = firelight.poster(dict(c, wood=wood), stage, project)
+        if still is not None:
+            return still
+    art = QImage(960, 960, QImage.Format_ARGB32_Premultiplied)
+    art.fill(Qt.transparent)
+    with QPainter(art) as brush:
+        brush.setRenderHint(QPainter.SmoothPixmapTransform)
+        if c.get('burn'):
+            from burn_ui import draw_fire
+            draw_fire(brush, QRectF(art.rect()), c['prop'], c['burn'], stage, c, project)
+        else:
+            for file, fx in behavior.files(c, action):
+                brush.setOpacity(fx.get('gain', 1))
+                brush.drawImage(art.rect(), prop_art(str(Path(file).with_suffix('.png'))))
+    return art
 
 
 def clamp(n, lo, hi):
@@ -114,14 +145,6 @@ def active(c, t):
             and (not flight.enabled(c) or flight.visible(c, t)))
 
 
-def alpha(c, t):
-    phase = c.get('phase', 0)
-    span = max(c['duration'] + phase, c.get('phase_length', 0))
-    fade = min(c.get('fade', 0), span / 2)
-    elapsed = t - c['start'] + phase
-    return c.get('opacity', 1) * (clamp(min(elapsed, span - elapsed) / fade, 0, 1) if fade else 1)
-
-
 def title(c):
     if c['layer'] == 'text':
         return ' '.join(c.get('text', '').split())[:60] or 'Empty text'
@@ -144,13 +167,18 @@ class Canvas(QWidget):
         super().__init__()
         self.editor = editor
         self.frame = QImage()
+        self.playback = QImage()
         self.poses = {}
         self.sky_ready = self.sky_loading = False
-        self.drag = None
+        self.drag = self.hearth_click = None
         self.setMinimumSize(270, 185)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName('Overlay canvas')
+
+    def draw(self, image):
+        self.playback = image
+        self.update()
 
     def stage(self):
         width = min(self.width() - 32, (self.height() - 32) * self.editor.aspect)
@@ -158,18 +186,8 @@ class Canvas(QWidget):
         return QRectF((self.width() - width) / 2, (self.height() - height) / 2, width, height)
 
     def geometry_for(self, c):
-        frame, art = self.stage(), self.editor.art(c)
-        x, y, scale, angle = self.poses.get(id(c), (c['x'], c['y'], c['w'], c['rotation']))
-        width = frame.width() * scale
-        height = width * art.height() / max(1, art.width())
-        tx = QTransform()
-        tx.translate(frame.left() + x * frame.width(), frame.top() + y * frame.height())
-        tx.rotate(angle)
-        skew = engine.layer_skew(c)
-        if skew and min(width, height) >= 8:
-            # Match the FFmpeg perspective pass, including hit testing.
-            tx = QTransform(1, 0, 2*skew/width, 0, 1, 0, 0, 0, 1) * tx
-        return tx, QRectF(-width / 2, -height / 2, width, height)
+        ed = self.editor
+        return geometry(c, ed.seconds, self.stage(), ed.art(c).size(), self.poses.get(id(c)))
 
     @staticmethod
     def handles(rect):
@@ -225,9 +243,17 @@ class Canvas(QWidget):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor('#101115'))
         p.setRenderHints(QPainter.SmoothPixmapTransform | QPainter.Antialiasing)
+        if not self.playback.isNull():
+            p.drawImage(stage, self.playback)
+            p.end()
+            return
         p.save()
         p.setClipRect(stage)
         p.drawImage(stage, self.composite(stage))
+        if not ed.layers and not ed.play.isEnabled():
+            p.setPen(QColor('#acb3c2'))
+            p.drawText(stage, Qt.AlignCenter | Qt.TextWordWrap,
+                       'Drop an image here or choose a prop on the left')
         if ed.guides.isChecked():
             p.setPen(QPen(QColor(255, 255, 255, 90), 1, Qt.DashLine))
             dx, dy = stage.width() * .05, stage.height() * .05
@@ -258,26 +284,76 @@ class Canvas(QWidget):
                 if (local - handle).manhattanLength() <= 11:
                     return ed.selected, 'rotate' if i == 4 else 'size'
         if self.stage().contains(pos):
-            for i in reversed(range(len(ed.layers))):
-                c = ed.layers[i]
-                if not active(c, ed.seconds):
-                    continue
-                tx, rect = self.geometry_for(c)
-                pt = tx.inverted()[0].map(pos)
-                if rect.contains(pt):
-                    art = ed.art(c)
-                    x = int((pt.x() - rect.left()) / rect.width() * art.width())
-                    y = int((pt.y() - rect.top()) / rect.height() * art.height())
-                    if (c['layer'] == 'text' or flight.enabled(c)
-                            or (art.valid(x, y) and art.pixelColor(x, y).alpha() > 12)):
-                        return i, 'move'
+            def candidates():
+                for i in reversed(range(len(ed.layers))):
+                    clip = ed.layers[i]
+                    if active(clip, ed.seconds) and alpha(clip, ed.seconds) > 0:
+                        yield i, clip, *self.geometry_for(clip), (ed.art(clip),)
+            idx = pick_stack(pos, candidates())
+            if idx >= 0:
+                return idx, 'move'
         return -1, ''
+
+    def normalized(self, pos):
+        frame = self.stage()
+        return (pos.x() - frame.left()) / frame.width(), (pos.y() - frame.top()) / frame.height()
+
+    def window_at(self, pos, seconds):
+        ed = self.editor
+        if not self.stage().contains(pos) or not ed.base:
+            return -1
+        from window_pick import pick_window
+        return pick_window(dict(ed.project, clips=ed.base), seconds, *self.normalized(pos))
+
+    def hearth_at(self, pos, seconds, idx):
+        if not self.stage().contains(pos):
+            return -1, ''
+        from hearth_pick import hearth_target
+        ed = self.editor
+        view = dict(ed.project, clips=ed.base + ed.layers)
+        index = len(ed.base) + idx if idx >= 0 else -1
+        return hearth_target(view, seconds, *self.normalized(pos), index)
 
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
         ed, pos = self.editor, event.position()
+        self.drag = self.hearth_click = None
+        if not self.playback.isNull():
+            # Hit the frame the user saw, including moving props and draft
+            # titles, before releasing the temporary preview artwork.
+            when = ed.preview_seconds
+            idx = pick_layer(ed.preview_view, when, *self.normalized(pos))
+            target, mode = self.hearth_at(pos, when, idx)
+            ed.stop_preview()
+            if target >= 0:
+                self.hearth_click = pos, idx, target, mode, when
+            elif idx >= 0:
+                ed.seek(when, now=True)
+                ed.select(idx, reveal=False)
+            else:
+                room = self.window_at(pos, when)
+                if room >= 0:
+                    ed.seek(when, now=True)
+                    ed.change_weather(ed.base[room])
+            return
         idx, op = self.hit(pos)
+        if op in ('', 'move'):
+            target, mode = self.hearth_at(pos, ed.seconds, idx)
+            if target >= 0:
+                # Wait for release to distinguish comparing a hearth from
+                # dragging it. Cancelling also preserves the prior selection.
+                self.hearth_click = pos, idx, target, mode, ed.seconds
+                if idx >= 0:
+                    c = ed.layers[idx]
+                    center = self.geometry_for(c)[0].map(QPointF())
+                    self.drag = op, pos, center, c.copy()
+                return
+        if idx < 0:
+            room = self.window_at(pos, ed.seconds)
+            if room >= 0:
+                ed.change_weather(ed.base[room])
+                return
         ed.select(idx, reveal=False)
         if idx >= 0:
             c = ed.current()
@@ -287,8 +363,29 @@ class Canvas(QWidget):
 
     def mouseMoveEvent(self, event):
         ed, pos, stage = self.editor, event.position(), self.stage()
+        if self.hearth_click:
+            start, idx, *_ = self.hearth_click
+            if (pos - start).manhattanLength() < QApplication.startDragDistance():
+                return
+            self.hearth_click = None
+            if self.drag:
+                ed.select(idx, reveal=False)
         if not self.drag:
-            op = self.hit(pos)[1]
+            if not self.playback.isNull():
+                self.setCursor(Qt.PointingHandCursor)
+                return
+            idx, op = self.hit(pos)
+            if op in ('', 'move'):
+                target, mode = self.hearth_at(pos, ed.seconds, idx)
+                if target >= 0:
+                    tip = 'Compare mantels' if mode == 'mantel' else 'Compare fire and logs'
+                    self.setToolTip(tip + (' · Drag to move' if idx >= 0 else ''))
+                    self.setCursor(Qt.PointingHandCursor)
+                    return
+            self.setToolTip('')
+            if not op and ed.outside.isEnabled() and self.window_at(pos, ed.seconds) >= 0:
+                self.setCursor(Qt.PointingHandCursor)
+                return
             self.setCursor({'rotate': Qt.CrossCursor, 'size': Qt.SizeFDiagCursor,
                             'move': Qt.SizeAllCursor}.get(op, Qt.ArrowCursor))
             return
@@ -313,8 +410,15 @@ class Canvas(QWidget):
             ed.change('drag', rotation=(turn + 180) % 360 - 180)
 
     def mouseReleaseEvent(self, event):
-        self.drag = None
+        if event.button() != Qt.LeftButton:
+            return
+        click = self.hearth_click
+        self.drag = self.hearth_click = None
         self.editor.group = None
+        if click:
+            start, _, target, mode, when = click
+            if (event.position() - start).manhattanLength() < QApplication.startDragDistance():
+                self.editor.change_hearth(target, mode, when)
 
     def keyPressEvent(self, event):
         ed, c = self.editor, self.editor.current()
@@ -345,6 +449,11 @@ class LayerEditor(QDialog):
         self.cache, self.history, self.future = {}, [], []
         self.group, self.loading, self.closed, self.job = None, False, False, None
         self.generation = 0
+        self.background = None
+        self.player = self.preview_dir = None
+        self.hearth_job = None
+        self.last_plate = {}
+        self.type_timer = QTimer(self, interval=180, singleShot=True)
         self.frame_timer = QTimer(self, interval=135, singleShot=True)
         self.frame_timer.timeout.connect(self.load_frame)
         self.length = engine.length(project) or 10
@@ -362,6 +471,7 @@ class LayerEditor(QDialog):
             layer.update(c)
             self.layers.append(layer)
         self.build()
+        self.type_timer.timeout.connect(self.canvas.update)
         self.relist()
         if mode == 'text':
             self.add_text()
@@ -376,9 +486,16 @@ class LayerEditor(QDialog):
             self.select(selected, reveal=mode != 'browse')
         self.seek(self.seconds, now=True)
         if mode == 'browse' and self.catalog:
-            QTimer.singleShot(0, self, self.browse_prop)
+            self.search.setFocus()
+            self.hint.setText('Click a prop to add it here. Use Preview props to compare animations first.')
         area = self.screen().availableGeometry()
         self.resize(min(area.width()-24, 1280), min(area.height()-62, 780))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.thumbnails.start()
+        if not self.job and self.canvas.frame.isNull():
+            self.load_frame()
 
     def build(self):
         root = QVBoxLayout(self)
@@ -394,22 +511,24 @@ class LayerEditor(QDialog):
                            self.outside,
                            style.button('Text', self.add_text, symbol='type'),
                            style.button('Image…', self.add_image, symbol='image'),
-                           style.button('Preview props', self.browse_prop, symbol='Fire'),
+                           style.button('Preview props', lambda: self.browse_prop(max(0, self.prop_list.currentRow())), symbol='Fire'),
                            None, self.undo_button, self.redo_button))
         body = QHBoxLayout()
         body.setSpacing(9)
         root.addLayout(body, 1)
         sidebar, left = style.box(margin=10, gap=7, style='panel')
-        sidebar.setFixedWidth(209)
+        sidebar.setFixedWidth(236)
         body.addWidget(sidebar)
         self.count = style.label('', 'badge')
         left.addWidget(row(style.label('LAYER STACK', 'section'), None, self.count))
         self.layer_list = QListWidget()
         self.layer_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.layer_list.setIconSize(QSize(24, 24))
         self.layer_list.setTextElideMode(Qt.ElideRight)
         self.layer_list.currentRowChanged.connect(self.row_changed)
         self.layer_list.itemClicked.connect(lambda _: self.reveal())
-        left.addWidget(self.layer_list, 1)
+        self.layer_list.setAccessibleName('Scene layers, front to back')
+        left.addWidget(self.layer_list, 2)
         self.visible_button = style.tool('eye', 'Hide or show selected layer', self.visibility)
         self.up_button = style.button('↑', lambda: self.move_layer(1), 'flat', tip='Bring forward')
         self.down_button = style.button('↓', lambda: self.move_layer(-1), 'flat', tip='Send backward')
@@ -421,26 +540,35 @@ class LayerEditor(QDialog):
         left.addWidget(row(self.visible_button, self.up_button, self.down_button, None,
                            self.copy_button, self.delete_button))
         left.addWidget(style.line())
-        left.addWidget(style.label('PREVIEW & ADD A PROP', 'section'))
-        palette = QListWidget()
-        palette.setIconSize(QSize(52, 42))
+        left.addWidget(style.label('ADD A PROP', 'section'))
+        self.search = QLineEdit()
+        self.search.setPlaceholderText('Search props…')
+        self.search.setClearButtonEnabled(True)
+        self.search.setAccessibleName('Search props by name or type')
+        self.search.textChanged.connect(self.filter_props)
+        self.search.returnPressed.connect(self.add_match)
+        left.addWidget(self.search)
+        self.prop_list = palette = QListWidget()
+        palette.setAccessibleName('Click to add a prop')
+        palette.setIconSize(QSize(42, 37))
         palette.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         palette.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         palette.setSelectionMode(QListWidget.NoSelection)
         palette.setCursor(Qt.PointingHandCursor)
         for p in self.catalog:
-            item = QListWidgetItem(QIcon(p['preview']), p['name'])
-            item.setToolTip(f"Preview {p['name']} before adding it")
-            item.setSizeHint(QSize(170, 52))
+            item = QListWidgetItem(p['name'])
+            item.setToolTip(f"Add {p['name']} at the preview time")
+            item.setSizeHint(QSize(192, 45))
             palette.addItem(item)
-        palette.itemClicked.connect(lambda item: self.browse_prop(palette.row(item)))
-        palette.itemActivated.connect(lambda item: self.browse_prop(palette.row(item))
-                                      if not palette.isUnderMouse() else None)
-        palette.setMaximumHeight(52 * len(self.catalog) + 4)
-        left.addWidget(palette, 1)
+        palette.itemClicked.connect(self.quick_add)
+        palette.itemActivated.connect(lambda item: self.quick_add(item) if not palette.isUnderMouse() else None)
+        left.addWidget(palette, 3)
+        self.no_matches = style.label('No matching props', 'hint')
+        self.no_matches.hide()
+        left.addWidget(self.no_matches)
         center, mid = style.box(gap=6)
         body.addWidget(center, 1)
-        self.status = style.label('Static preview', 'hint')
+        self.status = style.label('Loading background…', 'hint')
         self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.canvas = Canvas(self)
         self.guides.toggled.connect(self.canvas.update)
@@ -448,11 +576,17 @@ class LayerEditor(QDialog):
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setAccessibleName('Preview time')
         self.slider.valueChanged.connect(lambda f: self.seek(f / self.fps))
+        self.slider.sliderPressed.connect(self.stop_preview)
         self.slider.sliderReleased.connect(lambda: self.seek(self.seconds, now=True))
-        mid.addWidget(row(self.status, self.guides))
+        self.play = style.button('Play scene', self.toggle_preview, 'ai', 'play',
+                                 tip='Preview your edits without sound. Stop to return to this frame.')
+        self.play.setEnabled(False)
+        mid.addWidget(row(self.play, self.status, self.guides))
         mid.addWidget(self.canvas, 1)
         mid.addWidget(row(self.clock, self.slider))
         self.build_inspector(body)
+        self.thumbnails = Thumbnails(self, self.catalog, self.prop_list, self.prop_choice)
+        self.thumbnails.ready.connect(self.update_rows)
         self.hint = style.label('Drag to move  ·  Corners resize  ·  Top handle rotates', 'hint')
         if self.project.get('mix', {}).get('T1', {}).get('off'):
             self.hint.setText('T1 is hidden on the timeline. Show T1 before rendering.')
@@ -465,9 +599,11 @@ class LayerEditor(QDialog):
         panel.setFixedWidth(276)
         body.addWidget(panel)
         self.heading = style.label('Inspector', 'title')
+        self.heading.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         panel_layout.addWidget(self.heading)
-        self.empty = style.label('Select a layer, add text or drop an image onto the canvas.', 'muted')
+        self.empty = style.label('Click a prop on the left, add text or drop an image here. Select a layer to adjust its look and timing.', 'muted')
         self.empty.setWordWrap(True)
+        self.empty.setAlignment(Qt.AlignTop)
         panel_layout.addWidget(self.empty)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -519,7 +655,7 @@ class LayerEditor(QDialog):
         self.prop_choice = style.combo([])
         self.prop_choice.setIconSize(QSize(36, 30))
         for prop in self.catalog:
-            self.prop_choice.addItem(QIcon(prop['preview']), prop['name'], prop['id'])
+            self.prop_choice.addItem(prop['name'], prop['id'])
         self.prop_choice.activated.connect(self.swap_prop)
         choices.addWidget(self.prop_choice)
         self.flight = style.button('Flight && timing…', self.set_flight, 'ai', 'spark',
@@ -531,6 +667,8 @@ class LayerEditor(QDialog):
         self.firelight = style.button('Firelight && wind…', self.set_firelight, 'ai', 'Wind')
         choices.addWidget(self.firelight)
         self.hearth,fire=style.box()
+        fire.addWidget(style.button('Mantel && fire…', self.compare_hearth, 'ai', 'Fire',
+                                    tip='Compare mantels, wood and flames in this scene'))
         self.schedule=style.button('Burn schedule…',self.set_burn,'ai','Fire')
         fire.addWidget(self.schedule)
 
@@ -628,41 +766,58 @@ class LayerEditor(QDialog):
         else:
             super().keyPressEvent(event)
 
+    def hearth_image(self, c, action, stage, key):
+        # Only one poster is in flight. Its completion schedules a paint
+        # which requests the latest state and skips intervening slider ticks.
+        if self.hearth_job is None:
+            clip = deepcopy(c)
+            wind = deepcopy(self.project.get('wind'))
+            self.plate_key = key
+            self.hearth_job = style.Job(lambda _: draw_hearth(clip, action, stage, wind))
+            self.hearth_job.start(self.plate_done, self.plate_failed)
+        return self.last_plate.get(c['prop']) or prop_art(self.by_id[c['prop']]['preview'])
+
+    def plate_done(self, image):
+        self.hearth_job = None
+        if not self.closed:
+            self.cache[self.plate_key] = image
+            while len(self.cache) > max(20, len(self.layers)+1):
+                del self.cache[next(iter(self.cache))]
+            self.canvas.update()
+
+    def plate_failed(self, message):
+        if not self.closed:
+            self.hint.setText(message)
+            self.plate_done(prop_art(self.by_id[self.plate_key[0]]['preview']))
+
     def art(self, c):
         if c['layer'] == 'text':
-            key = tuple(c.get(k) for k in TEXT_KEYS)
+            # Avoid expensive text strokes on every keystroke. Restore the
+            # full drawing as soon as the user pauses typing.
+            draft = self.type_timer.isActive() and c is self.current()
+            key = (draft, *(c.get(k) for k in TEXT_KEYS))
             if key not in self.cache:
-                self.cache[key] = text_raster(c)
+                self.cache[key] = (text_raster(dict(c, shadow=False, outline=False), 560)
+                                   if draft else text_raster(c))
         elif c['layer']=='prop' and c.get('prop') in self.by_id:
             action=behavior.action_at(c,self.seconds)
             wood=behavior.fire_state(c,action['state'])
             fuel=c['prop'] in behavior.HEARTHS and (c.get('burn') or wood in behavior.FUEL)
-            stage=behavior.time_in(c,self.seconds) if fuel else -1
+            native = bool(fuel and firelight.poster_ready())
+            stage=behavior.time_in(c,self.seconds) if native or c.get('burn') else -1
             key=(c['prop'],action['state'],c.get('wood'),c.get('smoke'),c.get('density'),stage,
-                 str(c.get('burn')),str(c.get('firelight')),behavior.flame_color(c),firelight.poster_ready() if fuel else False)
-            if fuel:
+                 str(c.get('burn')),str(c.get('firelight')),behavior.flame_color(c),native)
+            if native:
                 key+=(self.seconds, c.get('speed'), str(self.project.get('wind')))
             if key not in self.cache:
                 if c['prop'] in behavior.HEARTHS:
-                    art=QImage(960,960,QImage.Format_ARGB32_Premultiplied)
-                    art.fill(Qt.transparent)
-                    brush=QPainter(art)
-                    brush.setRenderHint(QPainter.SmoothPixmapTransform)
-                    if c.get('burn'):
-                        from burn_ui import draw_fire
-                        draw_fire(brush,QRectF(art.rect()),c['prop'],c['burn'],stage,c,self.project)
-                    elif (still:=firelight.poster(dict(c,wood=wood),stage,self.project)) is not None:
-                        brush.drawImage(art.rect(),still)
-                    else:
-                        for file,fx in behavior.files(c,action):
-                            brush.setOpacity(fx.get('gain',1))
-                            brush.drawImage(art.rect(),QImage(str(Path(file).with_suffix('.png'))))
-                    brush.end()
-                    self.cache[key]=art
+                    if self.isVisible():
+                        return self.hearth_image(c, action, stage, key)
+                    self.cache[key] = draw_hearth(c, action, stage, self.project.get('wind'))
                 else:
                     file=behavior.select_file(c['prop'],action['state'])
                     file=str(file.with_suffix('.png')) if file else self.by_id[c['prop']]['preview']
-                    self.cache[key]=QImage(file)
+                    self.cache[key]=prop_art(file)
         else:
             key = self.by_id.get(c.get('prop'), {}).get('preview', c.get('path', ''))
             if key not in self.cache:
@@ -672,57 +827,152 @@ class LayerEditor(QDialog):
                 if max(size.width(), size.height()) > 1920:
                     reader.setScaledSize(size.scaled(1920, 1920, Qt.KeepAspectRatio))
                 self.cache[key] = reader.read()
+        if c.get('prop') in behavior.HEARTHS:
+            self.last_plate[c['prop']] = self.cache[key]
         # Keep active art hot, even when an old title goes through many edits.
         image = self.cache.pop(key)
-        if len(self.cache) >= max(20, len(self.layers)):
+        while len(self.cache) >= max(20, len(self.layers)+1):
             del self.cache[next(iter(self.cache))]
         self.cache[key] = image
         return image
 
+    def toggle_preview(self):
+        if self.preview_dir is not None:
+            self.stop_preview()
+            return
+        # The timeline remains unchanged. New titles live only in this preview,
+        # and no audio tracks or playlists are sent through the preview graph.
+        from player import Transport
+        if self.player is None:
+            self.player = Transport(self.canvas, silent=True)
+            self.player.stopped.connect(self.stop_preview)
+            self.player.position.connect(self.preview_time)
+            self.player.error.connect(self.preview_error)
+        self.preview_dir = QTemporaryDir()
+        self.type_timer.stop()
+        view = util.mixed(dict(self.project, clips=self.base + self.layers))
+        view['clips'] = [dict(c, muted=True) for c in view['clips'] if not c['track'].startswith('A')]
+        if self.seconds >= engine.length(view):
+            self.preview_error('Move the preview time inside a picture or a layer.')
+            return
+        for i, c in enumerate(view['clips']):
+            if c.get('layer') == 'text' and not c.get('path'):
+                path = self.preview_dir.filePath(f'title-{i}.png')
+                if not self.preview_dir.isValid() or not self.art(c).save(path):
+                    self.preview_error('Could not preview the title.')
+                    return
+                c['path'] = path
+        scale = min(1., 800 / max(view['width'], view['height']))
+        for key in ('width', 'height'):
+            view[key] = max(2, round(scale * view[key] / 2) * 2)
+        self.play.setText('Stop')
+        self.play.setIcon(style.icon('pause', style.ACCENT))
+        self.status.setText('Starting preview…')
+        self.preview_view = dict(view, clips=[c for c in view['clips'] if c['track'] == 'T1'])
+        self.preview_seconds = self.seconds
+        self.player.play(view, self.seconds)
+        # Deleting a parent window can bypass the normal done() path.
+        self.preview_cancel = self.player.stream.cancel.set
+        self.destroyed.connect(self.preview_cancel)
+
+    def preview_time(self, seconds):
+        self.preview_seconds = seconds
+        self.status.setText('Silent preview')
+        self.clock.setText(style.stamp(seconds, self.fps))
+        self.slider.blockSignals(True)
+        self.slider.setValue(round(seconds * self.fps))
+        self.slider.blockSignals(False)
+
+    def preview_error(self, message):
+        self.stop_preview()
+        self.hint.setText(message)
+        self.hint.setToolTip(message)
+
+    def stop_preview(self):
+        if self.preview_dir is None:
+            return
+        if getattr(self, "preview_cancel", None):
+            self.destroyed.disconnect(self.preview_cancel)
+            self.preview_cancel = None
+        self.player.stop()
+        self.preview_dir = self.preview_view = None
+        self.canvas.draw(QImage())
+        self.play.setText('Play scene')
+        self.play.setIcon(style.icon('play', style.ACCENT))
+        self.clock.setText(style.stamp(self.seconds, self.fps))
+        self.slider.blockSignals(True)
+        self.slider.setValue(round(self.seconds * self.fps))
+        self.slider.blockSignals(False)
+        self.status.setText('Refreshing frame…' if self.job else '')
+
     def seek(self, seconds, now=False):
+        self.stop_preview()
         if self.closed:
             return
         self.seconds = clamp(round(seconds * self.fps), 0, self.slider.maximum()) / self.fps
-        self.outside.setEnabled(self.current_room() is not None)
+        has_room = self.current_room() is not None
+        self.outside.setEnabled(has_room)
+        self.outside.setVisible(has_room)
         frame = round(self.seconds * self.fps)
         self.slider.blockSignals(True)
         self.slider.setValue(frame)
         self.slider.blockSignals(False)
         self.clock.setText(style.stamp(self.seconds, self.fps))
+        # Undoing or reordering an overlay does not change the background.
+        # Include the base clips so weather edits at the same time still reload.
+        pictures = [c for c in self.base if c['track'].startswith('V')]
+        state = (frame, pictures)
+        self.canvas.update()
+        self.update_rows()
+        if state == self.background:
+            if now and self.frame_timer.isActive():
+                self.frame_timer.stop()
+                self.load_frame()
+            return
+        self.background = (frame, deepcopy(pictures))
         self.generation += 1
         self.frame_timer.stop()
         if self.job:
             self.job.cancel = True
-        self.canvas.update()
-        self.update_rows()
-        if now:
-            self.load_frame()
-        else:
-            self.frame_timer.start()
+            self.job = None
+        if self.isVisible():
+            if now:
+                self.load_frame()
+            else:
+                self.frame_timer.start()
 
     def load_frame(self):
         if self.closed:
             return
         when, ticket = self.seconds, self.generation
-        project = util.mixed({**self.project, 'clips': self.base})
-        if when >= engine.length(project) or not any(c['track'].startswith('V') for c in self.base):
+        pictures = [c for c in self.base if c['track'].startswith('V')]
+        project = util.mixed({**self.project, 'clips': pictures})
+        if when >= engine.length(project):
             self.canvas.frame = QImage()
-            self.status.setText('Static preview')
+            if self.preview_dir is None:
+                self.status.setText('No background')
             self.canvas.update()
             return
-        self.status.setText('Refreshing frame…')
+        if self.preview_dir is None:
+            self.status.setText('Refreshing frame…')
 
         def render(job):
             with tempfile.TemporaryDirectory(prefix='embercut-scene-') as d:
                 path = str(Path(d) / 'frame.jpg')
-                engine.still(project, when, path, cancelled=lambda: job.cancel)
+                from player import preview
+                if job.cancel:
+                    return QImage()
+                engine.still(preview(project), when, path, cancelled=lambda: job.cancel)
                 return QImage(path)
 
         def done(image, error=''):
             if self.closed or ticket != self.generation:
                 return
             self.canvas.frame = image
-            self.status.setText('Background unavailable' if error else 'Static preview')
+            if error:
+                self.background = None
+            if self.preview_dir is None:
+                self.status.setText('Background unavailable' if error else '')
             self.status.setToolTip(error)
             self.canvas.update()
             self.job = None
@@ -746,8 +996,13 @@ class LayerEditor(QDialog):
             visible = active(c, self.seconds)
             item.setForeground(QColor('#f3f4f7' if visible else '#8a909e'))
             icon = 'spark' if flight.enabled(c) else {'prop': 'Fire', 'text': 'type', 'image': 'image'}[c['layer']]
-            item.setIcon(style.icon('hide' if c.get('hidden') else icon,
-                                    style.ACCENT if visible else '#8a909e'))
+            symbol = style.icon('hide' if c.get('hidden') else icon,
+                                style.ACCENT if visible else '#8a909e')
+            if visible and c.get('prop') in self.by_id:
+                thumb = self.prop_choice.itemIcon(self.prop_choice.findData(c['prop']))
+                if not thumb.isNull():
+                    symbol = thumb
+            item.setIcon(symbol)
             item.setText(title(c))
             item.setToolTip(f"{title(c)}\n{style.stamp(c['start'])}  –  {style.stamp(c['start']+c['duration'])}")
 
@@ -776,6 +1031,7 @@ class LayerEditor(QDialog):
 
     def update_buttons(self):
         c = self.current()
+        self.play.setEnabled(bool(self.layers) or any(c['track'].startswith('V') for c in self.base))
         self.undo_button.setEnabled(bool(self.history))
         self.redo_button.setEnabled(bool(self.future))
         self.up_button.setEnabled(c is not None and self.selected < len(self.layers)-1)
@@ -790,6 +1046,7 @@ class LayerEditor(QDialog):
         self.select(len(self.layers) - 1 - n if n >= 0 else -1)
 
     def select(self, i, reveal=True):
+        self.stop_preview()
         self.group = None
         self.selected = i if 0 <= i < len(self.layers) else -1
         self.layer_list.blockSignals(True)
@@ -898,6 +1155,7 @@ class LayerEditor(QDialog):
             self.sync()
 
     def pick(self, key):
+        self.stop_preview()
         color = QColorDialog.getColor(QColor(self.current().get(key, '#ffffff')), self, 'Choose color')
         if color.isValid():
             self.change(**{key: color.name()})
@@ -906,6 +1164,7 @@ class LayerEditor(QDialog):
         return deepcopy(self.layers), self.selected, deepcopy(self.base), deepcopy(self.project.get('wind'))
 
     def checkpoint(self, group=None):
+        self.stop_preview()
         now = time.monotonic()
         if not group or group != self.group or (group != 'drag' and now - self.last > 1.1):
             self.history.append(self.snapshot())
@@ -914,6 +1173,7 @@ class LayerEditor(QDialog):
         self.future.clear()
 
     def restore(self, source, target):
+        self.stop_preview()
         if source:
             target.append(self.snapshot())
             self.layers, i, self.base, wind = source.pop()
@@ -944,9 +1204,8 @@ class LayerEditor(QDialog):
             if set(fields).intersection(('text', 'font', 'bold', 'italic', 'background')):
                 # Keep the apparent font size stable as the user types, until
                 # the title would run outside the frame. Resizing overrides it.
-                before = text_art(c)[1]
+                em = c.get('em') or c['w'] * 120 / text_art(c)[1].width()
                 after = text_art({**c, **fields})[1]
-                em = c.get('em', c['w'] * 120 / before.width())
                 fields['em'] = em
                 fields['w'] = max(.01, min(em * after.width() / 120, .95,
                                             .95 * after.width() / after.height() / self.aspect))
@@ -955,12 +1214,30 @@ class LayerEditor(QDialog):
         c.update(fields)
         if 'text' in fields:
             c['name'] = title(c)
+            if group == 'typing':
+                self.type_timer.start()
         if 'duration' in fields or 'start' in fields:
             self.refresh_timing()
         if set(fields).intersection(('hidden', 'text', 'name', 'start', 'duration', 'flight')):
             self.update_rows()
-        self.update_buttons()
-        self.sync()
+        if fields.keys() <= {'x', 'y', 'w', 'rotation', 'opacity'}:
+            # Updating the whole inspector during a drag re-polishes fonts,
+            # color swatches, menus and control sizes on every mouse event.
+            self.loading = True
+            try:
+                for key, value in fields.items():
+                    if key == 'opacity':
+                        self.opacity.setValue(round(value * 100))
+                        self.opacity_label.setText(f'{self.opacity.value()}%')
+                    else:
+                        self.fields[key].setValue(value * (1 if key == 'rotation' else 100))
+            finally:
+                self.loading = False
+            self.undo_button.setEnabled(True)
+            self.redo_button.setEnabled(False)
+        else:
+            self.update_buttons()
+            self.sync()
         self.canvas.update()
 
     def insert(self, layer, at=None):
@@ -985,6 +1262,7 @@ class LayerEditor(QDialog):
         self.text.selectAll()
 
     def add_image(self, path=None, replace=False):
+        self.stop_preview()
         if self.closed:
             return
         if path is None:
@@ -1014,7 +1292,33 @@ class LayerEditor(QDialog):
                 self.add_image(url.toLocalFile())
         event.acceptProposedAction()
 
+    def filter_props(self, text):
+        terms = text.casefold().split()
+        matches = []
+        for i, prop in enumerate(self.catalog):
+            tags = ' '.join((prop['name'], prop['group'], prop['id'])).casefold()
+            match = all(term in tags for term in terms)
+            self.prop_list.item(i).setHidden(not match)
+            if match:
+                matches.append(i)
+        self.prop_list.setCurrentRow(matches[0] if matches else -1)
+        self.no_matches.setVisible(not matches)
+
+    def add_match(self):
+        if self.prop_list.currentItem() is not None:
+            self.quick_add(self.prop_list.currentItem())
+
+    def quick_add(self, item):
+        index = self.prop_list.row(item)
+        if index < 0 or item.isHidden():
+            return
+        prop = self.catalog[index]
+        self.add_prop(index, simulated=prop['id'] in firelight.SOURCES)
+        self.canvas.setFocus()
+        self.hint.setText(f"{prop['name']} added. Drag to move it or use the corners to resize.")
+
     def browse_prop(self, index=0):
+        self.stop_preview()
         from prop_preview import PropChooser
         dlg = PropChooser(self, self.catalog, index, self.project.get('wind'))
         if dlg.exec():
@@ -1067,15 +1371,48 @@ class LayerEditor(QDialog):
     def current_room(self):
         return next((c for c in reversed(self.base) if active(c,self.seconds) and (weather.room_for(c) or scenery.spec_for(c))),None)
 
-    def change_weather(self):
-        clip=self.current_room()
+    def compare_hearth(self):
+        if self.current() and self.current().get('prop') in behavior.HEARTHS:
+            self.change_hearth(len(self.base) + self.selected, 'mantel', self.seconds)
+
+    def change_hearth(self, index, mode, when):
+        """Keep the preview, including any garland, in the Layers transaction."""
+        from hearth_ui import HearthDialog
+        self.stop_preview()
+        view = deepcopy(dict(self.project, clips=self.base + self.layers))
+        dialog = HearthDialog(self, view, index, when, mode)
+        try:
+            if not dialog.exec():
+                return
+            clips = dialog.project['clips']
+            target = clips[dialog.index]
+            layers = [clip for clip in clips if clip['track'] == 'T1']
+            selected = next(i for i, clip in enumerate(layers) if clip is target)
+            for clip in layers:
+                clip.setdefault('fade', 0.)
+            if layers != self.layers:
+                self.checkpoint()
+                self.layers = layers
+                self.relist()
+                self.hint.setText('Fireplace updated. Choose Apply layers to keep the changes.')
+            if when != self.seconds:
+                self.seek(when, now=True)
+            self.select(selected, reveal=False)
+        finally:
+            dialog.deleteLater()
+
+    def change_weather(self, clip=None):
+        self.stop_preview()
+        if clip is None:
+            clip = self.current_room()
         if not clip:return
         scene = scenery.spec_for(clip)
         if scene:
             from scene_ui import SceneDialog
             dlg = SceneDialog(self,scene,clip=clip,layers=self.base+self.layers)
         else:
-            dlg=weather.WeatherDialog(self,clip)
+            dlg=weather.WeatherDialog(self, clip, project=dict(self.project, clips=self.layers),
+                                      seconds=self.seconds)
         if dlg.exec():
             self.checkpoint()
             clip.update(dlg.clip)
@@ -1087,6 +1424,7 @@ class LayerEditor(QDialog):
         dlg.deleteLater()
 
     def set_flight(self):
+        self.stop_preview()
         from flight_ui import FlightDialog
         view = dict(self.project, clips=self.base + self.layers)
         dialog = FlightDialog(self, view, len(self.base) + self.selected, self.seconds)
@@ -1097,6 +1435,7 @@ class LayerEditor(QDialog):
         dialog.deleteLater()
 
     def set_firelight(self):
+        self.stop_preview()
         from firelight_ui import FirelightDialog
         view = dict(self.project, clips=self.base + self.layers)
         dialog = FirelightDialog(self, view, len(self.base) + self.selected, self.seconds)
@@ -1110,7 +1449,34 @@ class LayerEditor(QDialog):
             self.hint.setText('Firelight updated. Apply layers to play the full scene on the timeline.')
         dialog.deleteLater()
 
+    def run_action(self, action):
+        """Apply one Inspector action without showing a second confirmation."""
+        c = self.current()
+        if action == 'burn' and c and c.get('prop') in behavior.HEARTHS:
+            self.set_burn()
+        elif action == 'actions' and c and not c.get('burn'):
+            self.set_program()
+        if not self.history:
+            self.reject()
+            return False
+        # A single action can lengthen several clips or add an audio bed.
+        # Keep the original interleaving and leave unrelated titles untouched.
+        clips = self.project['clips']
+        indices = [i for i, clip in enumerate(clips) if clip.get('track') == 'T1']
+        before = self.history[0][0]
+        for i, index in enumerate(indices):
+            if self.layers[i] != before[i]:
+                clips[index] = self.layers[i]
+        for clip in self.base[len(clips) - len(indices):]:
+            clips.append(clip)
+            if clip['path'] not in self.project['media']:
+                self.project['media'].append(clip['path'])
+        self.idx = indices[self.selected]
+        super().accept()
+        return True
+
     def set_program(self):
+        self.stop_preview()
         from actions import Actions
         c=self.current()
         if not c:return
@@ -1121,6 +1487,7 @@ class LayerEditor(QDialog):
         dlg.deleteLater()
 
     def set_burn(self):
+        self.stop_preview()
         from burn_ui import BurnDialog
         c=self.current()
         dlg=BurnDialog(self,c)
@@ -1231,7 +1598,9 @@ class LayerEditor(QDialog):
         super().accept()
 
     def done(self, result):
+        self.stop_preview()
         self.closed = True
+        self.type_timer.stop()
         self.frame_timer.stop()
         if self.job:
             self.job.cancel = True

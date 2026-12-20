@@ -1,10 +1,10 @@
 # Setup, recovery and troubleshooting
 
-[Quick start](../README.md#install-on-linux) · [Media downloads](https://github.com/hipstereclipse/EmberCut/releases/tag/media-v1) · [Editing guide](guide.md)
+[Windows setup](windows.md) · [Linux quick start](../README.md#install-on-linux) · [Media downloads](https://github.com/hipstereclipse/EmberCut/releases/tag/media-v1) · [Editing guide](guide.md)
 
 ## System requirements
 
-Embercut runs as a Linux desktop application. Use a writable local checkout. Run the commands below from the repository root, in a Bash shell.
+For Windows 10 or 11 x64, use the [Windows installer](windows.md). The following instructions cover Linux. Use a writable local checkout. Run the commands below from the repository root, in a Bash shell.
 
 | Component | What to check |
 | --- | --- |

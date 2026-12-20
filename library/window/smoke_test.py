@@ -1,17 +1,19 @@
-"""Exercise the standalone Linux compositor and its still preview."""
+"""Exercise the standalone compositor and its still preview."""
+import os
 import subprocess
 import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-compose = str(root / "compose")
+compose = str(root / ("compose.exe" if os.name == "nt" else "compose"))
+ffmpeg = str(root.parents[1] / "windows/bin/ffmpeg.exe") if os.name == "nt" else "ffmpeg"
 props = root.parent / "props"
 views = root.parent / "views"
 
 
 def pixels(path):
     return subprocess.check_output([
-        "ffmpeg", "-v", "error", "-i", str(path), "-vf", "scale=1920:1080:flags=lanczos",
+        ffmpeg, "-v", "error", "-i", str(path), "-vf", "scale=1920:1080:flags=lanczos",
         "-pix_fmt", "rgb24", "-frames:v", "1", "-f", "rawvideo", "pipe:1"
     ])
 
@@ -33,7 +35,9 @@ def run(out, foreground, background, weather, intensity, ok=True, aurora=None):
 
 with tempfile.TemporaryDirectory() as temp:
     temp = Path(temp)
-    out = temp / "view 'with punctuation'.png"
+    out = temp / "Vallée & 雪"
+    out.mkdir()
+    out /= "view 'with punctuation'.png"
     for name, guards in [
         ("room", [(1305, 371), (1168, 90), (1455, 680), (1405, 793)]),
         ("cabin", [(1640, 675), (1800, 566), (1752, 803), (1503, 785)]),
@@ -70,5 +74,5 @@ with tempfile.TemporaryDirectory() as temp:
     before = out.read_bytes()
     run(out, plate, out, "none", 0, False)
     assert out.read_bytes() == before
-    assert not list(temp.glob(".window-*"))
+    assert list(out.parent.iterdir()) == [out]
 print("Window composer checks passed")

@@ -85,6 +85,27 @@ class QueueVolumeTests(unittest.TestCase):
         d.song_volume.setValue(150)
         t.out.setVolume.assert_called_with(.2)
 
+    def test_only_remix_if_sources_or_mix_settings_changed(self):
+        rows=[dict(self.song,volume=.5)]*2
+        job=style.Job(None)
+        with patch.object(util,'DATA',self.folder):
+            path,duration,cuts=sounds.sequence(rows,.1,job)
+        saved=dict(playlist=rows,path=path,crossfade=.1,cuts=cuts)
+        with patch.object(sounds,'sequence',return_value=None) as mix:
+            d=sounds.Playlist(None,[self.song],self.transport,6,saved)
+            d.lane.setCurrentText('A5')
+            d.extend.setChecked(False)
+            d.finish(sounds.mix_queue(d.entries(),d.fade.value(),saved,job))
+            mix.assert_not_called()
+            self.assertEqual(d.clip['track'],'A5')
+            self.assertEqual(d.clip['duration'],6)
+            self.assertEqual(d.clip['path'],path)
+            self.assertIsNone(sounds.mix_queue(rows,.2,saved,job))
+            self.assertIsNone(sounds.mix_queue([dict(rows[0],volume=1),rows[1]],.1,saved,job))
+            os.utime(path,ns=(1,1))
+            self.assertIsNone(sounds.mix_queue(rows,.1,saved,job))
+            self.assertEqual(mix.call_count,3)
+
     def test_rendered_song_gains(self):
         # A legacy row has no volume. Its recording trim still applies.
         rows=[dict(self.song,volume=.25),self.song,dict(self.song,volume=0)]

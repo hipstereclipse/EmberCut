@@ -6,10 +6,13 @@
 #include "smoke.hpp"
 #include "flight.hpp"
 #include <cstring>
+#ifdef _WIN32
+#include "windows/keep_filter.hpp"
+#endif
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <sys/stat.h>
+#include <filesystem>
 
 namespace firelight {
 inline float sq(float v) { return v*v; }
@@ -230,17 +233,18 @@ struct Effect {
     double start=0;
     float intensity=1;
     bool live=false, ready=false;
-    timespec modified{};
+    std::filesystem::file_time_type modified{};
 
     Effect(int width, int height) { defaults.w=width; defaults.h=height; }
 
     bool controls() {
-        struct stat info{};
-        if (stat(path.c_str(),&info)) return false;
-        if (ready && info.st_mtim.tv_sec==modified.tv_sec && info.st_mtim.tv_nsec==modified.tv_nsec) return true;
+        std::error_code ec;
+        auto stamp=std::filesystem::last_write_time(path,ec);
+        if (ec) return false;
+        if (ready && stamp==modified) return true;
         std::ifstream in(path);
         if (!readControls(in)) return false;
-        modified=info.st_mtim;
+        modified=stamp;
         return true;
     }
 
@@ -400,7 +404,13 @@ struct PluginInfo {
     const char *description;
 };
 struct ParamInfo { const char *name; int type; const char *description; };
-int f0r_init() { return 1; }
+int f0r_init() {
+#ifdef _WIN32
+    return keep_filter_loaded();
+#else
+    return 1;
+#endif
+}
 void f0r_deinit() {}
 void f0r_get_plugin_info(PluginInfo *info) {
     *info={"Firelight","Embercut",0,1,1,1,0,1,"Fire, wind and particle compositor"};

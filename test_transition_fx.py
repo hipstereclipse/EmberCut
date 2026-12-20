@@ -26,7 +26,7 @@ def render(pair, kinds, offset, count=1, direction='left', curve='smooth'):
     return np.frombuffer(result, np.uint8).reshape(count, len(filters), h, w, 4)
 
 
-@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('c++'), 'Requires FFmpeg and g++')
+@unittest.skipUnless(shutil.which('ffmpeg') and (os.name == 'nt' or shutil.which('c++')), 'Requires FFmpeg and g++')
 class TransitionTests(unittest.TestCase):
     def test_all_styles_reproduce_endpoints_and_seek(self):
         pair = np.random.default_rng(73).integers(0, 256, (2, 62, 102, 4), dtype=np.uint8)

@@ -1,6 +1,6 @@
 """Time-scaled clip strips with direct manipulation, thumbnails and waveform envelopes."""
 from __future__ import annotations
-import math, subprocess, copy
+import atexit, math, subprocess, copy
 import numpy as np
 from PySide6.QtGui import QImage, QPixmap, QPainter, QFont, QPen, QPolygonF
 from PySide6.QtCore import Qt, Signal, QRect, QRectF, QPointF, QTimer
@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QWidget, QMenu, QScrollBar
 from style import *
 from util import TRACKS
 import engine
+import media_runtime
 import behavior
 import flight
 import transitions
@@ -37,22 +38,31 @@ def flight_bars(clip, scale):
             bars.append((x,end))
     return bars
 
-def preview_data(c):
+# Long music files should never use all the preview and UI worker slots.
+_envelopes=QThreadPool()
+_envelopes.setMaxThreadCount(2)
+atexit.register(_envelopes.waitForDone)
+
+def preview_data(c,job=None):
+    if job and job.cancel:return
     path=c['path']
     if c['track'].startswith('V'):
-        r=subprocess.run(['ffmpeg','-hide_banner','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe','-i',path,
-            '-frames:v','1','-vf','scale=160:90:force_original_aspect_ratio=increase,crop=160:90','-f','image2pipe','-vcodec','png','-'],capture_output=True,timeout=12)
+        r=subprocess.run([media_runtime.tool('ffmpeg'),'-hide_banner','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe','-i',path,
+            '-frames:v','1','-vf','scale=160:90:force_original_aspect_ratio=increase,crop=160:90','-f','image2pipe','-vcodec','png','-'],capture_output=True,timeout=12,**media_runtime.CHILD)
         return QImage.fromData(r.stdout)
     # A full envelope even for hour-long queues. Bound both the working buffer
     # and the cache instead of repeating the first part of a long recording.
     rate=2000
     period=max(.01,engine.probe(path)['duration'])
     step=max(1,round(rate*period/4000))
-    args=['ffmpeg','-loglevel','error','-nostdin','-protocol_whitelist','file,pipe','-i',path,
+    args=[media_runtime.tool('ffmpeg'),'-loglevel','error','-nostdin','-protocol_whitelist','file,pipe','-i',path,
           '-vn','-ac','1','-ar',str(rate),'-f','s16le','-']
     peaks=[]
-    with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as process:
+    with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,**media_runtime.CHILD) as process:
         while buf:=process.stdout.read(2*step*max(1,65536//step)):
+            if job and job.cancel:
+                process.kill()
+                return
             block=np.abs(np.frombuffer(buf,'<i2').astype(np.int32))
             peaks.extend(np.maximum.reduceat(block,np.arange(0,len(block),step)).tolist())
     maximum=max(peaks,default=1) or 1
@@ -61,7 +71,7 @@ class Timeline(QWidget):
     seek=Signal(float)
     selected=Signal(int)
     changed=Signal(dict)
-    drop=Signal(str,str,float)
+    drop=Signal(list,str,float)
     command=Signal(str)
     left=112
     top=27
@@ -90,16 +100,25 @@ class Timeline(QWidget):
         self.p=p
         self.sel=index
         self.update_joins()
-        for c in p['clips']:
-            if c['track']=='T1':continue
-            key=(c['path'],c['track'][0])
-            if key not in self.cache and key not in self.jobs:
-                self.jobs[key]=Job(lambda j,c=c:preview_data(c)).start(
-                    lambda data,k=key:self.cached(k,data),lambda _,k=key:self.cached(k,None))
+        sources={(c['path'],c['track'][0]):c for c in p['clips'] if c['track']!='T1'}
+        for key in self.jobs.keys()-sources.keys():
+            self.jobs.pop(key).cancel=True
+        for key,c in sources.items():
+            if key in self.cache or key in self.jobs:continue
+            job=Job(lambda j,c=c:preview_data(c,j))
+            self.jobs[key]=job
+            job.events.done.connect(lambda data,k=key,j=job:self.cached(k,j,data),Qt.QueuedConnection)
+            job.events.failed.connect(lambda _,k=key,j=job:self.cached(k,j,None),Qt.QueuedConnection)
+            _envelopes.start(job,1 if key[1]=='V' else 0)
         self.layout_tracks()
         self.update()
-    def cached(self,key,data):
+    def cancel_previews(self):
+        for job in self.jobs.values():job.cancel=True
+        self.jobs.clear()
+    def cached(self,key,job,data):
+        if job.cancel or self.jobs.get(key) is not job:return
         self.cache[key]=data
+        if len(self.cache)>256:self.cache.pop(next(iter(self.cache)))
         self.jobs.pop(key,None)
         self.update()
     def layout_tracks(self):
@@ -141,10 +160,13 @@ class Timeline(QWidget):
         self.scroll.setValue(int(self.scale*self.t-(self.width()-self.left)/2))
         self.update()
     def playhead(self,t):
+        previous=self.xpos(self.t)
         self.t=t
         if self.xpos(t)>self.width()-3 or self.xpos(t)<self.left:
             self.scroll.setValue(int(t*self.scale-40))
-        self.update()
+        current=self.xpos(t)
+        if current!=previous:
+            self.update(min(previous,current)-9,0,abs(previous-current)+19,self.height())
     def xpos(self,t):return self.left+int(t*self.scale)-self.scroll.value()
     def time_at(self,x):return max(0,(x-self.left+self.scroll.value())/self.scale)
     def track_at(self,y):
@@ -250,7 +272,9 @@ class Timeline(QWidget):
             elif k.startswith('A') and content and content[0]:
                 wave,period=content
                 p.setPen(QPen(QColor(fg),1.4))
-                for x in range(x0+2,min(r.right(),self.width()),2):
+                start=x0+2
+                start+=max(0,(event.rect().left()-start-2)//2)*2
+                for x in range(start,min(r.right(),event.rect().right()+3),2):
                     t=(x-r.left())/self.scale*c.get('speed',1)+c.get('offset',0)
                     v=wave[int(t/period*len(wave))%len(wave)]
                     h=max(1,round(v*(r.height()*.47)*c.get('volume',1)))
@@ -450,6 +474,6 @@ class Timeline(QWidget):
     def dragMoveEvent(self,e):e.acceptProposedAction()
     def dropEvent(self,e):
         pos=e.position()
-        for url in e.mimeData().urls():
-            if url.isLocalFile():self.drop.emit(url.toLocalFile(),self.track_at(pos.y()) or '',round(self.time_at(pos.x()),3))
+        paths=[url.toLocalFile() for url in e.mimeData().urls() if url.isLocalFile()]
+        if paths:self.drop.emit(paths,self.track_at(pos.y()) or '',round(self.time_at(pos.x()),3))
         e.acceptProposedAction()

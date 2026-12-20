@@ -2,7 +2,9 @@
 using namespace glass;
 namespace {
 volatile sig_atomic_t cancelled=0;
+#ifndef _WIN32
 void stop(int){cancelled=1;}
+#endif
 void check(){if(cancelled)throw runtime_error("Cancelled");}
 int number(const string& value,int limit){
     if(value.empty()||value.size()>3||value.find_first_not_of("0123456789")!=string::npos||stoi(value)>limit)
@@ -10,19 +12,28 @@ int number(const string& value,int limit){
     return stoi(value);
 }
 }
-int main(int argc,char** argv){
+#ifdef _WIN32
+int wmain(int argc,wchar_t** args){
+#else
+int main(int argc,char** args){
     signal(SIGTERM,stop);signal(SIGINT,stop);signal(SIGPIPE,SIG_IGN);
+#endif
     try{
-        const bool still=argc>=7&&string(argv[argc-1])=="--still";
+#ifdef _WIN32
+        supervise();
+#endif
+        Args argv;
+        for(int i=0;i<argc;i++)argv.push_back(fs::path(args[i]).u8string());
+        const bool still=argc>=7&&argv[argc-1]=="--still";
         const int count=argc-int(still);
-        if(count!=6 && !(count==9 && string(argv[6])=="--aurora"))throw runtime_error(
+        if(count!=6 && !(count==9 && argv[6]=="--aurora"))throw runtime_error(
             "Usage: compose room.png|cabin.png BACKGROUND|- none|rain|snow|fog|blizzard|storm 0..100 OUTPUT [--aurora 0..3 0..100] [--still]");
         const int aurora=count==9?number(argv[7],3):0;
         const float brightness=count==9?number(argv[8],100)*.01f:0;
-        fs::path foreground=fs::absolute(argv[1]),bg=fs::absolute(argv[2]),outputFile=fs::absolute(argv[5]);
-        string stem=lower(foreground.stem().string());
+        fs::path foreground=fs::absolute(args[1]),bg=fs::absolute(args[2]),outputFile=fs::absolute(args[5]);
+        string stem=lower(foreground.stem().u8string());
         if(stem!="cabin"&&stem!="room")throw runtime_error("Select the cabin.png or room.png foreground");
-        const bool original=string(argv[2])=="-";
+        const bool original=argv[2]=="-";
         if(!fs::is_regular_file(foreground)||(!original&&!fs::is_regular_file(bg)))
             throw runtime_error("Could not open foreground or view");
         if(fs::exists(outputFile)&&(fs::equivalent(outputFile,foreground)||(!original&&fs::equivalent(outputFile,bg))))
@@ -33,13 +44,13 @@ int main(int argc,char** argv){
         const float intensity=number(argv[4],100)*.01f;
         Gate g=stem=="cabin"?Gate{984,20,880,752,true}:Gate{1080,0,600,690,false};
         const int frames=still?1:N;
-        const string ext=lower(bg.extension().string());
+        const string ext=lower(bg.extension().u8string());
         bool picture=ext==".png"||ext==".jpg"||ext==".jpeg"||ext==".bmp"||ext==".webp"||ext==".avif";
         Destination dest(outputFile);
         Media indoors,view,encoder;
         indoors.start(source(foreground,"scale=1920:1080:flags=lanczos",1,false));
         if(!original)view.start(source(bg,framing(bg,g,picture||still),picture?1:frames,!picture&&!still));
-        encoder.start(output(dest.temp,still),true);
+        encoder.start(output(dest.temp.u8string(),still),true);
         Buffer room(W*H),outside(g.w*g.h);
         Atmosphere atmosphere(g,weather,intensity,original);
         indoors.transfer(room);indoors.finish();
@@ -56,4 +67,5 @@ int main(int argc,char** argv){
         fprintf(stderr,"Window composer: %s\n",e.what());
         return cancelled?130:1;
     }
+    return 0;
 }

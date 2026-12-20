@@ -15,16 +15,17 @@ import os
 from pathlib import Path
 import random
 import re
-import selectors
+from queue import SimpleQueue, Empty
+from threading import Thread
 import shutil
 import struct
 import subprocess
 import tempfile
 import zlib
 try:
-    from . import behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
+    from . import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
 except ImportError:
-    import behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
+    import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx
 
 RATE = 48_000
 STEM_FRAMES = RATE // 100  # One 10 ms stereo block per placement for live EQ.
@@ -81,11 +82,7 @@ def _perspective(c, w, h):
     return filters, w, h
 
 
-def _tool(name):
-    path = shutil.which(name)
-    if not path:
-        raise RuntimeError(f"{name} was not found. Please install FFmpeg.")
-    return path
+_tool = media_runtime.tool
 
 
 @functools.lru_cache(maxsize=256)
@@ -94,7 +91,7 @@ def _inspect(path, mtime, size):
         result = subprocess.run(
             [_tool("ffprobe"), "-v", "error", "-protocol_whitelist", "file,pipe",
              "-show_format", "-show_streams", "-of", "json", path],
-            capture_output=True, timeout=25)
+            capture_output=True, timeout=25, **media_runtime.CHILD)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"Timed out reading {Path(path).name}.") from exc
     if result.returncode:
@@ -265,6 +262,16 @@ class _Graph:
                 font = candidate
                 break
         face = f"fontfile={font}" if font.startswith('/') else f"font={font}"
+        if media_runtime.WINDOWS:
+            # A relative filename keeps drive letters out of the filter grammar.
+            fonts = Path(os.environ['WINDIR']) / 'Fonts'
+            for name in ('segoeuib.ttf', 'arialbd.ttf', 'arial.ttf'):
+                if (fonts / name).is_file():
+                    shutil.copyfile(fonts / name, self.dir / 'caption.ttf')
+                    face = 'fontfile=caption.ttf'
+                    break
+            else:
+                raise RuntimeError('Install Segoe UI or Arial to render captions.')
         self.video = self.add(
             f"{self.video}drawtext={face}:textfile={filename}:expansion=none"
             f":fontsize={size}:fontcolor=0x{color[1:]}:x=(w-text_w)/2:y={y}"
@@ -282,14 +289,6 @@ class _Graph:
         fraction = _number(c.get("w"), .25)
         if end <= first or not opacity or not fraction:
             return
-        path = Path(self.proxies.get(c.get('path'),c.get('path')) or "")
-        if not path.is_absolute():
-            raise ValueError("Choose a local overlay file with an absolute path.")
-        meta, stream, _ = _info(path)
-        iw, ih = meta["width"], meta["height"]
-        if not stream or min(iw, ih) < 1:
-            raise ValueError(f"{path.name} has no picture for this overlay.")
-
         # The first frame may be slightly after the clip's start. Keep both
         # the prop's source phase and the fade envelope aligned when seeking.
         elapsed = max(0., skip + first / fps - delay)
@@ -306,6 +305,16 @@ class _Graph:
             rise,_,out,stop=cue['ramp']
             if clock+span*pace<=rise:return
             if stop is not None and clock>=stop:return
+        # In a still or short preview most actions do not play. Avoid
+        # probing every movie in a sequence before checking its cue.
+        path = Path(self.proxies.get(c.get('path'),c.get('path')) or "")
+        if not path.is_absolute():
+            raise ValueError("Choose a local overlay file with an absolute path.")
+        meta, stream, _ = _info(path)
+        iw, ih = meta["width"], meta["height"]
+        if not stream or min(iw, ih) < 1:
+            raise ValueError(f"{path.name} has no picture for this overlay.")
+
         if cue.get('retime'):
             # Map each structural keyframe to an absolute time. A seek begins
             # with the preceding pose, without decoding hours of repeated video.
@@ -789,7 +798,7 @@ class _Graph:
         self.video = self.add(f"{self.video}{layer}overlay=eof_action=pass:repeatlast=0:"
                               f"enable='gte(n,{first})*lt(n,{end})'")
 
-    def build(self, clips):
+    def build(self, clips, cancelled):
         self.originals = clips
         self.fires=[c for c in clips if c.get('burn') and not c.get('hidden') and c['burn'].get('sound',True)]
         self.plan = plan = transitions.Plan(self.project)
@@ -799,6 +808,7 @@ class _Graph:
         # Stable ordering keeps later clips on top within a track.
         order = {'V1': 0, 'V2': 1, 'T1': 3}
         for index, c in sorted(enumerate(clips), key=lambda item: order.get(item[1].get('track', 'V1'), 2)):
+            _check(cancelled)
             if index in plan.picture:
                 self.clip(body[index], index, picture_only=True)
                 if index in plan.edits:
@@ -823,16 +833,16 @@ class _Graph:
                                  "normalize=0,alimiter=limit=0.96:level=0:latency=1")
             maps.extend(['-map', mixed])
         (self.dir / "graph.txt").write_text(";\n".join(self.lines), encoding='utf-8')
-        # Set plugin directories only for this child, never globally in Qt.
+        # Linux plugins are built in separate source-specific directories.
         paths = os.pathsep.join(map(str, sorted(self.plugin_paths)))
-        prefix = [_tool("env"), f"FREI0R_PATH={paths}"] if paths else []
+        prefix = [_tool("env"), f"FREI0R_PATH={paths}"] if paths and not media_runtime.WINDOWS else []
         return [*prefix, _tool("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-nostats",
                 "-filter_complex_threads", "3", *self.inputs,
                 "-/filter_complex", "graph.txt", *maps]
 
 
 def command(project, tempdir, *, start=0, preview=True, audio=True, duration=None, live=None, stems=None,
-            playback=False):
+            playback=False, cancelled=lambda: False):
     """Build a mapped FFmpeg command. Append output flags and run in tempdir.
 
     Each concurrent call needs its own directory for auxiliary files. A start
@@ -845,7 +855,7 @@ def command(project, tempdir, *, start=0, preview=True, audio=True, duration=Non
     span = room if duration is None else min(room, _number(duration))
     span = max(span, 1 / _fps(project) if span <= 0 else 1 / RATE)
     graph = _Graph(project, tempdir, start, span, audio, preview, live, stems, playback)
-    return graph.build(project.get("clips", ()))
+    return graph.build(project.get("clips", ()), cancelled)
 
 
 
@@ -854,43 +864,60 @@ def _check(cancelled):
         raise Cancelled("Export cancelled.")
 
 
-def _run(args, directory, seconds, progress, cancelled):
+def _run(args, directory, seconds, progress, cancelled, *, still_frame=False):
     """Drain progress without blocking cancellation or buffering stderr in RAM."""
     _check(cancelled)
     first = 3 if len(args)>2 and args[1].startswith('FREI0R_PATH=') else 1
     args = [*args[:first], "-progress", "pipe:1", "-stats_period", "0.20", *args[first:]]
-    with tempfile.TemporaryFile(dir=directory) as errors, selectors.DefaultSelector() as ready:
+    with tempfile.TemporaryFile(dir=directory) as errors:
         process = subprocess.Popen(args, cwd=directory, stdout=subprocess.PIPE,
-                                   stdin=subprocess.DEVNULL, stderr=errors)
+                                   stdin=subprocess.DEVNULL, stderr=errors, **media_runtime.CHILD)
+        # Only sockets can be selected on Windows. A reader wakes the render
+        # thread on progress or EOF, even for a frame that takes seconds.
+        updates = SimpleQueue()
+        def drain():
+            try:
+                for line in process.stdout:
+                    if line.startswith(b'out_time_us='):
+                        updates.put(line)
+            finally:
+                updates.put(None)
+
+        reader = Thread(target=drain, daemon=True)
+        reader.start()
         try:
-            ready.register(process.stdout, selectors.EVENT_READ)
-            pending, last = b'', 0.
+            last = 0.
+            while True:
+                _check(cancelled)
+                try:
+                    line = updates.get(timeout=.025 if still_frame else .1)
+                except Empty:
+                    continue
+                if line is None:
+                    break
+                try:
+                    fraction = int(line.split(b'=')[1]) / 1_000_000 / seconds
+                except ValueError:
+                    continue
+                last = min(.995, max(fraction, last))
+                progress(last)
             while process.poll() is None:
                 _check(cancelled)
-                if not ready.select(.1):
-                    continue
-                data = os.read(process.stdout.fileno(), 65536)
-                if not data:
-                    try:
-                        process.wait(.05)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    continue
-                *lines, pending = (pending + data).split(b'\n')
-                for line in lines:
-                    if line.startswith(b'out_time_us='):
-                        try:
-                            fraction = int(line.split(b'=')[1]) / 1_000_000 / seconds
-                        except ValueError:
-                            continue
-                        last = min(.995, max(fraction, last))
-                        progress(last)
+                try:
+                    process.wait(.05)
+                except subprocess.TimeoutExpired:
+                    pass
             _check(cancelled)
             if process.returncode:
                 errors.seek(max(0, errors.tell() - 3500))
                 message = errors.read().decode(errors='replace').strip()
                 raise RuntimeError(message or f"FFmpeg exited with code {process.returncode}.")
         finally:
+            # A superseded preview owns a disposable private JPEG. There
+            # is no container to finalize while the next seek waits.
+            if still_frame and process.poll() is None:
+                process.kill()
+                process.wait()
             if process.poll() is None:
                 process.terminate()
                 try:
@@ -898,12 +925,12 @@ def _run(args, directory, seconds, progress, cancelled):
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+            reader.join()
             process.stdout.close()
 
 
-def _destination(project, output):
-    path = Path(output).expanduser().absolute()
-    resolved = path.resolve()
+def source_paths(project):
+    """Media dependencies, including generated prop actions and their textures."""
     sources = set(project.get('media', ()))
     for clip in project.get('clips', ()):
         sources.add(clip.get('path'))
@@ -918,7 +945,13 @@ def _destination(project, output):
                 sources.add(behavior.texture_path(wood))
             if firelight.enabled(clip) and clip.get('prop') in firelight.CANDLES:
                 sources.add(behavior.ART/'source'/(clip['prop']+'.png'))
-    for item in filter(None,sources):
+    return set(filter(None, sources))
+
+
+def _destination(project, output):
+    path = Path(output).expanduser().absolute()
+    resolved = path.resolve()
+    for item in source_paths(project):
         source = Path(item).expanduser()
         if source.resolve() == resolved or (path.is_file() and source.is_file() and
                                              path.samefile(source)):
@@ -929,14 +962,17 @@ def _destination(project, output):
 
 def still(project, seconds: float, output: str, *, full=False, cancelled=lambda: False):
     """Save a JPEG frame at the playhead, optionally at full project resolution."""
+    _check(cancelled)
     path = _destination(project, output)
+    _check(cancelled)
     frame = 1 / _fps(project)
     position = min(_number(seconds), max(0, length(project) - frame))
     with tempfile.TemporaryDirectory(prefix=".embercut-", dir=path.parent) as d:
-        args = command(project, d, start=position, preview=not full, audio=False, duration=frame)
+        args = command(project, d, start=position, preview=not full, audio=False, duration=frame,
+                       cancelled=cancelled)
         stage = Path(d) / 'frame.jpg'
-        args += ["-frames:v", "1", "-q:v", "2", "-c:v", "mjpeg", "-update", "1", str(stage)]
-        _run(args, d, frame, lambda _: None, cancelled)
+        args += ["-frames:v", "1", "-q:v", "2", "-c:v", "mjpeg", "-threads", "2", "-update", "1", str(stage)]
+        _run(args, d, frame, lambda _: None, cancelled, still_frame=True)
         if not stage.is_file() or not stage.stat().st_size:
             raise RuntimeError("No frame was produced at this playhead position.")
         _check(cancelled)

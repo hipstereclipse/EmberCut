@@ -1,13 +1,14 @@
 """Searchable local assets and circular music sequencing."""
 import math, random, unicodedata
 from pathlib import Path
-from PySide6.QtCore import QTimer,QUrl,QMimeData,QSettings,QSignalBlocker,Signal
+from PySide6.QtCore import QPoint,QTimer,QUrl,QMimeData,QSettings,QSignalBlocker,Signal
 from PySide6.QtGui import QDrag
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import *
 from style import *
 from util import stock,fresh
 import engine
+import media_runtime
 import equalizer
 
 PALETTE={'Effects':('#f7c25b','#423626'),'Fire':('#ff995f','#462f25'),'Wind':('#78cdfc','#213647'),
@@ -102,11 +103,42 @@ class Rows(QListWidget):
     def __init__(self):
         super().__init__()
         self.setDragEnabled(True)
+        self.setResizeMode(QListView.Adjust)
         self.setSpacing(1)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.details)
+        # Keep every result selectable, but only create controls for nearby rows.
+        self._controls=[]
+        self._mounted=set()
+        self._update=QTimer(self)
+        self._update.setSingleShot(True)
+        self._update.timeout.connect(self._show_rows)
+        self.verticalScrollBar().valueChanged.connect(self._schedule)
+    def _schedule(self):
+        self._update.start(0)
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self._schedule()
+    def showEvent(self,event):
+        super().showEvent(event)
+        self._schedule()
+    def clear(self):
+        self._controls.clear()
+        self._mounted.clear()
+        super().clear()
+    def _show_rows(self):
+        if not self.isVisible() or not self._controls:return
+        # The first pixel can be in the gap between rows.
+        first=max(self.indexAt(self.viewport().rect().topLeft()+QPoint(4,y)).row() for y in (2,6))
+        first=max(0,first)
+        wanted=set(range(max(0,first-5),min(len(self._controls),first+self.viewport().height()//50+8)))
+        for i in self._mounted-wanted:
+            self.removeItemWidget(self.item(i))
+        for i in wanted-self._mounted:
+            self._mount(self.item(i),*self._controls[i])
+        self._mounted=wanted
     def details(self,pos):
         item=self.itemAt(pos)
         if not item or not (r:=item.data(Qt.UserRole)):return
@@ -127,12 +159,16 @@ class Rows(QListWidget):
         mime.setUrls([QUrl.fromLocalFile(item.data(Qt.UserRole)['path'])])
         drag.setMimeData(mime)
         drag.exec(Qt.CopyAction)
-    def add(self,r,listen,place,fave=None):
+    def add(self,r,listen,place,fave=None,order='',mood=''):
         item=QListWidgetItem()
         item.setData(Qt.UserRole,r)
-        item.setSizeHint(QSize(172,51))
+        tags=[]
+        item.setSizeHint(QSize(172,64 if tags else 51))
         item.setToolTip(description(r)+'\nRight-click for details')
         self.addItem(item)
+        self._controls.append((r,listen,place,fave,tags))
+        if not self._update.isActive():self._schedule()
+    def _mount(self,item,r,listen,place,fave,tags):
         w,b=box(True,(4,1,3,1),5)
         kind=r['kind']
         color,bg=PALETTE.get(kind,('#8eb5f7','#283549'))
@@ -151,25 +187,56 @@ class Rows(QListWidget):
         title=label(r['name']);title.setStyleSheet('font-weight:600;')
         title.setMinimumWidth(26)
         title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-        detail=label(r['genre']+'  ·  '+stamp(r['duration'])[3:] if r['duration'] else r['genre'],'hint')
+        subtitle=r.get('artist',r['genre']) if tags else r['genre']
+        detail=label(subtitle,'hint')
         detail.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         v.addWidget(title);v.addWidget(detail)
+        if tags:
+            info=label('','hint')
+            info.setStyleSheet('color:#c6b2ed;')
+            info.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+            v.addWidget(info)
         b.addWidget(group,1)
         def resize(e):
-            title.setText(title.fontMetrics().elidedText(r['name'],Qt.ElideRight,group.width()))
+            fm=title.fontMetrics()
+            text=r['name']
+            width=group.width()
+            if r.get('composer') and fm.horizontalAdvance(text)>width:
+                # The artist already appears below. Keep movement numbers in view.
+                text=text.removesuffix(' (Katz)').removesuffix(' (Ishizaka)')
+                text=text.replace('Goldberg Variation ','Goldberg ').replace(' No. ',' ')
+                if fm.horizontalAdvance(text)>width:
+                    text=text.replace(' — ',' · ').replace('Symphony ','Sym. ').replace('Quartet ','Qt. ')
+                if fm.horizontalAdvance(text)>width and text.count(' · ')>1:
+                    text=text.rsplit(' · ',1)[0]
+            title.setText(fm.elidedText(text,Qt.ElideRight,width))
             time=stamp(r['duration']) if r['duration']>=3600 else stamp(r['duration'])[3:]
-            msg=detail.fontMetrics().elidedText(r['genre'],Qt.ElideRight,group.width()-52)
-            detail.setText((msg+'  ·  '+time) if r['duration'] else r['genre'])
+            suffix='  ·  '+time if r['duration'] else ''
+            fm=detail.fontMetrics()
+            msg=fm.elidedText(subtitle,Qt.ElideRight,group.width()-fm.horizontalAdvance(suffix))
+            detail.setText(msg+suffix)
+            if tags:
+                fm=info.fontMetrics()
+                text=tags[0]
+                for tag in tags[1:]:
+                    more=text+' · '+tag
+                    if fm.horizontalAdvance(more)>group.width():break
+                    text=more
+                info.setText(fm.elidedText(text,Qt.ElideRight,group.width()))
         group.resizeEvent=resize
+        actions=b
+        if tags and fave is not None:
+            tools,actions=box(gap=0)
+            b.addWidget(tools)
         if fave is not None:
             star=button('★' if r['path'] in fave[0] else '☆',lambda:fave[1](r['path']),'flat',tip='Toggle favorite')
             star.setFixedSize(21,27)
             star.setStyleSheet('font-size:16px;color:'+('#ffb77f;' if r['path'] in fave[0] else '#9297a4;'))
-            b.addWidget(star)
+            actions.addWidget(star)
         hint='Add the complete track and extend the picture if needed' if fave and kind=='Music' else 'Add '+r['name']
         add=tool('plus',hint,lambda:place(r))
         add.setFixedSize(22,26)
-        b.addWidget(add)
+        actions.addWidget(add)
         self.setItemWidget(item,w)
 
 def matches(row,text):
@@ -189,7 +256,7 @@ class Library(QWidget):
     preview=Signal(str)
     files=Signal()
     queue=Signal()
-    def __init__(self):
+    def __init__(self,scene=None):
         super().__init__()
         self.setObjectName('panel')
         self.setMinimumWidth(240)
@@ -197,7 +264,9 @@ class Library(QWidget):
         self.index={r['path']:r for r in self.stock}
         self.fav=set(QSettings().value('stars',[],type=list))
         self.media=[]
-        self.mode='Sounds'
+        self.scene_count=0
+        self.scene=scene
+        self.mode='Scene' if scene else 'Sounds'
         l=QVBoxLayout(self)
         l.setContentsMargins(11,10,11,10)
         l.setSpacing(9)
@@ -211,15 +280,22 @@ class Library(QWidget):
         tabs,row=box(True,3,2,'rail')
         group=QButtonGroup(self)
         self.buttons={}
-        for tab in ('Media','Sounds','Favorites'):
-            button_=button(tab,lambda name=tab:self.showtab(name),'tab')
+        for tab in (['Scene'] if scene else [])+['Media','Sounds','Favorites']:
+            caption='★' if scene and tab=='Favorites' else tab
+            button_=button(caption,lambda name=tab:self.showtab(name),'tab',tip=tab)
+            button_.setAccessibleName(tab)
+            if scene:button_.setStyleSheet('padding:6px 2px;')
             button_.setCheckable(True)
             button_.setChecked(tab==self.mode)
             button_.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
             group.addButton(button_)
-            row.addWidget(button_,2 if tab!='Favorites' else 3)
+            row.addWidget(button_,(1 if tab=='Favorites' else 3) if scene else (2 if tab!='Favorites' else 3))
             self.buttons[tab]=button_
         l.addWidget(tabs)
+        if scene:l.addWidget(scene,1)
+        self.browser,l=box(False,gap=8)
+        self.layout().addWidget(self.browser,1)
+        self.browser.setVisible(not scene)
         self.search=QLineEdit()
         self.search.setPlaceholderText('Sound, artist, mood or genre')
         self.search.addAction(icon('search'),QLineEdit.LeadingPosition)
@@ -237,20 +313,25 @@ class Library(QWidget):
         l.addWidget(options)
         self.options=options
         self.rows=Rows()
-        self.rows.itemDoubleClicked.connect(lambda item:self.add.emit(item.data(Qt.UserRole)))
+        self.rows.itemDoubleClicked.connect(lambda item:self.add.emit(item.data(Qt.UserRole)) if item.data(Qt.UserRole) else None)
         l.addWidget(self.rows,1)
         self.action=button('Arrange music',lambda:self.files.emit() if self.mode=='Media' else self.queue.emit(),'','list')
         l.addWidget(self.action)
         self.refresh()
     def attach(self,player):
         self.bar=AuditionBar(player,self.stock)
-        self.layout().insertWidget(self.layout().count()-1,self.bar)
+        self.browser.layout().insertWidget(self.browser.layout().count()-1,self.bar)
     def showtab(self,name):
         self.mode=name
+        if self.scene:
+            self.scene.setVisible(name=='Scene')
+            self.browser.setVisible(name!='Scene')
+        self.search.setPlaceholderText('Search imported media' if name=='Media' else 'Sound, artist, mood or genre')
         self.buttons[name].setChecked(True)
-        self.search.clear()
+        with QSignalBlocker(self.search), QSignalBlocker(self.filter):
+            self.search.clear()
+            self.filter.setCurrentIndex(0)
         self.options.setVisible(name!='Media')
-        self.filter.setCurrentIndex(0)
         self.action.setText('Import media' if name=='Media' else 'Arrange music')
         self.action.setIcon(icon('import' if name=='Media' else 'list'))
         self.refresh()
@@ -259,6 +340,9 @@ class Library(QWidget):
         QSettings().setValue('stars',list(self.fav))
         QTimer.singleShot(0,self.refresh)
     def refresh(self):
+        if self.mode=='Scene':
+            self.total.setText(f'{self.scene_count} items')
+            return
         old=self.rows.verticalScrollBar().value()
         self.rows.clear()
         group=self.filter.currentText()
@@ -276,16 +360,11 @@ class Library(QWidget):
             item=QListWidgetItem('No matches' if self.search.text() else ('Star a sound to save it here' if self.mode=='Favorites' else 'Import files to get started'))
             item.setFlags(Qt.NoItemFlags);self.rows.addItem(item)
         self.rows.verticalScrollBar().setValue(old)
-    def setmedia(self,paths):
-        if paths==[i['path'] for i in self.media]:return
-        self.media=[]
-        for path in paths:
-            try:meta=engine.probe(path)
-            except Exception:continue
-            kind='Video' if meta['video'] else 'Audio'
-            self.media.append(dict(path=path,name=Path(path).stem,kind=kind,
-                duration=meta['duration'],genre=f"{meta['width']} × {meta['height']}" if meta['video'] else 'Audio'))
-        self.refresh()
+    def setmedia(self,rows,scanning=False):
+        if self.media==rows and getattr(self,'scanning',False)==scanning:return
+        self.media=rows
+        self.scanning=scanning
+        if self.mode=='Media':self.refresh()
 
 def song_level(row):
     """Combine the recording's catalog trim with this queue entry's volume."""
@@ -297,7 +376,7 @@ def sequence(rows,fade,job):
     lengths=[r['duration'] for r in rows]
     if not rows:raise ValueError('Add at least one track.')
     fade=min(fade,min(lengths)*.4)
-    args=['ffmpeg','-v','error','-nostdin','-filter_complex_threads','2']
+    args=[media_runtime.tool('ffmpeg'),'-v','error','-nostdin','-filter_complex_threads','2']
     lines=[]
     for i,r in enumerate(rows):
         if not Path(r['path']).is_file():raise ValueError('Missing audio file '+r['path'])
@@ -327,6 +406,25 @@ def sequence(rows,fade,job):
         Path(dest).unlink(missing_ok=True)
         raise
     return dest,duration,[sum(lengths[:i])-i*fade for i in range(1,len(rows))]
+
+def mix_queue(rows, fade, previous, job):
+    """Lane and repeat edits can use the same audio. Check files in the worker."""
+    if (rows and rows==previous.get('playlist') and fade==previous.get('crossfade')
+            and len(previous.get('cuts',()))==len(rows)-1 and previous.get('path')):
+        path=previous['path']
+        try:
+            mixed_at=Path(path).stat().st_mtime_ns
+            if all(Path(row['path']).stat().st_mtime_ns <= mixed_at for row in rows):
+                meta=engine.probe(path)
+                if meta['audio'] and meta['duration']>0:
+                    if job.cancel:raise engine.Cancelled('Mix canceled')
+                    return path,meta['duration'],previous['cuts']
+        except (OSError,ValueError,RuntimeError):
+            # Regenerate a missing, moved or unreadable queue from its sources.
+            pass
+    if job.cancel:raise engine.Cancelled('Mix canceled')
+    return sequence(rows,fade,job)
+
 
 class Playlist(QDialog):
     def __init__(self,parent,rows,transport,seconds,existing=None):
@@ -422,7 +520,9 @@ class Playlist(QDialog):
         self.ok=button('Apply to timeline',self.start,'accent','plus')
         b.addWidget(self.cancel);b.addWidget(self.ok)
         l.addWidget(foot)
-        for r in self.existing.get('playlist',[]):self.append(r)
+        with QSignalBlocker(self.queue):
+            for r in self.existing.get('playlist',[]):self.append(r,refresh=False)
+        self.select_song(self.queue.currentItem())
         self.summarize()
     def refresh(self):
         self.songs.clear()
@@ -470,13 +570,13 @@ class Playlist(QDialog):
             r=item.data(Qt.UserRole)
             if equalizer.active(r):return self.edit_song_eq(autoplay=True)
             self.player.listen(r['path'],entry=item,trim=song_level(r))
-    def append(self,r):
+    def append(self,r,refresh=True):
         item=QListWidgetItem(icon('Music','#c0a1ff'),'')
         self.write_song(item,dict(r,volume=r.get('volume',1.)))
         item.setSizeHint(QSize(150,38))
         self.queue.addItem(item)
         self.queue.setCurrentItem(item)
-        self.summarize()
+        if refresh:self.summarize()
     def entries(self):
         return [self.queue.item(i).data(Qt.UserRole) for i in range(self.queue.count())]
     def destination(self,cycle):
@@ -521,7 +621,8 @@ class Playlist(QDialog):
         rows=self.entries()
         fade=self.fade.value()
         self.info.setText('Mixing…')
-        self.job=Job(lambda job:sequence(rows,fade,job)).start(self.finish,self.fail,
+        previous=self.existing
+        self.job=Job(lambda job:mix_queue(rows,fade,previous,job)).start(self.finish,self.fail,
             lambda x:self.info.setText(f'Mixing   {x:.0%}'))
     def fail(self,msg):
         self.job=None

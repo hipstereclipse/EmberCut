@@ -1,0 +1,70 @@
+"""Draw the visible T1 stack on a room draft in the preview worker."""
+from functools import lru_cache
+from pathlib import Path
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QImage, QImageReader, QPainter
+
+import behavior
+import firelight
+import flight
+from object_pick import alpha, geometry
+
+
+@lru_cache(maxsize=8)
+def _image(path, version):
+    reader = QImageReader(str(path))
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if max(size.width(), size.height()) > 1024:
+        reader.setScaledSize(size.scaled(1024, 1024, Qt.KeepAspectRatio))
+    return reader.read()
+
+
+def _art(c, seconds, wind):
+    if c['layer'] == 'prop':
+        from layers import draw_hearth, prop_art
+        action = behavior.action_at(c, seconds)
+        if c.get('prop') in behavior.HEARTHS:
+            return draw_hearth(c, action, behavior.time_in(c, seconds), wind)
+        path = Path(next(behavior.files(c, action))[0])
+        return prop_art(str(path.with_suffix('.png') if path.suffix.lower() == '.mov' else path))
+    if c['layer'] == 'text' and not c.get('path'):
+        from layers import text_raster
+        return text_raster(c, 800)
+    path = Path(c.get('path', ''))
+    try:
+        info = path.stat()
+    except OSError:
+        return QImage()
+    return _image(path, (info.st_ino, info.st_mtime_ns, info.st_size))
+
+
+def paint_layers(image, clips, seconds=0, wind=None):
+    """Composite once in stack order, leaving the source frame and clips untouched."""
+    if image.isNull() or not clips:
+        return image
+    from layers import active
+    result = QImage(image)
+    frame = QRectF(result.rect())
+    for c in clips:
+        if (c.get('track') != 'T1' or c.get('layer') not in ('prop', 'image', 'text')
+                or not active(c, seconds)):
+            continue
+        opacity = alpha(c, seconds)
+        if opacity <= 0:
+            continue
+        if flight.enabled(c) and firelight.poster_ready():
+            result = result.convertToFormat(QImage.Format_RGBA8888)
+            flight.paint(result, c, seconds)
+            continue
+        art = _art(c, seconds, wind)
+        if art.isNull():
+            continue
+        tx, rect = geometry(c, seconds, frame, art.size())
+        with QPainter(result) as brush:
+            brush.setRenderHint(QPainter.SmoothPixmapTransform)
+            brush.setTransform(tx)
+            brush.setOpacity(opacity)
+            brush.drawImage(rect, art)
+    return result

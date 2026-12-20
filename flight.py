@@ -180,7 +180,7 @@ def configure(directory, c, index, start, end=math.inf):
 @lru_cache(maxsize=1)
 def renderer():
     """Load the very same compositor for the draggable Layers canvas."""
-    lib = ctypes.CDLL(str(firelight.module() / (firelight.MODULE+'.so')))
+    lib = ctypes.CDLL(str(firelight.module() / firelight.LIBRARY))
     draw = lib.sky_frame
     draw.argtypes = [ctypes.c_char_p, ctypes.c_double, ctypes.c_void_p,
                      ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_float)]

@@ -1,10 +1,11 @@
 <h1 align="center"><img src="emblem.svg" alt="" width="36" height="36"> Embercut</h1>
 
-<p align="center"><strong>A Linux video editor for building animated scenes and long-form ambience.</strong><br>
+<p align="center"><strong>A Windows and Linux video editor for building animated scenes and long-form ambience.</strong><br>
 Arrange a room, time a meteor shower, mix a soundtrack and render an MP4 on your own machine.</p>
 
 <p align="center">
-  <a href="#install-on-linux">Install</a> ·
+  <a href="#install-on-windows">Windows</a> ·
+  <a href="#install-on-linux">Linux</a> ·
   <a href="https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Embercut-by-Firelight.mp4">48-second tour (MP4)</a> ·
   <a href="WinterHearth/README.md">Demos &amp; projects</a> ·
   <a href="docs/guide.md">Editing guide</a> ·
@@ -14,9 +15,22 @@ Arrange a room, time a meteor shower, mix a soundtrack and render an MP4 on your
 
 [![Embercut’s winter chamber with a separate hearth, candle and sleeping cat above the video and audio tracks](docs/editor.png)](docs/editor.png)
 
-The opening scene is a working project. Move the candle, change the wood, or make a gust of wind blow the flame out on cue. Each prop has its own timing. Import your own video, pictures and sound, or start with a [bundled example](WinterHearth/README.md).
+Start with a photo, video or blank timeline, or choose **Winter chamber** for an editable room. The [first-scene guide](docs/guide.md#start-a-scene) walks through the controls. Move the candle, change the wood, or make a gust of wind blow the flame out on cue. Each prop has its own timing. Import your own video, pictures and sound, or start with a [bundled example](WinterHearth/README.md).
 
 Embercut uses **Python, Qt 6, C++ and FFmpeg**. Once the media packs are installed, editing, playback, scene rendering and export work offline. You can use the editor without an account or API key.
+
+## Install on Windows
+
+Use **64-bit Windows 10 or 11** on an Intel or AMD PC. Choose either download.
+
+- **Just the installer** — [Download Embercut-Setup-x64.exe](https://github.com/hipstereclipse/EmberCut/releases/download/windows-x64-v1/Embercut-Setup-x64.exe) and run it.
+- **From this repository** — choose [Code → Download ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/heads/main.zip), select **Extract All**, open the extracted folder and double-click **Install-Embercut.exe** beside `embercut.py`. Keep the folder together until setup finishes.
+
+Setup installs Python, Qt, FFmpeg, the native effects and the studio library for your account. It downloads about **4.6 GB** by default. Allow **8 GB free** or **12 GB** with the extra music selected. No Git, compiler or administrator access is needed.
+
+Open **Embercut** from Start or the desktop. Find the sample timelines under **Start → Embercut → Example projects**. After setup you can remove the downloaded files and work offline.
+
+The installers are unsigned, so Windows may show an unknown-publisher warning. See [checksums, offline setup, updates and removal](docs/windows.md).
 
 ## Install on Linux
 
@@ -48,7 +62,7 @@ The installer checks SHA-256 hashes and skips complete packs. You can add the re
 
 [Watch the 24-second birch fire](https://github.com/hipstereclipse/EmberCut/releases/download/media-v1/Fire-Progression.mp4) and try its [editable timeline](WinterHearth/Fire-Progression.ember) before committing to an overnight render.
 
-1. Press **Ctrl+O** and open `WinterHearth/Fire-Progression.ember` from your checkout. Press **Space** to watch the logs burn down, then **Ctrl+Shift+S** to save your own copy.
+1. Press **Ctrl+O** and open `WinterHearth/Fire-Progression.ember` from your checkout or the Windows example folder. Press **Space** to watch the logs burn down, then **Ctrl+Shift+S** to save your own copy.
 2. Press **Ctrl+L**. Select **Yule hearth** and open **Burn schedule**. Choose **Oak** and set **Smolder** and **Flame rise** separately. Try the [three colored fires](WinterHearth/Three-Wood-Fires.ember) for a 54-second example with synchronized log breaks. Choose **Apply schedule**, then **Apply layers**.
 3. Scrub to the brightest point. Press **Ctrl+Shift+T** and choose a frame for the cover. Add a title or choose **None** to save a clean still.
 4. Press **Ctrl+E**, select **Timeline only** and choose a destination. The exported MP4 should run for 24 seconds with a single ignition and a stereo fire recording.
@@ -57,11 +71,11 @@ The installer checks SHA-256 hashes and skips complete packs. You can add the re
 
 ## Direct the scene
 
-Choose **Generate → [Browse 54 scenes](docs/guide.md#browse-the-scene-collection)**. In any of the 34 fireplace rooms, you can mirror the room, change the fire and choose from 18 animated views through the glass. Try **Glacier chalet** with **Starlit Rockies** outside, then turn on the emerald aurora.
+Browse [60 starters](docs/guide.md#browse-the-scene-collection) on the start screen or choose **Scenes** in the editor. Click a thumbnail to start. Click an object in the viewer to select it, or click a window, mantel or fire to preview changes before applying them. In any of the 34 fireplace rooms, you can mirror the room, change the fire and choose from 18 animated views through the glass. Try **Glacier chalet** with **Starlit Rockies** outside, then turn on the emerald aurora.
 
 [![Glacier chalet with a stone fireplace and northern lights in the scene browser](docs/scenes.png)](docs/scenes.png)
 
-Open [Mantels and embers](WinterHearth/Mantels-and-Embers.ember) to compare chestnut and brick, carved marble, and walnut with glazed tile. Use **Props → Mantels** to [pair a surround with any of six woods](docs/guide.md#choose-a-mantel-and-firewood). Tune **Ember glow** in **Firelight & wind**.
+Open [Mantels and embers](WinterHearth/Mantels-and-Embers.ember) to compare chestnut and brick, carved marble, and walnut with glazed tile. Use **Layers → Preview props → Mantels** to [pair a surround with any of six woods](docs/guide.md#choose-a-mantel-and-firewood). Tune **Ember glow** in **Firelight & wind**.
 
 For a guided starting point, use the **Project menu** beside the logo.
 

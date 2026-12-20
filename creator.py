@@ -132,6 +132,7 @@ class Creator(QDialog):
         self.resize(950,640)
         self.job=None
         self.preview_id=0
+        self.finished.connect(self.stop_artwork)
         self.result_clip=None
         self.result_room=None
         self.scene_action=None
@@ -185,7 +186,7 @@ class Creator(QDialog):
         v.addWidget(bar)
         self.preset.currentIndexChanged.connect(self.preview)
         self.seed.valueChanged.connect(self.preview)
-        self.local_action=button('Design scene',self.local,'accent','video')
+        self.local_action=button('Add room',self.local,'accent','video')
         v.addWidget(self.local_action)
         self.promptpanel,v=box(False,16,9,'panel')
         b.addWidget(self.promptpanel,5)
@@ -254,8 +255,11 @@ class Creator(QDialog):
         self.preset.addItems([*scenery.BY_NAME,*ROOMS,*VIEWS] if look=='Photorealistic' else landscape.THEMES)
         self.preset.blockSignals(False)
         self.preview()
-    def preview(self):
+    def stop_artwork(self):
         self.preview_id+=1
+        if getattr(self,'artwork',None):self.artwork.cancel=True
+    def preview(self):
+        self.stop_artwork()
         n=self.preview_id
         theme=self.preset.currentText();seed=int(self.seed.value())
         spec=scenery.BY_NAME.get(theme)
@@ -272,7 +276,7 @@ class Creator(QDialog):
         room=theme in ROOMS
         photo=room or theme in VIEWS
         self.seedbar.setVisible(not photo)
-        self.local_action.setText('Design scene' if room else 'Add animation' if photo else 'Generate local video')
+        self.local_action.setText('Add room' if room else 'Add animation' if photo else 'Generate local video')
         self.local_hint.setText('Swap the fireplace or candles on the canvas. Includes a stereo fire recording and animated snow outside.' if room else
                    'A 16-second, 1080p landscape loop. Use Layers to add images, props and text.' if photo else
                    'Create a 16-second, 1080p mountain lake loop. Shuffle the seed to change the landscape.')
@@ -285,7 +289,9 @@ class Creator(QDialog):
             if photo:
                 path=LIB/'props'/(ROOMS[theme]+'-preview.jpg') if room else LIB/'views'/(VIEWS[theme]+'-preview.jpg')
                 if not path.exists():path=LIB/'props'/(ROOMS[theme]+'.png') if room else LIB/'views'/(VIEWS[theme]+'.png')
-                show(QImage(str(path)))
+                from scene_start import scaled_art
+                self.artwork=Job(lambda job:None if job.cancel else scaled_art(path)).start(
+                    show,lambda _:self.image.setText('Preview unavailable') if n==self.preview_id else None)
                 return
             self.artwork=Job(lambda _:landscape.still(theme,seed)).start(show,lambda _:self.image.setText('Preview unavailable') if n==self.preview_id else None)
         QTimer.singleShot(0 if photo else 150,self,run)

@@ -28,7 +28,7 @@ class WindowTests(unittest.TestCase):
         self.enterContext(patch.object(weather.util, 'DATA', self.data))
         for folder in ['window', 'props', 'views']:
             (self.root / folder).mkdir()
-        renderer = self.root / 'window' / 'compose'
+        renderer = self.root / 'window' / weather.RENDERER
         renderer.touch()
         renderer.chmod(0o700)
         self.frame = QImage(96, 54, QImage.Format_RGB32)
@@ -142,7 +142,7 @@ class WindowTests(unittest.TestCase):
 
     def test_process_progress_and_cancel(self):
         events = []
-        weather._run([sys.executable, '-c', 'import sys;print("frame=192",file=sys.stderr)'],
+        weather._run([sys.executable, '-c', 'import sys;sys.stderr.buffer.write(b"frame=192\\r\\n")'],
                      lambda: False, events.append)
         self.assertEqual(events, [.5])
         stop = threading.Event()

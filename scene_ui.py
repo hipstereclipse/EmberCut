@@ -1,18 +1,21 @@
 """Photographic preset browser and non-destructive clip editor."""
 from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 import random
 
-from PySide6.QtCore import QSize, Qt, QSignalBlocker
-from PySide6.QtGui import QIcon, QImage
+from PySide6.QtCore import QSize, Qt, QSignalBlocker, Slot
+from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialog, QGridLayout,
-                               QListWidget, QListWidgetItem, QSizePolicy, QSlider, QVBoxLayout)
+                               QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QSlider, QVBoxLayout)
 
 import behavior
 import scenery
+import scenery_native
 import style
 import window_view
 from prop_preview import ClipPreview
+from scene_overlay import paint_layers
 
 WOOD = {k: v for k, v in behavior.WOOD.items() if k != 'default'}
 LAYOUTS = {
@@ -28,26 +31,155 @@ def poster(scene):
     return str(path if path.is_file() else scene.path)
 
 
+@lru_cache(maxsize=8)
+def _plate(path, width):
+    """Small clean plates for the bundled artwork, decoded away from Qt's UI thread."""
+    reader = QImageReader(str(path))
+    reader.setScaledSize(QSize(width, width*9//16))
+    return reader.read()
+
+
+class OutsideViews(QListWidget):
+    """The row order mirrors the Outside combo, including its optional photo."""
+    def __init__(self, scene):
+        super().__init__()
+        self.setAccessibleName('Outside views')
+        self.setIconSize(QSize(80, 45))
+        self.setSpacing(1)
+        self.setUniformItemSizes(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.setStyleSheet('QListWidget {border:0;background:transparent;}'
+                           'QListWidget::item {padding:4px;border-radius:5px;}'
+                           'QListWidget::item:selected {background:#51392d;color:#ffcfb5;}')
+        classics = {}
+        for key, name in window_view.VIEWS.items():
+            spec = scene if key == 'original' else scenery.BY_KEY.get(key)
+            icon = QIcon(poster(spec)) if spec else style.icon('image')
+            if not spec:
+                classics[self.count()] = scenery.ART.parent/'library'/'views'/(key+'.png')
+            self.add_view(name, key, icon)
+        # The four classic backgrounds have full-size PNGs but no small posters.
+        self.loader = style.Job(lambda job: {i: _plate(path, 160) for i, path in classics.items()
+                                             if not job.cancel})
+        self.loader.start(self.loaded, lambda _: None)
+
+    def add_view(self, name, key, icon):
+        item = QListWidgetItem(icon, name)
+        item.setData(Qt.UserRole, key)
+        item.setToolTip(name)
+        item.setSizeHint(QSize(0, 54))
+        self.addItem(item)
+
+    @Slot(object)
+    def loaded(self, thumbnails):
+        for row, image in thumbnails.items():
+            if not image.isNull():
+                self.item(row).setIcon(QIcon(QPixmap.fromImage(image)))
+
+    def sync(self, combo):
+        with QSignalBlocker(self):
+            i = len(window_view.VIEWS)
+            if self.count() > i and self.item(i).data(Qt.UserRole) != combo.itemData(i):
+                self.takeItem(i)
+            if self.count() < combo.count():
+                self.add_view(combo.itemText(i), combo.itemData(i), style.icon('image'))
+            if self.currentRow() != combo.currentIndex():
+                self.setCurrentRow(combo.currentIndex())
+                self.scrollToItem(self.currentItem())
+
+
 class ScenePreview(ClipPreview):
     """Play the actual layered edit, at a modest preview resolution."""
-    def scene(self, base, layers, width=800):
+    def __init__(self):
+        super().__init__()
+        self.draft_job = self.draft_request = self.motion = None
+
+    def scene(self, base, layers, width=800, *, dragging=False, draft=False, playhead=0, wind=None):
         changed = not self.project or self.project['clips'][0]['scene'] != base['scene']
-        length = min(scenery.SECONDS, base['duration'])
-        clips = [dict(base, start=0, duration=length)]
-        for layer in layers:
-            part = deepcopy(layer)
-            # Keep the phase of long or split fires at the beginning of the room.
-            lead = base['start'] - part['start']
-            if lead >= part['duration'] or lead <= -length:
+        # Start at the clicked frame when editing. Keep the phase of layers
+        # crossing the cut, including fades, camera motion and scheduled props.
+        begin = base['start']
+        end = begin + base['duration']
+        if begin <= playhead < end:
+            begin = max(begin, min(playhead, end - .5))
+        end = min(end, begin + scenery.SECONDS)
+        clips = []
+        for layer in (base, *layers):
+            start = max(begin, layer['start'])
+            stop = min(end, layer['start'] + layer['duration'])
+            if start >= stop or layer is not base and layer.get('hidden'):
                 continue
-            part.update(start=max(0, -lead), duration=min(part['duration']-max(0, lead),
-                                                        length+min(0, lead)),
-                        offset=part.get('offset', 0)+max(0, lead)*part.get('speed', 1))
+            part = deepcopy(layer)
+            lead = start - part['start']
+            phase = part.get('phase', 0)
+            part.update(start=start-begin, duration=stop-start,
+                        offset=part.get('offset', 0)+lead*part.get('speed', 1),
+                        phase=phase+lead, phase_length=max(part.get('phase_length', 0), part['duration']+phase))
             clips.append(part)
-        self.project = dict(width=width, height=width*9//16, fps=24, clips=clips)
+        self.project = dict(width=width, height=width*9//16, fps=24, clips=clips, wind=wind)
         if changed:
             self.screen.draw(QImage(poster(scenery.spec_for(base))))
+        self.delay.setInterval(270 if draft else 95)
         self.restart()
+        self.draft_request = None
+        if dragging or draft:
+            # Show the window immediately. Let the layered stream take over
+            # once the user settles on a view or releases the slider.
+            if dragging:
+                self.delay.stop()
+            self.status.setText('Outside preview' if draft else 'Background preview')
+            self.draft_request = clips[0]
+            if self.isVisible() and not self.draft_job:
+                self.draw_draft()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # On opening an existing edit the catalogue poster may show the
+        # original exterior. Replace it while the playback stream starts.
+        if self.draft_request and not self.draft_job and not self.cursor:
+            self.draw_draft()
+
+    def draw_draft(self):
+        base = self.draft_request
+        layers = self.project['clips'][1:]
+        wind = self.project['wind']
+        spec = scenery.spec_for(base)
+        data = scenery.settings(base)
+        key = (spec, data['seed'], data['view'])
+        motion = self.motion
+
+        def frame(job):
+            if motion and motion[0] == key and data['view'] in window_view.VIEWS:
+                renderer = motion[1]
+            else:
+                # Posters have baked lighting and weather. Downsample the
+                # clean source plate before drawing new weather over it.
+                renderer = scenery_native.Preview(_plate(spec.path, 576), spec.index, data['seed'], data['view'])
+            image = renderer.frame(base.get('offset', 0), data['strength'], data['atmosphere'],
+                                   data['mode'], data['weather'], data['intensity'],
+                                   data.get('aurora', 0), data.get('aurora_strength', .72))
+            if base.get('mirror'):
+                image = image.mirrored(True, False)
+            return renderer, paint_layers(image, layers, wind=wind)
+
+        def done(result):
+            self.draft_job = None
+            latest = self.draft_request
+            if not latest or not self.project or self.cursor:
+                return
+            if result:
+                self.motion = (key, result[0])
+                if latest is base:
+                    self.screen.draw(result[1])
+            if latest is not base:
+                self.draw_draft()
+
+        self.draft_job = style.Job(frame).start(done, lambda _: done(None))
+
+    def stop(self):
+        self.draft_request = self.motion = None
+        super().stop()
 
 
 class SceneDialog(QDialog):
@@ -56,10 +188,26 @@ class SceneDialog(QDialog):
         super().__init__(parent)
         self.original = clip
         self.related = deepcopy(scenery.room_layers(clip, layers)) if clip else []
+        self.playhead = 0
+        self.wind = None
+        self.hide_layers = False
+        self.preview_layers = self.related
+        if clip and scene.windows:
+            project = getattr(parent, 'p', None) or getattr(parent, 'project', None) or {}
+            self.playhead = getattr(parent, 't', getattr(parent, 'seconds', 0))
+            self.wind = deepcopy(project.get('wind'))
+            self.hide_layers = project.get('mix', {}).get('T1', {}).get('off')
+            # Include the user's placed objects, in order. Only the tagged
+            # room layers are eligible for changes when the dialog is applied.
+            self.preview_layers = [c for c in layers if c.get('track') == 'T1' and c.get('path')
+                                   and c['start'] < clip['start'] + clip['duration']
+                                   and c['start'] + c['duration'] > clip['start']]
         self.was_mirrored = bool(clip and clip.get('mirror'))
         self.split = bool(clip and sum(1 for c in layers if c.get('scene_id') == clip.get('scene_id')
                                        and scenery.spec_for(c)) > 1)
         self.checked_photo = None
+        self.photo_job = None
+        self.has_matches = True
         area = self.screen().availableGeometry()
         compact = not clip and area.width()<990
         self.updating = True
@@ -71,6 +219,7 @@ class SceneDialog(QDialog):
         head, bar = style.box(True, gap=10)
         layout.addWidget(head)
         self.heading = style.label('', 'head')
+        self.heading.setWordWrap(True)
         bar.addWidget(self.heading)
         self.badge = style.label('', 'badge')
         bar.addWidget(self.badge)
@@ -81,11 +230,25 @@ class SceneDialog(QDialog):
         bar.addWidget(style.button('Reset', lambda: self.select(self.spec, reset=True), 'flat', 'undo'))
         body, columns = style.box(True, gap=14)
         layout.addWidget(body, 1)
+        self.outside = None
+        self.preview_view = None
+        if clip and scene.windows:
+            panel, left = style.box(False, 9, 8, 'panel')
+            panel.setFixedWidth(274)
+            left.addWidget(style.label('Outside view', 'title'))
+            self.outside = OutsideViews(scene)
+            left.addWidget(self.outside, 1)
+            columns.addWidget(panel)
         if not clip:
             panel, left = style.box(False, 9, 8, 'panel')
             panel.setFixedWidth(242 if compact else 305)
             columns.addWidget(panel)
             groups = list(dict.fromkeys(s.group for s in scenery.SCENES))
+            self.search = QLineEdit()
+            self.search.setAccessibleName('Search scenes')
+            self.search.setPlaceholderText('Search scenes…')
+            self.search.setClearButtonEnabled(True)
+            left.addWidget(self.search)
             self.group = style.combo(['All scenes', 'All fireplaces', *LAYOUTS, *groups])
             self.group.setAccessibleName('Scene collection')
             left.addWidget(self.group)
@@ -104,6 +267,11 @@ class SceneDialog(QDialog):
                 if spec == scene:
                     self.listing.setCurrentItem(item)
             self.group.currentTextChanged.connect(self.filter)
+            self.search.textChanged.connect(lambda: self.filter(self.group.currentText()))
+            self.no_matches = style.label('No matches. Try another search or collection.', 'muted')
+            self.no_matches.setWordWrap(True)
+            self.no_matches.hide()
+            left.addWidget(self.no_matches)
             self.listing.currentItemChanged.connect(self.choose)
             self.listing.itemDoubleClicked.connect(lambda _: self.accept())
             left.addWidget(self.listing, 1)
@@ -145,6 +313,7 @@ class SceneDialog(QDialog):
             self.rows[key][2].addWidget(readout)
             slider.valueChanged.connect(lambda n: readout.setText(str(n)+'%'))
             slider.valueChanged.connect(self.update_preview)
+            slider.sliderReleased.connect(self.update_preview)
             slider.setValue(1)
             return slider
 
@@ -154,9 +323,20 @@ class SceneDialog(QDialog):
         for k, v in window_view.VIEWS.items():
             self.view.addItem(v, k)
         self.rows['view'][2].addWidget(style.tool('folder', 'Use your own PNG or JPEG', self.custom))
+        if self.outside is not None:
+            self.outside.currentRowChanged.connect(self.view.setCurrentIndex)
         if compact:
             self.rows['view'][1].setText('View')
         self.mirror = field('mirror', 'Layout', QCheckBox('Mirror room'), 1, 1)
+        if self.outside is not None:
+            # The fire is already placed. Reclaim its empty control cell
+            # for Outside and leave more of the room visible on laptops.
+            grid.addWidget(self.rows['view'][0], 0, 0)
+            self.rows['mirror'][1].hide()
+            self.mirror.setAccessibleName('Mirror room')
+            self.mirror.setStyleSheet('QCheckBox {background:#2b2e35;border-radius:5px;padding:5px 9px;}')
+            self.rows['mirror'][0].setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+            bar.insertWidget(3, self.rows['mirror'][0])
         self.weather = field('weather', 'Weather', style.combo(list(scenery.WEATHER)), 2, 0)
         self.intensity = percent('intensity', 'Intensity', 2, 1)
         self.aurora = field('aurora', 'Aurora', style.combo(list(scenery.AURORAS)), 3, 0)
@@ -172,6 +352,7 @@ class SceneDialog(QDialog):
         foot, bar = style.box(True, gap=10)
         layout.addWidget(foot)
         self.replace = QCheckBox('Replace timeline')
+        self.replace.setToolTip('Remove existing clips and add this scene. Undo restores the previous timeline.')
         self.replace.setChecked(replace)
         self.replace.setVisible(not clip)
         bar.addWidget(self.replace)
@@ -182,23 +363,41 @@ class SceneDialog(QDialog):
         bar.addWidget(self.hint, 1)
         bar.addWidget(style.button('Cancel', self.reject, 'flat'))
         self.submit = style.button('Apply changes' if clip else 'Add scene', self.accept, 'accent')
+        if not clip:
+            self.replace.toggled.connect(self.placement)
+            self.placement(replace)
         bar.addWidget(self.submit)
-        self.resize(min(1180 if not clip else 880, area.width()-20), min(750, area.height()-50))
+        wide = not clip or self.outside is not None
+        self.resize(min(1180 if wide else 880, area.width()-20), min(750, area.height()-50))
         self.select(scene)
+
+    def placement(self, replace):
+        self.submit.setText('Replace timeline' if replace else 'Add scene')
 
     def filter(self, group):
         first = None
         layout = LAYOUTS.get(group)
+        words = self.search.text().casefold().split()
         for i, scene in enumerate(scenery.SCENES):
             show = (group == 'All scenes' or group == scene.group
                     or group == 'All fireplaces' and scene.fireplace
                     or layout is not None and scene.fireplace and layout(scenery.HEARTHS[scene.key]))
+            title = (scene.name+' '+scene.group+(' fireplace' if scene.fireplace else '')).casefold()
+            show = show and all(word in title for word in words)
             item = self.listing.item(i)
             item.setHidden(not show)
             if show and first is None:
                 first = item
-        if self.listing.currentItem().isHidden():
+        had_matches = self.has_matches
+        self.has_matches = first is not None
+        self.no_matches.setVisible(not self.has_matches)
+        if first is None:
+            self.submit.setEnabled(False)
+            return
+        if self.listing.currentItem() is None or self.listing.currentItem().isHidden():
             self.listing.setCurrentItem(first)
+        elif not had_matches:
+            self.update_preview()
         self.listing.scrollToItem(self.listing.currentItem())
 
     def choose(self, item):
@@ -277,7 +476,7 @@ class SceneDialog(QDialog):
                                        self.spec.uses_seed or outside and outside.uses_seed))
         self.decor_key = list(scenery.DECOR)[self.decor.currentIndex()]
         self.room = None
-        layers = []
+        layers = [dict(c) for c in self.preview_layers]
         base = self.clip
         if self.spec.fireplace:
             self.clip['mirror'] = self.mirror.isChecked()
@@ -287,32 +486,60 @@ class SceneDialog(QDialog):
             audio = 'Fire sound muted on A1' if sound['muted'] else sound['name']
             tip = f"{audio}  ·  {style.stamp(sound['duration'])}  ·  Edit the fire on T1."
         elif self.spec.fireplace:
-            layers = deepcopy(self.related)
             self.decorate(base, layers)
             tip = 'Weather stays outside. Edit the fire and holiday layers on T1.'
         else:
             tip = '16 s loop. Change motion and weather later in the Inspector.'
+        if self.outside is not None:
+            self.outside.sync(self.view)
+            tip = 'Select a view to preview it in the room. Apply changes to keep it.'
         self.hint.setText(tip)
-        self.submit.setEnabled(True)
+        self.submit.setEnabled(self.has_matches)
         path = data['view']
-        if not self.spec.path.is_file() or (path not in window_view.VIEWS and not self.valid_photo(path)):
+        if self.photo_job and self.photo_job.path != path:
+            self.photo_job.cancel = True
+            self.photo_job = None
+        if not self.spec.path.is_file() or not window_view.valid(path):
             self.submit.setEnabled(False)
             self.hint.setText('Missing or unreadable artwork. Choose another scene or window view.')
             self.preview.stop()
             return
-        self.preview.scene(base, layers)
+        if path not in window_view.VIEWS and not self.valid_photo(path):
+            return
+        dragging = any(s.isSliderDown() for s in (self.primary, self.secondary, self.intensity,
+                                                   self.aurora_strength))
+        draft = self.outside is not None and path != self.preview_view
+        self.preview_view = path
+        self.preview.scene(base, [] if self.hide_layers else layers, dragging=dragging,
+                           draft=draft, playhead=self.playhead, wind=self.wind)
 
     def valid_photo(self, path):
-        if not window_view.valid(path):
-            return False
         try:
             key = (path, Path(path).stat().st_mtime_ns)
-            if key != self.checked_photo:
-                window_view.exterior(path, 160, 90)
-                self.checked_photo = key
+        except OSError:
+            key = None
+        if key and key == self.checked_photo:
             return True
-        except (OSError, ValueError):
-            return False
+        self.submit.setEnabled(False)
+        self.preview.stop()
+        self.hint.setText('Checking window image…')
+        if not self.photo_job:
+            def checked(success):
+                if self.photo_job is not job:
+                    return
+                self.photo_job = None
+                if success and key:
+                    self.checked_photo = key
+                    if self.outside is not None:
+                        self.outside.loaded({self.view.currentIndex(): success[0]})
+                    self.update_preview()
+                else:
+                    self.hint.setText('Could not read that image. Choose another window view.')
+
+            job = self.photo_job = style.Job(lambda _: window_view.exterior(path, 160, 90))
+            job.path = path
+            job.start(checked, lambda _: checked(None))
+        return False
 
     def decorate(self, clip, layers):
         if self.spec.fireplace and clip.get('scene_id'):
@@ -327,5 +554,8 @@ class SceneDialog(QDialog):
             super().accept()
 
     def done(self, result):
+        if self.outside is not None:
+            self.outside.loader.cancel = True
+        self.photo_job = None
         self.preview.stop()
         super().done(result)

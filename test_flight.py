@@ -76,7 +76,7 @@ class VisitTests(unittest.TestCase):
             self.assertTrue(all(np.isfinite(float(f)) for f in (Path(d)/'sky-1.scene').read_text().split()))
 
 
-@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('c++'), 'Requires FFmpeg and C++17')
+@unittest.skipUnless(shutil.which('ffmpeg') and (os.name == 'nt' or shutil.which('c++')), 'Requires FFmpeg and C++17')
 class FlightRenderTests(unittest.TestCase):
     def test_per_object_timing_and_animation(self):
         for key in flight.MOTIONS:

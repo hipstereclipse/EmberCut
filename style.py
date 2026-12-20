@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 EXAMPLE = ROOT/'WinterHearth'
 ACCENT = '#ff965e'
 STYLE = """
-* {font-family:"Adwaita Sans","Noto Sans","DejaVu Sans";font-size:13px; color:#edeef2; outline:0;}
+* {font-family:"Adwaita Sans","Noto Sans","Segoe UI","DejaVu Sans";font-size:13px; color:#edeef2; outline:0;}
 QMainWindow,QDialog,QMessageBox {background:#141519;}
 QMainWindow::separator,QSplitter::handle {background:#101115;}
 QSplitter::handle:hover {background:#55473f;}
@@ -198,4 +198,4 @@ class Job(QRunnable):
         if progress:self.events.progress.connect(progress,Qt.QueuedConnection)
         QThreadPool.globalInstance().start(self)
         return self
-STYLE+='QComboBox::down-arrow {image:url("'+str(ROOT/'chevron.svg')+'");width:14px;height:14px;}'
+STYLE+='QComboBox::down-arrow {image:url("'+(ROOT/'chevron.svg').as_posix()+'");width:14px;height:14px;}'

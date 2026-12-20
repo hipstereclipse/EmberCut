@@ -1,6 +1,6 @@
 # Window compositor
 
-Build with `./build.sh` on Linux. The C++17 compiler needs OpenMP. FFmpeg with libx264 must be on PATH. The compositor does not download anything.
+Windows setup includes `compose.exe` and its matching FFmpeg build. See [Windows setup](../../docs/windows.md) to rebuild it. On Linux, build with `./build.sh`. The C++17 compiler needs OpenMP. FFmpeg with libx264 must be on PATH. The compositor does not download anything.
 
 ```
 ./compose ../props/room.png ../views/aurora.mp4 snow 54 /tmp/winter.mp4

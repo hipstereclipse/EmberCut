@@ -37,3 +37,7 @@ token.json
 .idea/
 .vscode/
 .DS_Store
+
+# Windows setup build intermediates and optional offline downloads
+/windows/build/
+/downloads/

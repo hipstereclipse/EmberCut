@@ -39,9 +39,13 @@ def slider(layout,title,val,a,b,fn,suffix='%',scale=100):
     layout.addWidget(w)
     return s
 
-def has_audio(clip):
+def has_audio(clip, media=None):
     if clip['track'].startswith('A'):return True
     if not clip['track'].startswith('V'):return False
+    if media is not None:
+        # Missing media remains mixable. Unknown videos appear once probed.
+        path=clip['path']
+        return path in media and (media[path] is None or media[path]['audio'])
     try:return engine.probe(clip['path'])['audio']
     except (ValueError,RuntimeError,OSError):return True  # Allow mixing offline media.
 
@@ -57,6 +61,7 @@ def clip_title(c):
     return title
 
 class Inspector(QWidget):
+    preview=Signal(str,float)
     edit=Signal(str,object)
     command=Signal(str)
     mixer=Signal(str,str,object)
@@ -97,6 +102,18 @@ class Inspector(QWidget):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         l.addWidget(self.scroll,1)
         self.mixmode=False
+        self.media_info=None
+        self.stock=None
+    def audio_ready(self,paths):
+        # Never replace an active timing field when source metadata arrives.
+        if self.mixmode and self.clips.isChecked():
+            if any(c.get('path') in paths and c['track'].startswith('V') and has_audio(c,self.media_info)
+                   for c in self.p['clips']):
+                self.load(self.p,self.idx)
+        elif not self.mixmode and self.idx>=0:
+            c=self.p['clips'][self.idx]
+            if c['track'].startswith('V') and c.get('path') in paths:
+                self.video_audio.setVisible(has_audio(c,self.media_info))
     def open(self,mix):
         self.mixmode=mix
         self.load(self.p,self.idx)
@@ -128,7 +145,7 @@ class Inspector(QWidget):
             note=label('Turning off a picture lane also hides its image. Use the clip inspector to mute only its audio.','hint')
             note.setWordWrap(True);b.addWidget(note)
         elif idx<0 or idx>=len(p['clips']):
-            note=label('Select a clip to adjust its timing, look and sound.','muted');note.setWordWrap(True);b.addWidget(note)
+            note=label('Select an item in Scene or on the timeline to edit its timing, look and sound.','muted');note.setWordWrap(True);b.addWidget(note)
         else:self.clip(p['clips'][idx],b)
         b.addStretch()
         self.scroll.setWidget(w)
@@ -173,7 +190,7 @@ class Inspector(QWidget):
         bar.addWidget(eq)
         layout.addWidget(strip)
     def clip_mixer(self,layout,p):
-        sounds=[(i,c) for i,c in enumerate(p['clips']) if has_audio(c)]
+        sounds=[(i,c) for i,c in enumerate(p['clips']) if has_audio(c,self.media_info)]
         if not sounds:
             note=label('Add a sound or a video with audio to mix individual clips.','muted')
             note.setWordWrap(True)
@@ -204,12 +221,20 @@ class Inspector(QWidget):
             row(l,text,w)
             w.currentTextChanged.connect(lambda v:self.edit.emit(key,v))
         def adjust(key,name,val,lo,hi):
-            slider(l,name,c.get(key,val),lo,hi,lambda v:self.edit.emit(key,v))
-        if has_audio(c):
+            bar=slider(l,name,c.get(key,val),lo,hi,lambda v:self.edit.emit(key,v))
+            bar.setAccessibleName(name)
+            bar.sliderMoved.connect(lambda n:self.preview.emit(key,n/100))
+        if video:
+            self.video_audio,audio=box(False)
+            self.section(audio,'Clip volume')
+            self.volume_strip(audio,c,self.idx)
+            self.video_audio.setVisible(has_audio(c,self.media_info))
+            l.addWidget(self.video_audio)
+        elif has_audio(c,self.media_info):
             self.section(l,f'Clip volume   ·   #{self.idx+1}')
             self.volume_strip(l,c,self.idx)
             if k.startswith('A') and Path(c['path']).parent.resolve()==(LIB/'recordings').resolve():
-                fires=[r for r in stock() if r['kind']=='Fire']
+                fires=[r for r in (self.stock or stock()) if r['kind']=='Fire']
                 current=next((r for r in fires if Path(r['path']).name==Path(c['path']).name),None)
                 if current:
                     l.addWidget(label('Fire sound','muted'))
@@ -220,7 +245,7 @@ class Inspector(QWidget):
                     pick.currentIndexChanged.connect(lambda i:self.edit.emit('fire_sound',fires[i]))
                     l.addWidget(pick)
         if title and c.get('layer'):
-            l.addWidget(button('Edit scene layers',lambda:self.command.emit('layers'),'ai','layers'))
+            l.addWidget(button('Move && resize layers',lambda:self.command.emit('layers'),'ai','layers'))
             if c.get('scene_id'):
                 l.addWidget(button('Window, weather && décor',lambda:self.command.emit('weather'),'','Wind'))
             if c['layer']=='prop':
@@ -242,6 +267,8 @@ class Inspector(QWidget):
                     l.addWidget(button('Firelight && wind…',lambda:self.command.emit('firelight'),'ai','Wind',
                                        tip='Preview flame, room lighting, smoke and shared wind'))
                 if group=='Fireplace':
+                    l.addWidget(button('Mantel && fire…',lambda:self.command.emit('hearth'),'ai','Fire',
+                                       tip='Preview fireplace designs, logs and embers in the scene'))
                     l.addWidget(button('Burn schedule…',lambda:self.command.emit('burn'),'','Fire'))
             if flight.enabled(c):
                 l.addWidget(button('Flight && timing…',lambda:self.command.emit('flight'),'ai','spark',

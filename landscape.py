@@ -3,6 +3,7 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import media_runtime
 import tempfile
 
 import numpy as np
@@ -444,13 +445,13 @@ def generate(theme: str, seed: int, output: str, progress=lambda f: None,
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
         movie = Path(temp) / "render.mp4"
         with tempfile.TemporaryFile() as log:
-            cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+            cmd = [media_runtime.tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin",
                    "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                    "-vf", "scale=out_color_matrix=bt709", "-pix_fmt", "yuv420p",
                    "-c:v", "libx264", "-preset", "fast", "-threads", "6", "-crf", "16",
                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
                    "-movflags", "+faststart", str(movie)]
-            process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=log)
+            process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=log, **media_runtime.CHILD)
             try:
                 count = SECONDS * FPS
                 for i in range(count):

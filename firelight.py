@@ -13,16 +13,18 @@ import shutil
 import subprocess
 import tempfile
 from threading import Lock
+import time
 
 try:
-    from . import behavior
+    from . import behavior, media_runtime
 except ImportError:
-    import behavior
+    import behavior, media_runtime
 
 ROOT = Path(__file__).resolve().parent
 CANDLES = ('beeswax', 'candlestick')
 SOURCES = CANDLES + behavior.HEARTHS
 MODULE = 'embercut_light'
+LIBRARY = MODULE + media_runtime.SUFFIX
 _build_lock = Lock()
 FIELDS = dict(power=(1, .25, 1.6), flicker=(.52, 0, 1), light=(.77, 0, 1.5),
               radius=(1, .3, 2), shadows=(.66, 0, 1), density=(.45, 0, 1),
@@ -59,6 +61,8 @@ def fuels(c):
 def _supported():
     # Older installations without the optional filter can still play their
     # bundled loops and one-way schedules with the original plate renderer.
+    if media_runtime.WINDOWS:
+        return poster_ready() and (media_runtime.BIN / 'ffmpeg.exe').is_file()
     if not shutil.which('c++') or not shutil.which('ffmpeg'):
         return False
     result = subprocess.run(['ffmpeg', '-hide_banner', '-filters'], capture_output=True, timeout=10)
@@ -143,6 +147,8 @@ def module():
 @lru_cache(maxsize=1)
 def _folder():
     """Cache by source content. No project-supplied path, flags or shell."""
+    if media_runtime.WINDOWS:
+        return media_runtime.BIN
     files = ['firelight.cpp', 'frame.hpp', 'smoke.hpp', 'flame.hpp', 'hearth.hpp', 'blaze.hpp',
              'flight.hpp', 'meteor.hpp', 'sky_lantern.hpp', 'saucer.hpp']
     digest = hashlib.sha256(b''.join((ROOT/name).read_bytes() for name in files)).hexdigest()[:16]
@@ -151,9 +157,11 @@ def _folder():
 
 
 def _build_module():
+    if media_runtime.WINDOWS:
+        return media_runtime.plugin_folder(MODULE)
     folder = _folder()
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = folder/(MODULE+'.so')
+    target = folder/LIBRARY
     if target.is_file():
         return folder
     compiler = shutil.which('c++')
@@ -244,7 +252,15 @@ class Live:
         try:
             scratch = path.with_suffix('.new')
             scratch.write_text(_controls(data if index == self.selected else original, air))
-            scratch.replace(path)
+            # On Windows the filter can briefly hold the controls file open.
+            for attempt in range(5):
+                try:
+                    scratch.replace(path)
+                    break
+                except PermissionError:
+                    if not media_runtime.WINDOWS or attempt == 4:
+                        raise
+                    time.sleep(.002)
         except FileNotFoundError:
             # The stream has already completed and retired its directory.
             self.paths.pop(path, None)
@@ -372,7 +388,7 @@ def configure(directory, project, index, start, live, *, slot=None, width=1920, 
 
 @lru_cache(maxsize=1)
 def _poster_function():
-    draw = ctypes.CDLL(str(module()/(MODULE+'.so'))).hearth_poster
+    draw = ctypes.CDLL(str(module()/LIBRARY)).hearth_poster
     draw.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
     draw.restype = ctypes.c_bool
     return draw
@@ -405,7 +421,7 @@ def _poster(prop, wood, size, params):
 
 
 def poster_ready():
-    return (_folder()/(MODULE+'.so')).is_file()
+    return (_folder()/LIBRARY).is_file()
 
 
 def poster(c, clock, project=None):

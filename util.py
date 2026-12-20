@@ -12,7 +12,7 @@ def fresh(stem,ext):
     slug=re.sub(r'[^\w -]','',stem).strip()[:55] or 'Media'
     return str(DATA/(slug+' '+uuid.uuid4().hex[:6]+'.'+ext))
 def stock():
-    rows=json.loads((LIB/'index.json').read_text())
+    rows=json.loads((LIB/'index.json').read_text(encoding='utf-8'))
     return [{**r,'path':str(LIB/r['file'])} for r in rows if (LIB/r['file']).is_file()]
 def savejson(path,data):
     path=Path(path)

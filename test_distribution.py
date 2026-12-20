@@ -10,12 +10,12 @@ import util
 
 class DistributionTests(unittest.TestCase):
     def setUp(self):
-        packs = json.loads((util.ROOT / 'media.json').read_text())['packs']
+        packs = json.loads((util.ROOT / 'media.json').read_text(encoding='utf-8'))['packs']
         self.core = {p for key in fetch_media.DEFAULT for p in packs[key]['files']}
         self.all_files = [p for pack in packs.values() for p in pack['files']]
 
     def test_media_catalogue(self):
-        rows = json.loads((util.LIB / 'index.json').read_text())
+        rows = json.loads((util.LIB / 'index.json').read_text(encoding='utf-8'))
         paths = {'library/' + row['file'] for row in rows}
         self.assertEqual(len(paths), len(rows))
         self.assertEqual(len(set(self.all_files)), len(self.all_files))
@@ -32,7 +32,7 @@ class DistributionTests(unittest.TestCase):
         for p in projects:
             with self.subTest(project=p['title']):
                 for path in p['media'] + [c['path'] for c in p['clips'] if c.get('path')]:
-                    relative = str(Path(path).relative_to(util.ROOT))
+                    relative = Path(path).relative_to(util.ROOT).as_posix()
                     if relative.startswith(('library/', 'WinterHearth/')):
                         self.assertIn(relative, self.core)
                     else:

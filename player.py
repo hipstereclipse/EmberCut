@@ -1,46 +1,118 @@
 """Local FFmpeg transport with independent bounded RGB and PCM pipes."""
-import os, subprocess, selectors, tempfile, time, threading, queue, copy
+import os, subprocess, tempfile, time, threading, queue, copy
+from collections import OrderedDict
+import json
 from pathlib import Path
-from PySide6.QtCore import Qt, Signal, QTimer, QObject, QUrl
-from PySide6.QtGui import QImage, QPixmap, QPainter, QGuiApplication
+from PySide6.QtCore import Qt, Signal, Slot, QTimer, QObject, QUrl
+from PySide6.QtGui import QImage, QPainter, QGuiApplication
 from PySide6.QtWidgets import QWidget, QSizePolicy
 from PySide6.QtMultimedia import QAudioSink, QAudioFormat, QMediaDevices, QMediaPlayer, QAudioOutput
 import engine
+import media_runtime
 import transitions
 import equalizer
 import live_mixer
 from style import Job,EXAMPLE
 
+_LIBRARY = Path(__file__).resolve().parent/'library'
+_ROOMS = {str(EXAMPLE/'studio/Hall.mp4'): EXAMPLE/'studio/Preview.mp4'}
+for _name in ('room.mp4', 'cabin.mp4'):
+    _ROOMS[str(_LIBRARY/'props'/_name)] = _LIBRARY/'proxies'/'props'/_name
+_ROOMS.update({str(Path(original).resolve()): proxy for original, proxy in _ROOMS.items()})
+_PROXY_DIRS = {}
+for _folder in ('props', 'smoke', 'animals', 'breeze'):
+    _src = _LIBRARY/_folder
+    _PROXY_DIRS[_src] = _PROXY_DIRS[_src.resolve()] = _LIBRARY/'proxies'/_folder
+
+
+def _current(source, small):
+    try:
+        return small.is_file() and small.stat().st_mtime_ns >= source.stat().st_mtime_ns
+    except OSError:
+        return False
+
+
+def _prepare(project):
+    """Resolve only the proxies used by this private playback snapshot."""
+    project.pop('_prop_proxies', None)
+    props = []
+    for c in project['clips']:
+        source = c.get('path')
+        if source in _ROOMS and _current(Path(source), _ROOMS[source]):
+            c['path'] = str(_ROOMS[source])
+        if c.get('layer') == 'prop' and not c.get('hidden'):
+            props.append(c)
+    # Include action files selected by the behavior graph. A burn sequence
+    # must use its full set of structural keyframes at every resolution.
+    matches = {}
+    for source in engine.source_paths({'clips': props}):
+        path = Path(source)
+        folder = _PROXY_DIRS.get(path.parent)
+        if folder and path.suffix == '.mov' and not path.stem.endswith('-burn'):
+            small = folder/path.name
+            if _current(path, small):
+                matches[str(path)] = str(small)
+    if matches:
+        project['_prop_proxies'] = matches
+    return project
+
+
 def preview(project):
     """Use local preview media only in a temporary viewer copy."""
-    project=copy.deepcopy(project)
-    project.pop('_prop_proxies',None)
-    library=Path(__file__).resolve().parent/'library'
-    def current(source,small):
-        try:
-            return small.is_file() and small.stat().st_mtime_ns>=source.stat().st_mtime_ns
-        except OSError:
-            return False
-    rooms={str(EXAMPLE/'studio/Hall.mp4'):EXAMPLE/'studio/Preview.mp4'}
-    for name in ('room.mp4','cabin.mp4'):
-        rooms[str(library/'props'/name)]=library/'proxies'/'props'/name
-    rooms.update({str(Path(original).resolve()):proxy for original,proxy in rooms.items()})
+    return _prepare(copy.deepcopy(project))
+
+
+def _stamp(path):
+    try:
+        stat = path.stat()
+        return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+    except OSError:
+        return None
+
+
+def _snapshot(project):
+    # Keep clip indices and total length, including any audio-only tail.
+    # Do not copy a whole music queue or probe unrelated imported media.
+    clips = []
     for c in project['clips']:
-        source=c.get('path')
-        if source in rooms and current(Path(source),rooms[source]):
-            c['path']=str(rooms[source])
-    if any(c.get('layer')=='prop' for c in project['clips']):
-        # The behavior graph selects individual action files after this
-        # copy is made. Leave clip paths intact and match resolved assets.
-        matches={}
-        for folder in ('props','smoke','animals','breeze'):
-            for small in (library/'proxies'/folder).glob('*.mov'):
-                source=library/folder/small.name
-                if small.stem.endswith('-burn'):continue
-                if current(source,small):
-                    matches[str(source)]=matches[str(source.resolve())]=str(small)
-        if matches:project['_prop_proxies']=matches
-    return project
+        if c.get('track', '').startswith('A'):
+            c = {k: c[k] for k in ('track', 'start', 'duration') if k in c}
+        clips.append(c)
+    picture = {k: project[k] for k in ('width', 'height', 'fps', 'wind') if k in project}
+    return copy.deepcopy(dict(picture, clips=clips))
+
+
+class _StillCache:
+    """Per-viewer LRU. Only the single active worker reads or writes it."""
+    def __init__(self):
+        self.frames = OrderedDict()
+
+    def read(self, job, project, t):
+        if job.cancel:
+            return
+        _prepare(project)
+        paths = engine.source_paths(project)
+        paths.update(project.get('_prop_proxies', {}).values())
+        versions = frozenset((str(p), _stamp(Path(p).expanduser())) for p in paths)
+        key = (t, json.dumps(project, default=os.fspath), versions)
+        if job.cancel:
+            return
+        if key in self.frames:
+            self.frames.move_to_end(key)
+            return QImage(self.frames[key])
+        with tempfile.TemporaryDirectory() as d:
+            name = str(Path(d)/'frame.jpg')
+            engine.still(project, t, name, cancelled=lambda: job.cancel)
+            if job.cancel:
+                return
+            image = QImage(name)
+        if image.isNull():
+            raise RuntimeError('Could not read the preview frame.')
+        self.frames[key] = QImage(image)
+        if len(self.frames) > 8:  # Up to eight 720p frames (~28 MiB)
+            self.frames.popitem(last=False)
+        return image
+
 
 class Monitor(QWidget):
     frameChanged=Signal(QImage)
@@ -52,20 +124,24 @@ class Monitor(QWidget):
         self.frame=im
         self.frameChanged.emit(im)
         self.update()
+    def picture_rect(self):
+        target=self.rect()
+        target.setSize(self.frame.size().scaled(self.size(),Qt.KeepAspectRatio))
+        target.moveCenter(self.rect().center())
+        return target
     def paintEvent(self,event):
         p=QPainter(self)
         p.fillRect(self.rect(),'#0f1014')
         if not self.frame.isNull():
-            s=self.frame.size().scaled(self.size(),Qt.KeepAspectRatio)
             p.setRenderHint(QPainter.SmoothPixmapTransform)
-            p.drawImage((self.width()-s.width())//2,(self.height()-s.height())//2,
-                        self.frame.scaled(s,Qt.IgnoreAspectRatio,Qt.SmoothTransformation))
+            p.drawImage(self.picture_rect(),self.frame)
         p.end()
 
 class Transport(QObject):
     position=Signal(float)
     stopped=Signal()
     error=Signal(str)
+    busyChanged=Signal(bool)
     def __init__(self,screen,*,silent=False,realtime=False):
         super().__init__(screen)
         self.screen=screen
@@ -90,7 +166,10 @@ class Transport(QObject):
         self.audition_entry=None
         self.trim=1.
         self.one=None
-        self.update_frame=QTimer(self,interval=90,singleShot=True)
+        self.request=None
+        self.busy=False
+        self.stills=_StillCache()
+        self.update_frame=QTimer(self,interval=42,singleShot=True)
         self.update_frame.timeout.connect(self.read_still)
         self.volume(.78)
     def volume(self,x):
@@ -111,34 +190,60 @@ class Transport(QObject):
             self.audition.setSource(QUrl.fromLocalFile(str(path)))
             self.audition.setPosition(0)
             self.audition.play()
+    def _busy(self,value):
+        if value!=self.busy:
+            self.busy=value
+            self.busyChanged.emit(value)
     def stop(self):
+        self._reset()
+        self._busy(False)
+    def _reset(self):
         self.audition_entry=None
+        self.request=None
         self.generation+=1
         self.timer.stop()
         self.update_frame.stop()
         if self.one:self.one.cancel=True
-        if self.stream:self.stream.cancel.set()
-        self.stream=None
-        if self.sink:self.sink.reset()
+        if self.stream:
+            self.stream.cancel.set()
+            self.stream=None
+            if self.sink:self.sink.reset()
         self.audition.stop()
     def seek(self,project,t):
-        self.stop()
+        self._reset()
         if not project['clips']:
+            self._busy(False)
             self.screen.draw(QImage())
             return
-        self.request=(preview(project),t,self.generation)
+        self.request=(_snapshot(project),t,self.generation)
         self.update_frame.start()
+        self._busy(True)
     def read_still(self):
-        project,t,n=self.request
-        def get(job):
-            with tempfile.TemporaryDirectory() as d:
-                name=str(Path(d)/'frame.jpg')
-                engine.still(project,t,name,cancelled=lambda:job.cancel)
-                return QImage(name)
-        self.one=Job(get).start(lambda im:self.screen.draw(im) if n==self.generation else None,
-            lambda msg:self.error.emit(msg) if n==self.generation else None)
+        # One active FFmpeg job and one replaceable request, even if an
+        # older job is still unwinding during rapid scrubbing.
+        if self.one is not None or self.request is None:return
+        project,t,self.active_generation=self.request
+        self.request=None
+        cache=self.stills
+        self.one=Job(lambda job:cache.read(job,project,t))
+        self.one.start(self._ready,self._failed)
+    @Slot(object)
+    def _ready(self,im):
+        self._finish(im,None)
+    @Slot(str)
+    def _failed(self,message):
+        self._finish(None,message)
+    def _finish(self,im,message):
+        self.one=None
+        if self.active_generation==self.generation:
+            self._busy(False)
+            if self.active_generation!=self.generation:return
+            if message:self.error.emit(message)
+            elif im is not None:self.screen.draw(im)
+        elif not self.update_frame.isActive():
+            self.read_still()
     def play(self,project,start,*,solo=None):
-        self.stop()
+        self._reset()
         self.start=start
         self.end=engine.length(project)
         self.rate=project['fps']
@@ -150,6 +255,7 @@ class Transport(QObject):
         self.device=None
         self.played=0
         self.timer.start()
+        self._busy(True)
     def set_eq(self,index,settings):
         if self.stream:
             equalizer.apply(self.stream.project['clips'][index],settings)
@@ -199,7 +305,10 @@ class Transport(QObject):
             last=s.frames.get_nowait()
             self.cursor+=1
         if last is not None:
+            self._busy(False)
+            if self.stream is not s:return
             self.screen.draw(last)
+            if self.stream is not s:return
             self.position.emit(min(self.end,self.start+(self.cursor-1)/self.rate))
             if self.stream is not s:return
         if s.finished and s.frames.empty() and (elapsed>=self.end-self.start or self.cursor==0):
@@ -209,7 +318,7 @@ class Transport(QObject):
 class Stream(threading.Thread):
     def __init__(self,project,start,live=None,*,realtime=False,duration=None,silent=False):
         super().__init__(daemon=True)
-        self.project,self.pos=preview(project),start
+        self.project,self.pos=copy.deepcopy(project),start
         self.duration,self.silent=duration,silent
         self.live=live
         self.realtime=realtime
@@ -264,14 +373,61 @@ class Stream(threading.Thread):
         out=bytes(self.pending[:n])
         del self.pending[:n]
         return out
+    def _drain(self,child,audio,w,h):
+        """Read both outputs concurrently. Windows selectors only support sockets."""
+        size=w*h*3
+        def read(pipe):
+            try:
+                while not self.cancel.is_set():
+                    if pipe is audio:
+                        data=pipe.read1(131072)
+                        if not data:return
+                        self.pcm.extend(data)
+                    else:
+                        data=pipe.read(size)
+                        if len(data)<size:return
+                        frame=QImage(data,w,h,3*w,QImage.Format_RGB888).copy()
+                        while not self.cancel.is_set():
+                            try:self.frames.put(frame,timeout=.10);break
+                            except queue.Full:pass
+            except Exception as exc:
+                if not self.cancel.is_set():
+                    self.error=str(exc)
+                    self.cancel.set()
+
+        readers=[]
+        try:
+            for pipe in (child.stdout,audio):
+                if pipe is None:continue
+                reader=threading.Thread(target=read,args=(pipe,),daemon=True)
+                reader.start()
+                readers.append(reader)
+            for reader in readers:
+                while reader.is_alive() and not self.cancel.is_set():
+                    reader.join(.05)
+            if not self.cancel.is_set():child.wait(timeout=3)
+        finally:
+            # Killing the writer releases any blocking reads, including a
+            # partial video frame when scrubbing or closing the window.
+            if child.poll() is None:
+                self.cancel.set()
+                child.kill()
+            child.wait()
+            for reader in readers:reader.join()
+            child.stdout.close()
+
     def run(self):
         try:
+            if self.cancel.is_set():return
+            _prepare(self.project)
+            if self.cancel.is_set():return
             with tempfile.TemporaryDirectory() as d, tempfile.TemporaryFile() as log:
                 w,h=engine.dimensions(self.project)
-                size=w*h*3
                 cmd=engine.command(self.project,d,start=self.pos,live=self.live,
+                                   cancelled=self.cancel.is_set,
                                    duration=self.duration,audio=not self.silent,playback=True,
                                    stems=self.stems if self.realtime else None)
+                if self.cancel.is_set():return
                 if self.stems:
                     try:
                         self.mixer=live_mixer.LiveMixer(self.curves(),bounds=self.bounds())
@@ -283,44 +439,25 @@ class Stream(threading.Thread):
                         if self.solo is not None:
                             for i,c in enumerate(playback['clips']):
                                 if i!=self.solo:c['muted']=True
-                        cmd=engine.command(playback,d,start=self.pos,live=self.live,duration=self.duration,playback=True)
+                        cmd=engine.command(playback,d,start=self.pos,live=self.live,
+                                           cancelled=self.cancel.is_set,duration=self.duration,playback=True)
+                if self.cancel.is_set():return
                 fmt='f32le' if self.mixer else 's16le'
+                args=(cmd if self.silent else cmd[:-2])+[
+                    '-pix_fmt','rgb24','-threads','2','-f','rawvideo','pipe:1']
+                # FFmpeg runs with -nostdin, leaving descriptor 0 available
+                # for a write-only PCM pipe. Standard handles survive Windows
+                # process creation and stderr stays separate for diagnostics.
+                if not self.silent:
+                    args+=[*cmd[-2:],'-c:a','pcm_'+fmt,'-ar','48000','-ac','2','-f',fmt,'pipe:0']
                 a,b=os.pipe()
-                try:
-                    # Keep the two outputs mapped separately. The timeline graph
-                    # guarantees a silent stereo stream even in picture-only edits.
-                    args=(cmd if self.silent else cmd[:-2])+[
-                        '-pix_fmt','rgb24','-threads','2','-f','rawvideo','pipe:1']
-                    if not self.silent:
-                        args+=[*cmd[-2:],'-c:a','pcm_'+fmt,'-ar','48000','-ac','2','-f',fmt,f'pipe:{b}']
-                    child=subprocess.Popen(args,cwd=d,stdout=subprocess.PIPE,stderr=log,pass_fds=(b,))
-                finally:
-                    os.close(b)
-                try:
-                    buf=bytearray()
-                    with selectors.DefaultSelector() as sel:
-                        sel.register(a,selectors.EVENT_READ)
-                        sel.register(child.stdout,selectors.EVENT_READ)
-                        while sel.get_map() and not self.cancel.is_set():
-                            for key,_ in sel.select(.10):
-                                data=os.read(key.fd,131072)
-                                if not data:sel.unregister(key.fd)
-                                elif key.fd==a:self.pcm.extend(data)
-                                else:
-                                    buf.extend(data)
-                                    if len(buf)>=size:
-                                        frame=QImage(bytes(buf[:size]),w,h,3*w,QImage.Format_RGB888).copy()
-                                        del buf[:size]
-                                        while not self.cancel.is_set():
-                                            try:self.frames.put(frame,timeout=.10);break
-                                            except queue.Full:pass
-                    if not self.cancel.is_set() and child.wait(timeout=3):
-                        log.seek(0)
-                        self.error=log.read().decode(errors='replace')[-1500:] or 'Playback failed'
-                finally:
-                    if child.poll() is None:child.kill()
-                    child.wait()
-                    child.stdout.close()
-                    os.close(a)
+                with os.fdopen(a,'rb') as audio:
+                    with os.fdopen(b,'wb') as writer:
+                        child=subprocess.Popen(args,cwd=d,stdin=writer,stdout=subprocess.PIPE,stderr=log,**media_runtime.CHILD)
+                    self._drain(child,None if self.silent else audio,w,h)
+                if not self.cancel.is_set() and child.returncode:
+                    log.seek(0)
+                    self.error=log.read().decode(errors='replace')[-1500:] or 'Playback failed'
+        except engine.Cancelled:pass
         except Exception as e:self.error=str(e)
         finally:self.finished=True

@@ -11,16 +11,16 @@ from threading import Lock
 import weakref
 
 try:
-    from . import equalizer
+    from . import equalizer, media_runtime
 except ImportError:
-    import equalizer
+    import equalizer, media_runtime
 
 
 # Qt Multimedia wheels can ship a reduced FFmpeg with the same sonames as
 # the system libraries. Load the system set together before Qt initializes
 # its backend, or libavfilter can end up bound to an incompatible libavutil.
 try:
-    _system_avfilter = ct.CDLL('libavfilter.so')
+    _system_avfilter = None if media_runtime.WINDOWS else ct.CDLL('libavfilter.so')
 except OSError:
     # Preserve the build-time diagnostics for machines without FFmpeg headers.
     _system_avfilter = None
@@ -32,8 +32,7 @@ _PCM_BYTES = BLOCK_FRAMES * 2 * 2
 _CURVE = ct.POINTER(ct.c_double)
 
 
-@lru_cache(maxsize=1)
-def module():
+def _build_module():
     """Build the local source once, then atomically publish it to the user cache."""
     source = Path(__file__).resolve().with_suffix('.cpp')
     digest = hashlib.sha256(source.read_bytes()).hexdigest()[:16]
@@ -58,6 +57,16 @@ def module():
                                    + proc.stderr.decode(errors='replace')[-950:])
             os.replace(staged, target)
         lib = ct.CDLL(str(target))
+    return lib
+
+
+@lru_cache(maxsize=1)
+def module():
+    if media_runtime.WINDOWS:
+        # ctypes uses LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR for an absolute DLL path.
+        lib = ct.CDLL(str(media_runtime.BIN / 'live_mixer.dll'))
+    else:
+        lib = _build_module()
     lib.ember_mix_open.argtypes = [ct.c_int, _CURVE, ct.POINTER(ct.c_int64), ct.c_char_p]
     lib.ember_mix_open.restype = ct.c_void_p
     lib.ember_mix_process.argtypes = [ct.c_void_p, ct.c_char_p, _CURVE, ct.c_int,

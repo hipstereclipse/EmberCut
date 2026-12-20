@@ -1,5 +1,6 @@
 """Pixel-level checks of the native Firelight pass in actual FFmpeg graphs."""
 from copy import deepcopy
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -38,7 +39,7 @@ def center_x(pixels):
     return np.average(np.arange(len(energy)), weights=energy)
 
 
-@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe') and shutil.which('c++'),
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe') and (os.name == 'nt' or shutil.which('c++')),
                      'Requires FFmpeg and a C++17 compiler')
 class FirelightEngineTests(unittest.TestCase):
     def test_snuff_stops_flame_then_smoke_disperses(self):

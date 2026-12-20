@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#ifdef _WIN32
+#include "windows/keep_filter.hpp"
+#endif
 #include <new>
 #include <sstream>
 #include <string>
@@ -285,7 +288,13 @@ struct PluginInfo {
     const char *description;
 };
 struct ParamInfo { const char *name; int type; const char *description; };
-int f0r_init() { return 1; }
+int f0r_init() {
+#ifdef _WIN32
+    return keep_filter_loaded();
+#else
+    return 1;
+#endif
+}
 void f0r_deinit() {}
 void f0r_get_plugin_info(PluginInfo *info) {
     *info={"Transitions","Embercut",0,1,1,1,0,1,"Video transitions"};

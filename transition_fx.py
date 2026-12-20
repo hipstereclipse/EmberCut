@@ -10,6 +10,11 @@ import tempfile
 import threading
 
 
+if __package__:
+    from . import media_runtime
+else:
+    import media_runtime
+
 # The order of each table matches the corresponding enum in transition_fx.cpp.
 STYLES = {
     'dissolve': 'Light dissolve', 'dip': 'Dip to black', 'burn': 'Film burn',
@@ -39,6 +44,8 @@ def filter_expression(kind, curve, direction, offset, duration):
 @lru_cache(maxsize=1)
 def module():
     """Build the bundled filter once per source revision for editor and export."""
+    if media_runtime.WINDOWS:
+        return media_runtime.plugin_folder(MODULE)
     source = Path(__file__).resolve().with_suffix('.cpp')
     digest = hashlib.sha256(source.read_bytes()).hexdigest()[:16]
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')

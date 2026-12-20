@@ -114,7 +114,7 @@ class FlightUI(unittest.TestCase):
         d.reject()
         self.assertEqual(self.project, self.original)
 
-    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('c++'), 'Requires FFmpeg and C++17')
+    @unittest.skipUnless(shutil.which('ffmpeg') and (os.name == 'nt' or shutil.which('c++')), 'Requires FFmpeg and C++17')
     def test_live_visit_and_cancel(self):
         d = self.dialog('meteor', flight=dict(mode='once', delay=37, duration=3))
         deadline = time.monotonic()+30

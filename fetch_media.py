@@ -5,7 +5,7 @@ import hashlib
 from http.client import HTTPException
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import sys
 import tempfile
 from urllib.request import urlopen
@@ -57,7 +57,8 @@ def archive(tag, filename, pack, directory):
 
 def destination(name):
     path = ROOT / name
-    if Path(name).is_absolute() or '..' in path.parts or path.resolve() != path:
+    if (PureWindowsPath(name).anchor or ':' in name or '..' in PureWindowsPath(name).parts
+            or not path.is_relative_to(ROOT) or path.resolve() != path):
         raise ValueError(f'Unsafe media path or symlink: {name}')
     return path
 
@@ -83,11 +84,16 @@ def install(src, files, missing):
         for name in missing:
             path = destination(name)
             path.parent.mkdir(parents=True, exist_ok=True)
-            with pack.open(name) as media, tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
-                verify(media, files[name], name, tmp)
-                tmp.flush()
-                # Link a complete file atomically, even if another install raced us.
-                os.link(tmp.name, path)
+            # Windows cannot rename a delete-on-close temporary file. Publish
+            # only a verified, closed file and never overwrite another install.
+            with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+                staged = Path(folder) / 'verified'
+                with pack.open(name) as media, staged.open('wb') as tmp:
+                    verify(media, files[name], name, tmp)
+                if os.name == 'nt':
+                    os.rename(staged, path)
+                else:
+                    os.link(staged, path)
 
 
 def refresh_proxies(names):
@@ -106,7 +112,7 @@ def refresh_proxies(names):
                 os.utime(proxy, ns=(proxy.stat().st_atime_ns, stamp))
 
 
-def main(argv=None):
+def main(argv=None, *, cache=None):
     parser = argparse.ArgumentParser(description='Install the room, motion and acoustic packs for Embercut.')
     parser.add_argument('--all', action='store_true', help='include every optional media pack')
     mode = parser.add_mutually_exclusive_group()
@@ -131,7 +137,10 @@ def main(argv=None):
                 print(f'{key} needs {len(missing)} files including {missing[0]}.', file=sys.stderr)
                 complete = False
                 continue
-            with archive(manifest['tag'], key + '.zip', pack, args.from_dir) as src:
+            directory = args.from_dir
+            if cache is not None and (cache / (key + '.zip')).is_file():
+                directory = cache
+            with archive(manifest['tag'], key + '.zip', pack, directory) as src:
                 print(f'Installing {len(missing)} files from {key}.zip', flush=True)
                 install(src, files, missing)
         if not complete:
