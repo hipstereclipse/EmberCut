@@ -8,6 +8,7 @@ Arrange a room, time a meteor shower, mix a soundtrack and render an MP4 on your
   <a href="#install-on-linux">Linux</a> ·
   <a href="https://github.com/hipstereclipse/EmberCut/releases/download/scenes-and-firelight/Embercut-by-Firelight.mp4">48-second tour (MP4)</a> ·
   <a href="WinterHearth/README.md">Demos &amp; projects</a> ·
+  <a href="ROOMS.md">3D room builder</a> ·
   <a href="docs/guide.md">Editing guide</a> ·
   <a href="docs/guide.md#keyboard-shortcuts">Shortcuts</a> ·
   <a href="docs/setup.md">Troubleshooting</a>
@@ -21,16 +22,16 @@ Embercut uses **Python, Qt 6, C++ and FFmpeg**. Once the media packs are install
 
 ## Install on Windows
 
-Use **64-bit Windows 10 or 11** on an Intel or AMD PC. Choose either download.
+Use **Windows 10 or 11 x64** on an Intel or AMD PC. Allow **8 GB free** for the standard installation or **12 GB** with extra music. Setup installs Python, Qt, FFmpeg and the native renderers for your account. You can install without Git, a compiler or administrator access.
 
-- **Just the installer** — [Download Embercut-Setup-x64.exe](https://github.com/hipstereclipse/EmberCut/releases/download/windows-x64-v1/Embercut-Setup-x64.exe) and run it.
-- **From this repository** — choose [Code → Download ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/heads/main.zip), select **Extract All**, open the extracted folder and double-click **Install-Embercut.exe** beside `embercut.py`. Keep the folder together until setup finishes.
+1. [Download **Embercut-Setup-x64.exe**](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/Embercut-Setup-x64.exe). The installer is unsigned, so Windows may show an unknown-publisher warning. You can [verify the download](docs/windows.md#first-installation) against the [release checksums](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/SHA256SUMS.txt).
+2. Close any running copy of Embercut and double-click the installer. Leave the standard library selected or add **Additional music and atmospheres**. Choose whether to create a desktop shortcut.
+3. Select **Install** and stay connected while setup downloads and verifies about **4.6 GB** of runtime files and media. The extra music adds about **3.6 GB**.
+4. Select **Finish** to launch Embercut, or open it later from **Start → Embercut**. Choose **Build 3D room** to try a starter room, or open **Start → Embercut → Example projects** for sample timelines.
 
-Setup installs Python, Qt, FFmpeg, the native effects and the studio library for your account. It downloads about **4.6 GB** by default. Allow **8 GB free** or **12 GB** with the extra music selected. No Git, compiler or administrator access is needed.
+**Already downloaded the [source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v1.zip)?** Choose **Extract All**, then run **Install-Embercut.exe** beside `embercut.py` and follow steps 2–4. This smaller installer reads the app and artwork from the extracted folder. Keep the files together until setup finishes. You only need one installer.
 
-Open **Embercut** from Start or the desktop. Find the sample timelines under **Start → Embercut → Example projects**. After setup you can remove the downloaded files and work offline.
-
-The installers are unsigned, so Windows may show an unknown-publisher warning. See [checksums, offline setup, updates and removal](docs/windows.md).
+To update or resume an interrupted installation, run setup again. It checks existing media and reuses complete packs. See [offline setup, troubleshooting and removal](docs/windows.md).
 
 ## Install on Linux
 
@@ -58,6 +59,12 @@ The installer checks SHA-256 hashes and skips complete packs. You can add the re
 
 **Updating an existing clone?** Close Embercut, run `git pull --ff-only` in the checkout, then rebuild the window renderer with `bash library/window/build.sh`. Keep your installed media packs. Git includes the new scenes, wood textures and mantels.
 
+## Build a 3D room on either platform
+
+Choose **Build 3D room** on the start screen, pick one of the 52 starter rooms and select **Create room**. Use **Draft · placement** to try a shot without any additional software. Windows setup includes the placement renderer. Linux compiles it on first use.
+
+For **Cycles** previews and final shots, install Blender 4.2 or later. See the [rendering instructions](ROOMS.md#set-up-rendering) if Embercut cannot find it. The [3D model library](room_catalog.md) searches locally and downloads photos and selected models on demand.
+
 ## Make your first cut
 
 [Watch the 24-second birch fire](https://github.com/hipstereclipse/EmberCut/releases/download/media-v1/Fire-Progression.mp4) and try its [editable timeline](WinterHearth/Fire-Progression.ember) before committing to an overnight render.
@@ -71,7 +78,7 @@ The installer checks SHA-256 hashes and skips complete packs. You can add the re
 
 ## Direct the scene
 
-Browse [60 starters](docs/guide.md#browse-the-scene-collection) on the start screen or choose **Scenes** in the editor. Click a thumbnail to start. Click an object in the viewer to select it, or click a window, mantel or fire to preview changes before applying them. In any of the 34 fireplace rooms, you can mirror the room, change the fire and choose from 18 animated views through the glass. Try **Glacier chalet** with **Starlit Rockies** outside, then turn on the emerald aurora.
+Browse [72 starters](docs/guide.md#browse-the-scene-collection) on the start screen or choose **Scenes** in the editor. Click a thumbnail to start. Click an object in the viewer to select it, or click a window, mantel or fire to preview changes before applying them. In any of the 46 fireplace rooms, you can mirror the room, change the fire and choose from 18 animated views through the glass. For a wider shot, open **All collections → Wide rooms**. Click the flames for the fire and sound controls, or the logs to choose wood. Revisit your own generated images in **My backgrounds**.
 
 [![Glacier chalet with a stone fireplace and northern lights in the scene browser](docs/scenes.png)](docs/scenes.png)
 
@@ -134,6 +141,8 @@ Video exports use **H.264 and 48 kHz stereo AAC** in MP4. Choose HD, Full HD, QH
 
 | Guide | Contents |
 | --- | --- |
+| [Windows installation](docs/windows.md) | Installer checksums, offline setup, updates and removal |
+| [3D room builder](ROOMS.md) | Room layouts, furniture, lighting, cameras and timeline shots |
 | [Editing guide](docs/guide.md) | Layer animation, keyframes, burn schedules, audio queues, shortcuts and export |
 | [Setup and troubleshooting](docs/setup.md) | Pack contents, offline installs, native builds, recovery and test commands |
 | [Example projects](WinterHearth/README.md) | Eight MP4 previews with editable timelines, two winter rooms, a 12-hour fire and the original castle sequence |

@@ -39,7 +39,7 @@ public:
         auto unit=[&](){return std::generate_canonical<float,23>(rng);};
         for(auto& p:noise) p=unit()-.5f;
         for(int i=0;i<5800;++i) motes.push_back({unit(),unit(),sq(unit()),unit(),unit(),unit()});
-        if(scene==4 || (scene>=15 && scene<=48)) {
+        if(hasWindows(scene)) {
             box=bounds(id,w,h);
             glassMask(window,box,src,w,h,id);
             for(int y=box.top;y<box.top+box.height;++y)

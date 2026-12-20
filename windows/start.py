@@ -15,6 +15,10 @@ def smoke_test():
     import scenery
     import transition_fx
     import firelight
+    import room_catalog
+    import room_data
+    import room_render
+    from style import Job
     from PySide6.QtCore import QThreadPool
     from PySide6.QtGui import QImage
 
@@ -32,6 +36,10 @@ def smoke_test():
             engine.still(project, 0, path.with_suffix('.jpg'))
             if QImage(str(path.with_suffix('.jpg'))).isNull():
                 raise RuntimeError('Could not load the test frame.')
+            # Setup runs this before the media packs have been installed.
+            draft = room_render.frame(room_data.default_room(), 160, 90, 0, Job(None), folder)
+            if QImage(draft).isNull() or not room_catalog.catalog():
+                raise RuntimeError('Could not render a 3D room or load the model catalog.')
         with live_mixer.LiveMixer([None]) as mixer:
             mixer.mix(bytes(live_mixer.BLOCK_BYTES), [None])
             mixer.flush()

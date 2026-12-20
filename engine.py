@@ -50,15 +50,13 @@ def _fmt(value):
 
 def layer_skew(c):
     """Change in vertical scale at each side, shared with the Layers canvas."""
-    skew = firelight.number(c.get("skew"), 0, -.12, .12)
-    # The fire occupies the central 44% of its padded square.
-    if c.get('prop') == 'inset':
-        return skew / .44
-    return skew if c.get('layer') == 'image' else 0
+    if c.get('prop') in behavior.HEARTHS:
+        return firelight.hearth_skew(c)
+    return firelight.number(c.get('skew'), 0, -.12, .12) if c.get('layer') == 'image' else 0
 
 
 def _perspective(c, w, h):
-    """Project around the centre of an insert or a separate decoration."""
+    """Project the full fireplace or decoration around its centre."""
     k = layer_skew(c)
     if not k or min(w, h) < 8:
         return [], w, h
@@ -87,6 +85,19 @@ _tool = media_runtime.tool
 
 @functools.lru_cache(maxsize=256)
 def _inspect(path, mtime, size):
+    # Built-in scenery and surrounds are static PNGs. Read their dimensions
+    # from the header, keeping FFprobe for imported or animated media.
+    src = Path(path)
+    if src.suffix == '.png' and (
+            src.parent == scenery.ART and src.stem in scenery.BY_KEY or
+            src.stem in behavior.MANTELS and src == behavior.surround(src.stem)):
+        from PySide6.QtGui import QImageReader
+        reader = QImageReader(path, b'png')
+        frame = reader.size()
+        if not frame.isEmpty():
+            return (dict(duration=0., video=True, audio=False, image=True,
+                         width=frame.width(), height=frame.height()),
+                    {'index': 0, 'codec_type': 'video', 'codec_name': 'png'}, {})
     try:
         result = subprocess.run(
             [_tool("ffprobe"), "-v", "error", "-protocol_whitelist", "file,pipe",
@@ -707,7 +718,8 @@ class _Graph:
             linked=None
             if c.get('bed') and path.parent.resolve()==(behavior.LIB/'recordings').resolve():
                 origin = self.originals[index].get('start', 0)
-                linked=next((f for f in self.fires if abs(f['start']-origin)<.04),None)
+                linked=next((f for f in self.fires if abs(f['start']-origin)<.04
+                             and f.get('fire_id')==c.get('fire_id')),None)
             label = f"[{n}:{a['index']}]"
             if trim:
                 label = self.add(f"{label}atrim=start={_fmt(trim)}")
@@ -934,6 +946,8 @@ def source_paths(project):
     sources = set(project.get('media', ()))
     for clip in project.get('clips', ()):
         sources.add(clip.get('path'))
+        if clip.get('room3d'):
+            sources.update(o['path'] for o in clip['room3d']['objects'] if o['kind']=='glb')
         if scenery.spec_for(clip):
             view = scenery.settings(clip).get('view')
             if isinstance(view, str) and Path(view).is_absolute():

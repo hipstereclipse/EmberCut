@@ -130,7 +130,7 @@ class BurnEngineTests(unittest.TestCase):
             self.assertGreater(heat(self.frames(p)[0, 50:170]), .01)
             self.assertLess(heat(self.frames(p, 12)[0]), .001)
 
-    def test_smolder_precedes_colored_flames_and_coals_stay_warm(self):
+    def test_smolder_flames_and_live_coals_share_the_chosen_color(self):
         p = self.insert(smolder=1.25, smoke='none')
         c = p['clips'][0]
         if not firelight.native_hearth(c):
@@ -138,21 +138,36 @@ class BurnEngineTests(unittest.TestCase):
         # Neither lingering smoke nor stray sparks obscure the upper sheets.
         c['firelight'] = dict(enabled=True, density=0, sparks=0, light=0)
         burn = c['burn']
+        smolder = self.frames(p, 1.2)[0]
         natural = self.frames(p, 3)[0]
         coals = self.frames(p, 9.75)[0]
-        for color, channel in [('blue', 2), ('green', 1), ('violet', 2)]:
+        for color, channel in [('blue', 2), ('green', 1), ('violet', 2), ('crimson', 0)]:
             with self.subTest(color=color):
                 burn['flame_color'] = color
-                self.assertLess(self.frames(p, 1.2)[0, 50:165].max(), 12)
+                early = self.frames(p, 1.2)[0]
+                self.assertLess(early[50:165].max(), 12)
                 image = self.frames(p, 3)[0]
                 for region in (image[55:127], image[127:185]):
                     avg = region.mean(axis=(0,1))
-                    self.assertGreater(avg[channel], avg[1 if channel==2 else 0]*1.12)
+                    self.assertGreater(avg[channel], avg[0 if channel == 1 else 1]*1.12)
                     if color == 'violet':
                         self.assertGreater(avg[0], avg[1])
-                self.assertLess(np.abs(self.frames(p, 9.75)[0]-coals).mean(), .1)
+                # Sample the same incandescent spots before ignition and
+                # after collapse. A different flame or halo alone won't pass.
+                late = self.frames(p, 9.75)[0]
+                for reference, tinted in ((smolder, early), (coals, late)):
+                    hot = reference[..., 0] - reference[..., 2] > 90
+                    rgb = tinted[hot].mean(axis=0)
+                    if color == 'crimson':
+                        # Both are red-dominant. Amber also has a stronger yellow component.
+                        amber = reference[hot].mean(axis=0)
+                        self.assertGreater(rgb[0], rgb[1])
+                        self.assertLess(rgb[1]-rgb[2], .8*(amber[1]-amber[2]))
+                    else:
+                        self.assertGreater(rgb[channel], rgb[0])
         burn['color_strength'] = 0
         np.testing.assert_array_equal(self.frames(p, 3)[0], natural)
+        np.testing.assert_array_equal(self.frames(p, 9.75)[0], coals)
         burn.update(color_strength=1, flame_color='aurora')
         frames = self.frames(p, 2.5, 5)
         np.testing.assert_array_equal(frames[4], self.frames(p, 2.5+4/24)[0])

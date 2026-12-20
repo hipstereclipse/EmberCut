@@ -65,7 +65,12 @@ def catalog(full: bool):
             if spec.windows:
                 tags.append('window')
             if spec.fireplace:
-                tags.extend(('fireplace hearth', scenery.HEARTHS[spec.key].wood))
+                box = scenery.HEARTHS[spec.key]
+                tags.extend(('fireplace hearth mantel', box.wood))
+                if box.skew:
+                    tags.append('angled perspective')
+                if spec.group == 'Wide rooms':
+                    tags.append('wide angle spacious distant open interior')
             rows.append(Starter(spec.key, spec.name, spec.group, poster if poster.is_file() else spec.path,
                                 spec.fireplace, ' '.join(tags).casefold(), spec))
     return tuple(rows)

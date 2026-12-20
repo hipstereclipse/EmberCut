@@ -27,6 +27,7 @@ class SceneWorkflowTests(unittest.TestCase):
         self.enterContext(patch('timeline.preview_data',return_value=None))
         self.enterContext(patch('player.Transport.seek'))
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(util, 'DATA', self.folder))
         self.settings = QSettings(str(self.folder/'test.ini'), QSettings.IniFormat)
         self.enterContext(patch('scene_start.QSettings', return_value=self.settings))
         self.window = embercut.Studio()
@@ -201,7 +202,7 @@ class SceneWorkflowTests(unittest.TestCase):
 
     def test_favorite_filter_and_keyboard_start(self):
         w, page = self.window, self.window.start_page
-        expected = 60 if hasattr(w, 'gallery') else 6
+        expected = 72 if hasattr(w, 'gallery') else 6
         self.assertEqual(len(page.matches), expected)
         page.filters.button(2).click()
         self.assertTrue(all(not c.preset.fireplace for c in page.matches))
@@ -234,7 +235,7 @@ class SceneWorkflowTests(unittest.TestCase):
     def test_direct_generated_scene_and_append(self):
         w, page = self.window, self.window.start_page
         page.filters.button(1).click()
-        self.assertEqual(len(page.matches), 36)
+        self.assertEqual(len(page.matches), 48)
         page.group.setCurrentText('City & office')
         page.search.setText('library RAIN')
         card = page.cards['study']
@@ -256,3 +257,38 @@ class SceneWorkflowTests(unittest.TestCase):
         self.assertEqual(w.idx, 3)
         w.undo()
         self.assertEqual(w.p, first)
+
+    def test_gallery_reflows_and_feature_respects_filters(self):
+        w, page = self.window, self.window.start_page
+        for width, height in ((1500,940), (1024,680), (1920,1080)):
+            w.resize(width,height)
+            self.app.processEvents()
+            last = page.matches[page.columns-1]
+            self.assertLessEqual(abs(page.scroll.viewport().width()-last.geometry().right()-9), 1)
+            self.assertGreater(page.room.art.height(), 110)
+            self.assertTrue(page.feature.isVisible())
+        page.filters.button(1).click()
+        self.assertFalse(page.feature.isVisible())
+        page.reset()
+        page.feature.click()
+        self.assertTrue(w.editor.isVisible())
+        self.assertEqual(w.p['clips'][0]['name'], page.cards['dawn'].preset.name)
+        w.add_scene()
+        self.assertFalse(page.feature.isVisible())
+        page.reset()
+        self.assertFalse(page.feature.isVisible())
+
+    def test_compact_toolbar_and_scene_previews(self):
+        w = self.window
+        w.start_page.room.click()
+        self.wait(lambda: 'cat' in w.scene_list.props)
+        self.assertFalse(w.scene_list.props['cat'].isNull())
+        for width in (1024, 1440, 1024):
+            w.resize(width, 730)
+            # Qt posts another layout request when the toolbar switches to icons.
+            self.wait(lambda: 'Winter chamber' in w.project.text())
+            self.assertLess(abs(w.project.geometry().center().x() - width/2), 30)
+            self.assertTrue(w.analysisbutton.isVisible())
+            self.assertEqual(w.analysisbutton.accessibleName(),'Insights')
+        w.undo()
+        self.assertFalse(w.scene_list.pictures)

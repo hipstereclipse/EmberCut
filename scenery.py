@@ -106,6 +106,18 @@ SCENES = (
     Scene(52, 'snowwood', 'Cabin in the pines', 'City & countryside', 'Forest mist', '', .44, 0, 1, .67),
     Scene(53, 'skerries', 'Hebrides lighthouse', 'Land & water', 'Sea swell', 'Beacon', .78, .78, 2, .44),
     Scene(54, 'bellagio', 'Lake Como', 'Land & water', 'Wavelets', 'Sun glitter', .61, .33),
+    Scene(55, 'atrium', 'Glasshouse lounge', 'Wide rooms', '', '', 0, 0, 0, .36),
+    Scene(56, 'libraryhall', 'Oxford gallery', 'Wide rooms', '', '', 0, 0, 1, .35),
+    Scene(57, 'fjordlodge', 'Fjord great room', 'Wide rooms', '', '', 0, 0, 1, .45),
+    Scene(58, 'palazzo', 'Lake Como salon', 'Wide rooms', '', '', 0, 0, 0, .25),
+    Scene(59, 'aerie', 'Manhattan sky lounge', 'Wide rooms', '', '', 0, 0, 2, .38),
+    Scene(60, 'kyotohall', 'Kyoto maple hall', 'Wide rooms', '', '', 0, 0, 3, .24),
+    Scene(61, 'hacienda', 'Sonoran hacienda', 'Wide rooms', '', '', 0, 0, 0, .21),
+    Scene(62, 'longhall', 'Highland banquet hall', 'Wide rooms', '', '', 0, 0, 3, .37),
+    Scene(63, 'boathouse', 'Cape Cod boathouse', 'Wide rooms', '', '', 0, 0, 0, .24),
+    Scene(64, 'musicroom', 'Paris music room', 'Wide rooms', '', '', 0, 0, 2, .42),
+    Scene(65, 'riad', 'Atlas garden riad', 'Wide rooms', '', '', 0, 0, 0, .3),
+    Scene(66, 'snowbarn', 'Moonlit mountain barn', 'Wide rooms', '', '', 0, 0, 1, .55),
 )
 BY_NAME = {s.name: s for s in SCENES}
 BY_KEY = {s.key: s for s in SCENES}
@@ -192,14 +204,75 @@ HEARTHS = {
     'desert': Hearth(520, 232, 343, 'birch', 'cabin-embers', -.055),
     'bakery': Hearth(153, 252, 410, 'pine', 'rolling-flame', .055),
     'bedchamber': Hearth(506, 264, 302, 'oak', 'log-cabin-fire', -.11, 2),
+    'atrium': Hearth(225, 254, 81, 'birch', 'aachen-fireside'),
+    'libraryhall': Hearth(491.5, 247, 101, 'oak', 'quiet-hearth', -.04, 3),
+    'fjordlodge': Hearth(168, 236, 69, 'pine', 'log-cabin-fire', .036, -2),
+    'palazzo': Hearth(425.5, 241, 99, 'pine', 'log-cabin-fire'),
+    'aerie': Hearth(480.5, 232.5, 104, 'oak', 'aachen-fireside', -.022, .5),
+    'kyotohall': Hearth(191, 240, 87, 'embers', 'quiet-hearth', .038, -.75),
+    'hacienda': Hearth(424, 218.5, 101, 'pine', 'carolina-pine'),
+    'longhall': Hearth(254.5, 240.5, 103, 'oak', 'close-to-the-fire'),
+    'boathouse': Hearth(174.5, 221, 113, 'birch', 'quiet-hearth', .058, -1),
+    'musicroom': Hearth(545, 241.5, 67, 'birch', 'quiet-hearth', -.10, 5.5),
+    'riad': Hearth(224, 234, 113, 'birch', 'brick-hearth'),
+    'snowbarn': Hearth(449, 209, 111, 'oak', 'log-cabin-fire', -.015),
 }
 
 
-def placement(clip):
+WINDOW_IDS = frozenset(scene.index for scene in SCENES if scene.windows)
+
+
+# Fire inserts are sized to the opening alone. For tall carved chimney
+# breasts and low, broad lintels, a complete surround needs its own fit.
+# Centre, hearth floor, square size, skew and rotation in 640 × 360 space.
+_SURROUNDS = {
+    'inn': (312, 276, 362, 0, 0),
+    'keep': (116, 298, 327, .115, 5),
+    'tower': (536, 305, 330, -.112, -4),
+    'shire': (448, 257, 253, -.052, -1),
+    'elven': (126, 288, 290, .073, 1),
+    'brownstone': (96, 325, 317, .105, -3),
+    'executive': (502, 262, 235, -.049, 0),
+    'captain': (519, 308, 292, -.059, 1),
+    'conservatory': (140, 294, 322, .10, 1),
+    'crofter': (209, 291, 365, .064, 0),
+    'newsroom': (156, 296, 389, .108, -1),
+    'dungeon': (201, 296, 369, -.02, 0),
+    'bakery': (146, 255, 347, .06, 0),
+    'libraryhall': (491, 247, 123, -.057, 1),
+    'aerie': (481, 232, 122, -.023, .5),
+    'boathouse': (173, 220, 133, .056, -1),
+    'musicroom': (545, 241, 97, -.086, 4),
+    'riad': (222, 234, 134, 0, 0),
+    'snowbarn': (448, 209, 138, -.015, 0),
+}
+
+
+def _matches_pose(layer, pose):
+    return all(math.isclose(layer.get(k, 0), v, abs_tol=1e-6) for k, v in pose.items())
+
+
+def fit_mantel(base, fire, choice, layers=()):
+    """Follow a preset's masonry while preserving any hand-positioned layer."""
+    current = fire.get('prop')
+    if not base or (current == 'inset') == (choice == 'inset'):
+        return
+    previous = placement(base, current)
+    if previous and _matches_pose(fire, previous):
+        fire.update(placement(base, choice))
+        for item in room_layers(base, layers):
+            if item.get('decoration') and _matches_pose(item, shelf_pose(base, current)):
+                item.update(shelf_pose(base, choice))
+
+
+def placement(clip, prop='inset'):
     scene = spec_for(clip)
     if not scene or not scene.fireplace:
         return {}
     box = HEARTHS[scene.key]
+    if prop != 'inset' and scene.key in _SURROUNDS:
+        x, floor, size, skew, rotation = _SURROUNDS[scene.key]
+        box = Hearth(x, floor, size, box.wood, box.sound, skew, rotation)
     x = box.centre/640
     direction = -1 if clip.get('mirror') else 1
     return dict(x=1-x if direction<0 else x, y=(box.floor-.30*box.size)/360, w=box.size/640,
@@ -262,18 +335,44 @@ MANTELS = {
     'observatory': (483, 67, 230, -8), 'jardin': (134, 51, 197, 4),
     'desert': (518, 83, 170, -10), 'bakery': (545, 205, 166, 0),
     'conservatory': (148, 85, 201, 12), 'bedchamber': (491, 64, 199, -18),
+    'atrium': (224, 205, 76, 0),
+    'libraryhall': (489, 167, 83, -6),
+    'fjordlodge': (167, 191, 72, 3),
+    'palazzo': (426, 186, 86, 0),
+    'aerie': (481, 179, 94, -2),
+    'kyotohall': (189, 202, 71, 2),
+    'hacienda': (425, 163, 99, 0),
+    'longhall': (254, 181, 92, 0),
+    'boathouse': (173, 140, 111, 4),
+    'musicroom': (545, 182, 74, -2.5),
+    'riad': (221, 160, 114, 0),
+    'snowbarn': (447, 149, 121, -1.5),
 }
 
 
-def decoration(clip, key):
+def shelf_pose(clip, prop):
+    fire = placement(clip, prop)
+    if prop != 'inset':
+        # Replacement surrounds share a shelf near the top of the square.
+        # Its slope combines the layer's roll and the perspective gradient.
+        k = fire['skew']/.44
+        lift = .35 * fire['w']
+        angle = math.radians(fire['rotation'])
+        return dict(x=fire['x']+lift*math.sin(angle),
+                    y=max(0., fire['y']-lift*math.cos(angle)*640/360),
+                    w=.86*fire['w'], rotation=fire['rotation']+math.degrees(math.atan(.7*k)),
+                    skew=fire['skew'])
     x, shelf, width, angle = MANTELS[clip['scene']]
     mirror = clip.get('mirror')
+    return dict(w=width/640, x=1-x/640 if mirror else x/640, y=(shelf-width*.065)/360,
+                rotation=-angle if mirror else angle, skew=fire['skew'])
+
+
+def decoration(clip, key, prop='inset'):
     return dict(track='T1', layer='image', name=DECOR[key]+' garland',
                 start=clip['start'], duration=clip['duration'],
                 path=str(ART/'decor'/(key+'.png')), decoration=key,
-                scene_id=clip['scene_id'], opacity=.97, w=width/640,
-                x=1-x/640 if mirror else x/640, y=(shelf-width*.065)/360,
-                rotation=-angle if mirror else angle, skew=placement(clip)['skew'])
+                scene_id=clip['scene_id'], opacity=.97, **shelf_pose(clip, prop))
 
 
 def room_layers(clip, layers):
@@ -292,7 +391,8 @@ def set_decor(clip, layers, key):
             # Switching holidays retains hand-positioned decorations.
             previous.update({k: new[k] for k in ('name', 'path', 'decoration')})
     elif key:
-        layers.append(decoration(clip, key))
+        prop = next((c['prop'] for c in room_layers(clip, layers) if c.get('prop')), 'inset')
+        layers.append(decoration(clip, key, prop))
 
 
 def sampler():

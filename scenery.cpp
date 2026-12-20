@@ -32,11 +32,18 @@ struct Composite {
                 int ew, int eh, int id, float sway, float air) {
         box=renderer.aperture();
         if (!box.width || ew<box.width || eh<box.height || ew>16384 || eh>16384 ||
-            id<0 || id>54 || id==4 || id==6 || (id>=15 && id<=48)) return false;
+            id<0 || id>scenery::lastScene || id==6 || scenery::hasWindows(id)) return false;
         room.assign(src,src+w*h);
         plate.assign(photo,photo+ew*eh);
         stride=ew;
-        origin=(eh-box.height)/2*ew+(ew-box.width)/2;
+        int top=(eh-box.height)/2;
+        // A panoramic row of windows can otherwise crop out every moving
+        // wave. Leave at least a quarter of the opening below the shore.
+        if (id==12 || id==53 || id==54) {
+            int water=int(std::ceil(eh*scenery::shoreline(id)-.75f*box.height));
+            top=std::clamp(water,top,eh-box.height);
+        }
+        origin=top*ew+(ew-box.width)/2;
         if (id) {
             exterior=std::make_unique<SceneMotion>(plate.data(),ew,eh,id,seed);
             frame.resize(ew*eh);
@@ -79,7 +86,7 @@ int scene_view_size(int scene, int w, int h, int* size) {
 
 Composite *scene_create(const Pixel *src, int w, int h, int scene, int seed, const Pixel* view,
                         int ew, int eh, int id, float sway, float air) {
-    if (!src || w < 2 || h < 2 || scene < 1 || scene > 54 || seed < 1 || seed > 65535) return nullptr;
+    if (!src || w < 2 || h < 2 || scene < 1 || scene > scenery::lastScene || seed < 1 || seed > 65535) return nullptr;
     try {
         auto motion=std::make_unique<Composite>(src,w,h,scene,seed);
         if (view && !motion->attach(src,h,seed,view,ew,eh,id,sway,air)) return nullptr;

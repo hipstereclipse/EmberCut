@@ -6,7 +6,10 @@ from collections import defaultdict
 ROOT=Path(__file__).resolve().parent
 LIB=ROOT/'library'
 ART=LIB/'props'
-MANTELS={'timber':'hickory','marble':'cherry','walnut':'cedar'}
+# Keep this order in sync with the native light filter's material slots.
+MANTELS={'timber':'hickory','marble':'cherry','walnut':'cedar',
+         'verdigris':'birch','rocaille':'cherry','dragonoak':'oak',
+         'artdeco':'hickory','delft':'birch','alhambra':'cedar'}
 HEARTHS=('stone','gothic','lodge','inset',*MANTELS)
 INSET_WOOD='tavern'
 # New textures share the geometry, fracture positions and fallback movies of

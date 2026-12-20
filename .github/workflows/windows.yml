@@ -3,12 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - Install-Embercut.exe
-      - windows/**
-      - .github/workflows/windows.yml
-      - media.json
-      - fetch_media.py
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/*.png'
 permissions:
   contents: read
 
@@ -31,6 +28,8 @@ jobs:
             Get-Content "$app\setup-error.log","$env:LOCALAPPDATA\Embercut\startup.log" -ErrorAction SilentlyContinue
             throw "Setup failed with code $($setup.ExitCode)"
           }
+          python -B windows\build.py --check-install $app
+          if ($LASTEXITCODE) { throw 'Installed files differ from the checkout' }
           Copy-Item .\test_*.py $app
           Copy-Item .\library\window\smoke_test.py "$app\library\window"
           Set-Location $app
@@ -45,6 +44,8 @@ jobs:
           $env:Path = "$PWD\windows\bin;$env:Path"
           & .\runtime\python.exe -B -X utf8 -m unittest -v test_distribution test_windows_player test_engine test_live_audio test_fetch_media test_transition_fx test_aurora test_firelight_engine test_starters test_window_selector
           if ($LASTEXITCODE) { throw 'Windows regression tests failed' }
+          & .\runtime\python.exe -B -X utf8 -m unittest -v test_room_builder test_room_catalog test_room_detail test_room_fire test_room_starters test_room_timeline test_wide_rooms
+          if ($LASTEXITCODE) { throw '3D room and scene tests failed' }
           & .\runtime\python.exe -B -X utf8 library\window\smoke_test.py
           if ($LASTEXITCODE) { throw 'Window compositor tests failed' }
       - name: Uninstall without deleting personal projects

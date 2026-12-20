@@ -44,7 +44,8 @@ def _part(clip, seconds, frame, point, opaque):
     local = transform.inverted()[0].map(point)
     dx, dy = abs(local.x())/rect.width(), local.y()/rect.height()
     if dx <= .23 and -.14 <= dy <= .33:
-        return 'fire'
+        # The log bed starts two thirds down a registered hearth plate.
+        return 'logs' if dy >= .165 else 'fire'
     if clip.get('prop') == 'inset':
         return 'fire' if opaque else ''
     if opaque or (dx <= .39 and -.36 <= dy <= .39):
@@ -53,7 +54,7 @@ def _part(clip, seconds, frame, point, opaque):
 
 
 def hearth_target(project, seconds, x, y, layer_index=-1):
-    """Return (T1 clip index, 'mantel' or 'fire'), or (-1, '').
+    """Return (T1 clip index, 'mantel', 'fire' or 'logs' mode), or (-1, '').
 
     Supply the visible layer hit from pick_layer or the editable canvas. An
     opaque title, photo or unrelated prop always wins over a hearth below.

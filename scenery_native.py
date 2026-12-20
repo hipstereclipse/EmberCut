@@ -50,17 +50,26 @@ def module():
     return folder
 
 
-def _exterior(index, view, w, h):
-    if view == 'original' or not (index == 4 or 15 <= index <= 48):
-        return None
-    if __package__:
-        from . import window_view
-    else:
-        import window_view
+@lru_cache(maxsize=128)
+def _window_size(index, w, h):
+    # Panes depend only on the plate and render dimensions. A different
+    # landscape or a slider edit does not require tracing every pixel again.
     size = (ctypes.c_int * 2)()
     if not _library().scene_view_size(index, w, h, size):
         raise ValueError('This scene has no visible window.')
-    return window_view.exterior(view, *size)
+    return tuple(size)
+
+
+def _exterior(index, view, w, h):
+    if view == 'original':
+        return None
+    if __package__:
+        from . import scenery, window_view
+    else:
+        import scenery, window_view
+    if index not in scenery.WINDOW_IDS:
+        return None
+    return window_view.exterior(view, *_window_size(index, w, h))
 
 
 def filter_expression(index, settings, offset, speed, directory=None, clip_index=0, sw=1920, sh=1080):

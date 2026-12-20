@@ -26,6 +26,12 @@ STYLES=[
     ('gifts','Wrapped presents','Floor',.167,.47,.828),
     ('inset','Firebox insert','Fireplace',.458,.5,.5),
     *flight.STYLES,
+    ('verdigris','Verdigris iris','Fireplace',.458,.245,.506),
+    ('rocaille','Gilded rococo','Fireplace',.458,.245,.506),
+    ('dragonoak','Dragon oak','Fireplace',.458,.245,.506),
+    ('artdeco','Deco sunburst','Fireplace',.458,.245,.506),
+    ('delft','Delft blue','Fireplace',.458,.245,.506),
+    ('alhambra','Alhambra lace','Fireplace',.458,.245,.506),
 ]
 def asset(key):
     if key in flight.MOTIONS:return flight.ART/(key+'.png')

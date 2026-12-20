@@ -4,12 +4,14 @@ from functools import lru_cache
 from pathlib import Path
 import tempfile
 
-from PySide6.QtCore import Qt, QSize, QTemporaryDir, QSignalBlocker
+from PySide6.QtCore import Qt, QSize, QTemporaryDir, QSignalBlocker, QTimer
 from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QListWidget, QListWidgetItem,
                                QSizePolicy, QVBoxLayout)
 import behavior
 import engine
+import firelight
+from fire_editor import FireControls
 import player
 import props
 import style
@@ -75,9 +77,9 @@ class Choices(QListWidget):
         self.setIconSize(QSize(57, 43))
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self.setStyleSheet('QListWidget{background:#1c1e23;border-radius:8px;padding:4px;}'
-                           'QListWidget:focus{border:1px solid #945736;padding:3px;}'
-                           'QListWidget::item:selected{background:#543a2c;color:#ffcfac;}')
+        self.setStyleSheet('QListWidget{background:#17191d;border-radius:8px;padding:4px;}'
+                           'QListWidget:focus{border:1px solid #aa875e;padding:3px;}'
+                           'QListWidget::item:selected{background:#3b3127;color:#f2d1a8;}')
         for key, text in items.items():
             item = QListWidgetItem(text)
             item.setData(Qt.UserRole, key)
@@ -103,27 +105,36 @@ class HearthDialog(QDialog):
         self.seconds = seconds if start <= seconds < start + self.fire['duration'] else start
         self.closed = False
         self.generation = 0
+        self.refine_timer = QTimer(self, singleShot=True, interval=180)
+        self.refine_timer.timeout.connect(self.refine)
+        self.refining = None
+        self.resume = QTimer(self, singleShot=True, interval=220)
+        self.resume.timeout.connect(self.toggle)
         self.backdrop = QImage()
         self.job = self.background_job = self.titles = None
         self.props = {p['id']:p for p in props.catalog() if p['id'] in behavior.HEARTHS}
         self.room = self.linked_room()
         if not self.room and self.fire['prop'] != 'inset':
             self.props.pop('inset', None)
-        schemes = {k:('Room mantel' if k == 'inset' else p['name']) for k,p in self.props.items()}
+        # Keep the original within reach when comparing new surrounds.
+        order = ['inset', *(k for k in behavior.MANTELS if k not in ('timber','marble','walnut'))]
+        order.extend(k for k in self.props if k not in order)
+        schemes = {k:('Room mantel' if k == 'inset' else self.props[k]['name'])
+                   for k in order if k in self.props}
         logs = behavior.WOOD
         if self.fire.get('burn'):
             firewood = getattr(behavior, 'FIREWOOD', ('birch','oak','pine'))
             logs = {k:v for k,v in logs.items() if k in firewood}
         self.mantels = Choices('Mantel', schemes)
-        self.fuels = Choices('Fire and logs', logs)
-        self.setWindowTitle('Mantel and fire  ·  Embercut')
+        self.fuels = Choices('Logs', logs)
+        self.setWindowTitle('Mantel, fire and sound  ·  Embercut')
         self.setWindowFlag(Qt.WindowMaximizeButtonHint)
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 15, 16, 14)
         root.setSpacing(12)
         head, bar = style.box(True, gap=12)
         root.addWidget(head)
-        bar.addWidget(style.label('Mantel and fire', 'head'))
+        bar.addWidget(style.label('Mantel, fire and sound', 'head'))
         self.summary = style.label('', 'muted')
         self.summary.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         bar.addWidget(self.summary, 1)
@@ -132,7 +143,9 @@ class HearthDialog(QDialog):
         root.addWidget(body, 1)
         left, col = style.box(False)
         col.addWidget(style.label('Mantel', 'title'))
-        col.addWidget(self.mantels, 1)
+        col.addWidget(self.mantels, 7)
+        col.addWidget(style.label('Logs', 'title'))
+        col.addWidget(self.fuels, 6)
         panels.addWidget(left)
         center, col = style.box(False, gap=10)
         panels.addWidget(center, 1)
@@ -140,7 +153,7 @@ class HearthDialog(QDialog):
         self.viewer.setAccessibleName('Fireplace preview')
         self.viewer.setMinimumSize(336, 195)
         col.addWidget(self.viewer, 1)
-        self.transport = player.Transport(self.viewer, silent=True, realtime=True)
+        self.transport = player.Transport(self.viewer, realtime=True)
         self.transport.stopped.connect(self.stop)
         self.transport.error.connect(self.failed)
         controls, row = style.box(True)
@@ -159,19 +172,10 @@ class HearthDialog(QDialog):
             row.addWidget(style.label('Décor','muted'))
             row.addWidget(self.decor, 1)
             self.decor.activated.connect(self.change_decor)
-        if hasattr(behavior, 'FLAMES'):
-            self.color = style.combo([item[0] for item in behavior.FLAMES.values()])
-            self.color.setAccessibleName('Flame color')
-            self.color.setToolTip('Choose a wood species to adjust flame color.')
-            row.addWidget(style.label('Flame','muted'))
-            row.addWidget(self.color, 1)
-            self.color.activated.connect(self.change_color)
-        if self.decor or self.color:
             col.addWidget(extra)
-        right, col = style.box(False)
-        col.addWidget(style.label('Fire and logs', 'title'))
-        col.addWidget(self.fuels, 1)
-        panels.addWidget(right)
+        self.controls = FireControls(self)
+        self.color = self.controls.color
+        panels.addWidget(self.controls)
         foot, bar = style.box(True, gap=10)
         root.addWidget(foot)
         hint = 'Preview changes here. Apply to keep them.'
@@ -187,7 +191,8 @@ class HearthDialog(QDialog):
         self.mantels.currentItemChanged.connect(self.change_mantel)
         self.fuels.currentItemChanged.connect(self.change_fuel)
         self.sync()
-        (self.fuels if mode=='fire' else self.mantels).setFocus()
+        focus = {'logs': self.fuels, 'fire': self.controls.sliders['power']}
+        focus.get(mode, self.mantels).setFocus()
         area = self.screen().availableGeometry()
         self.resize(min(1260,area.width()-25), min(694,area.height()-60))
         self.load_icons()
@@ -259,10 +264,7 @@ class HearthDialog(QDialog):
             self.fuels.item(0).setToolTip('Follow the fire paired with the selected mantel')
         self.auto_icon()
         self.fuels.select(fuel)
-        if self.color:
-            with QSignalBlocker(self.color):
-                self.color.setCurrentIndex(list(behavior.FLAMES).index(behavior.flame_color(self.fire)))
-                self.color.setEnabled(behavior.fire_state(self.fire, fuel) in behavior.FUEL)
+        self.controls.sync(fuel)
         if self.decor:
             import scenery
             items = scenery.room_layers(self.room, self.project['clips'])
@@ -271,15 +273,20 @@ class HearthDialog(QDialog):
         self.summary.setText(self.mantels.currentItem().text()+'   ·   '+self.fuels.currentItem().text())
 
     def reset(self):
+        self.stop()
         self.project = deepcopy(self.original)
         self.index = self.original_index
         self.fire = self.project['clips'][self.index]
         self.room = self.linked_room()
+        self.controls.reset()
         self.refresh()
 
     def change_mantel(self, item):
         if item:
             choice = self.props[item.data(Qt.UserRole)]
+            if self.room:
+                import scenery
+                scenery.fit_mantel(self.room, self.fire, choice['id'], self.project['clips'])
             self.fire.update(prop=choice['id'], path=choice['path'], name=choice['name'])
             self.refresh()
 
@@ -329,8 +336,19 @@ class HearthDialog(QDialog):
             self.backdrop = image
             self.render()
 
+    def update_playing(self):
+        # Rebuild the preview graph once after a burst of changes. An
+        # audition of the raw recording can continue during visual edits.
+        if self.transport.stream or self.resume.isActive():
+            self.stop()
+            self.play.setText('Stop preview')
+            self.play.setIcon(style.icon('pause'))
+            self.status.setText('Updating preview…')
+            self.resume.start()
+
     def refresh(self):
-        self.stop()
+        self.stop_refining()
+        self.update_playing()
         self.sync()
         self.generation += 1
         self.render()
@@ -355,10 +373,65 @@ class HearthDialog(QDialog):
             self.render()
             return
         self.viewer.draw(image)
+        if self.resume.isActive():
+            return
+        # A quick plate is available immediately. Only a full scene pass
+        # shows the spill on the room, shadows and effects on filmed loops.
+        if firelight.enabled(self.fire):
+            self.refine_timer.start()
         if current_fuel(self.fire, self.seconds) == 'empty':
             self.status.setText('Unlit · audio stays on its own track')
         else:
             self.status.setText('Still preview')
+
+    def refine(self):
+        if self.closed or self.transport.stream or self.resume.isActive() or self.job or self.refining:
+            return
+        frame = QImage(self.backdrop)
+        layers = [deepcopy(c) for c in self.project['clips'] if c.get('track') == 'T1']
+        wind, seconds, rate = self.project.get('wind'), self.seconds, self.project['fps']
+        self.refining_version = self.generation
+
+        def render(job):
+            # Reuse the clean backdrop instead of decoding the movie or
+            # rebuilding a generated room for every slider movement.
+            with tempfile.TemporaryDirectory() as root:
+                base = str(Path(root)/'base.png')
+                if job.cancel or not frame.save(base):
+                    return QImage()
+                for i, c in enumerate(layers):
+                    if c.get('layer') == 'text' and not c.get('path'):
+                        from layers import text_raster
+                        c['path'] = str(Path(root)/f'title-{i}.png')
+                        if not text_raster(c, 800).save(c['path']):
+                            return QImage()
+                picture = dict(track='V1', start=0, duration=seconds+1, path=base)
+                draft = dict(width=frame.width(), height=frame.height(), fps=rate,
+                             clips=[picture]+layers, wind=wind)
+                path = str(Path(root)/'frame.jpg')
+                engine.still(player.preview(draft), seconds, path, cancelled=lambda:job.cancel)
+                return QImage(path)
+        self.refining = style.Job(render).start(self.refined, self.refine_failed)
+
+    def refined(self, image):
+        self.refining = None
+        if self.closed or self.transport.stream or not firelight.enabled(self.fire):
+            return
+        if self.refining_version != self.generation:
+            self.refine_timer.start()
+        elif not image.isNull():
+            self.viewer.draw(image)
+
+    def refine_failed(self, message):
+        self.refined(QImage())
+        if not self.closed and not self.transport.stream and self.refining_version == self.generation:
+            self.status.setText('Still preview · Lighting unavailable')
+            self.status.setToolTip(message)
+
+    def stop_refining(self):
+        self.refine_timer.stop()
+        if self.refining:
+            self.refining.cancel = True
 
     def failed(self, message):
         self.job = None
@@ -367,14 +440,23 @@ class HearthDialog(QDialog):
             self.status.setToolTip(message)
 
     def toggle(self):
-        if self.transport.stream:
+        if self.closed:
+            return
+        if self.transport.stream or self.resume.isActive():
             self.stop()
             self.render()
             return
+        # Isolate the chosen fire without sending changes to the timeline mixer.
+        self.stop_refining()
+        bed = self.controls.bed
         view = util.mixed(dict(self.project, clips=[c for c in self.project['clips']
-                                                    if not c['track'].startswith('A')]))
+                                                    if c is bed or not c['track'].startswith('A')]))
+        audible = False
         for i,c in enumerate(view['clips']):
-            c['muted'] = True
+            if c['track'].startswith('A'):
+                audible = not c.get('muted') and not c.get('hidden') and c.get('volume', 1) > 0
+            else:
+                c['muted'] = True
             if c.get('layer') == 'text' and not c.get('path'):
                 from layers import text_raster
                 self.titles = self.titles or QTemporaryDir()
@@ -387,15 +469,21 @@ class HearthDialog(QDialog):
         view.update(width=round(view['width']*factor), height=round(view['height']*factor))
         self.play.setText('Stop preview')
         self.play.setIcon(style.icon('pause'))
-        self.status.setText('Silent preview')
+        self.status.setText('Playing with fire sound' if audible else 'Silent preview')
         self.transport.play(view, self.seconds)
 
     def stop(self):
+        self.resume.stop()
         self.transport.stop()
         self.play.setText('Play preview')
         self.play.setIcon(style.icon('play'))
+        if not self.closed and self.status.text() in ('Playing with fire sound', 'Silent preview'):
+            self.status.setText('Preview stopped')
 
     def accept(self):
+        bed = self.controls.bed
+        if bed and bed.get('fire_id') and bed['path'] not in self.project['media']:
+            self.project['media'].append(bed['path'])
         if self.room:
             import scenery
             for clip in scenery.room_layers(self.room, self.project['clips']):
@@ -405,6 +493,7 @@ class HearthDialog(QDialog):
 
     def done(self, result):
         self.closed = True
+        self.stop_refining()
         self.loader.cancel = True
         if self.background_job:
             self.background_job.cancel = True

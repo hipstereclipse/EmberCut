@@ -536,7 +536,7 @@ class ThumbnailDialog(QDialog):
             control.setToolTip(location)
             control.setAccessibleName(location)
             control.setStyleSheet("QPushButton{background:#383b44;padding:0;border:0;border-radius:3px;}"
-                                  "QPushButton:hover{background:#626775;} QPushButton:checked{background:#ff965e;}")
+                                  "QPushButton:hover{background:#626775;} QPushButton:checked{background:#e8c495;}")
             self.anchor.addButton(control, i)
             anchors.addWidget(control, *divmod(i, 3))
         self.anchor.button(7).setChecked(True)
@@ -565,7 +565,7 @@ class ThumbnailDialog(QDialog):
     def _set_color(self, code):
         self.selected_color = code
         for item, value in zip(self.swatches, COLORS):
-            border = '3px solid #ff965e' if value == code else '1px solid #454955'
+            border = f'3px solid {ACCENT}' if value == code else '1px solid #454955'
             item.setStyleSheet(f"background:{value};border:{border};border-radius:12px;padding:0;")
         self.color_button.setText("Custom" if code in COLORS else code.upper())
         self.refresh()

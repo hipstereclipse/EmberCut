@@ -39,7 +39,7 @@ struct Palette {
     RGB edge{}, core{}, reflected{};
     float amount=0, strength=1;
 
-    void light(double time,float flame) {
+    void light(double time) {
         if (!enabled) return;
         if (aurora) {
             float wave=.5+.5*std::sin(.97*time+.62*std::sin(.41*time));
@@ -47,7 +47,9 @@ struct Palette {
             core=core.mix(RGB::unpack(0xff83f8),1-wave);
         }
         reflected=edge.mix(core,.57f);
-        amount=flame*strength;
+        // The heat of the wood and the height of the flame vary independently.
+        // Each emitter already scales its own light as it cools.
+        amount=strength;
     }
     // Accumulate transparent outer gas and thin, brighter fronts before
     // applying a soft shoulder. Only hot overlapping fronts approach white.
@@ -57,6 +59,12 @@ struct Palette {
             return 1.f-1.f/(1.f+v+.41f*v*v);
         };
         return {expose(edge.r,core.r),expose(edge.g,core.g),expose(edge.b,core.b)};
+    }
+    // A cooler rim gives way to the flame's inner color. Only the hottest
+    // cores emit enough broad-spectrum light to approach white.
+    RGB ember(float heat) const {
+        float hot=heat*heat;
+        return radiance(1.16f*heat+.37f*hot,1.48f*hot,.021f*hot*hot);
     }
     RGB bounce(float green,float blue) const {
         RGB ambient{.16f+.48f*reflected.r,.1f+.50f*reflected.g,.06f+.51f*reflected.b};

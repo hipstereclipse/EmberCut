@@ -8,6 +8,7 @@ from PySide6.QtWidgets import *
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtGui import QImage, QPixmap, QShortcut, QKeySequence, QDesktopServices, QAction, QPalette
 import engine
+import behavior
 import scenery
 import scene_timing
 import transitions
@@ -93,7 +94,7 @@ class Studio(QMainWindow):
         self.pending_card=None
         self.start_page.posterReady.connect(self.show_poster)
         self.workspace.currentChanged.connect(lambda _:self.summary.setVisible(self.workspace.currentWidget()==self.editor))
-        footer,h=box(True,(14,3,14,4),8)
+        footer,h=box(True,(18,5,18,5),8,'status')
         self.msg=label('Ready','hint')
         self.msg.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         h.addWidget(self.msg,1)
@@ -134,9 +135,10 @@ class Studio(QMainWindow):
         else:
             self.start_page.prepare(False)
             self.workspace.setCurrentWidget(self.start_page)
-            self.note('Open an existing project with Ctrl+O.')
+            self.note('Press Enter to open the first matching scene.')
     def show_editor(self):
         self.workspace.setCurrentWidget(self.editor)
+        self.timeline.setFocus()
         if not self.p['clips']:
             self.note('Choose a picture, add a scene, or drag files into the editor.')
 
@@ -153,6 +155,10 @@ class Studio(QMainWindow):
 
     def start_preset(self,card):
         project=card.preset.project()
+        if project is None:
+            self.note('This background is unavailable. Choose another scene.')
+            self.start_page.refresh_backgrounds()
+            return
         self.pending_card=None
         self.place_scene(project,poster=card.art.pixmap().toImage())
         if self.workspace.currentWidget()==self.editor and card.art.pixmap().isNull():
@@ -192,6 +198,41 @@ class Studio(QMainWindow):
         else:
             self.commit(p,idx)
         self.note('Click an object, window, mantel or fire to edit it. Press Space to play.')
+
+    def build_room(self, index=None):
+        from room_ui import RoomBuilder
+        clip = None
+        if index is not None:
+            if not 0 <= index < len(self.p['clips']):
+                return
+            clip = self.p['clips'][index]
+            if not clip.get('room3d'):
+                return
+        self.stop()
+        dialog = RoomBuilder(self, clip, engine.dimensions(self.p, False))
+        try:
+            if not dialog.exec() or not dialog.result_scene:
+                return
+            scene = dialog.result_scene
+            first = scene['clips'][0]
+            if clip is None:
+                if self.picture_end()+engine.length(scene) > engine.MAX_REPEAT:
+                    self.note('These shots would exceed the 12-hour timeline limit.')
+                    return
+                self.place_scene(scene, poster=QImage(first['path']))
+            else:
+                if index >= len(self.p['clips']) or self.p['clips'][index] != clip:
+                    self.note('The shot changed while rendering. Open it again.')
+                    return
+                p = deepcopy(self.p)
+                for field in ('room3d', 'room_samples', 'name', 'path'):
+                    p['clips'][index][field] = first[field]
+                if first['path'] not in p['media']:
+                    p['media'].append(first['path'])
+                self.commit(p, index)
+            self.note('3D room ready. Select a shot and choose Edit 3D room to make changes.')
+        finally:
+            dialog.deleteLater()
 
     def choose_picture(self):
         path,_=QFileDialog.getOpenFileName(self,'Choose a photo or video',str(Path.home()),
@@ -261,10 +302,20 @@ class Studio(QMainWindow):
             dialog.deleteLater()
 
     def header(self):
-        w,h=box(True,(12,9,12,9),6,'bar')
-        logo=QLabel()
-        logo.setPixmap(QIcon(str(ROOT/'emblem.svg')).pixmap(31,31))
-        h.addWidget(logo);h.addWidget(label('Embercut','word'))
+        w=QWidget()
+        w.setObjectName('bar')
+        layout=QGridLayout(w)
+        layout.setContentsMargins(16,11,16,11)
+        layout.setHorizontalSpacing(8)
+        layout.setColumnStretch(0,2)
+        layout.setColumnStretch(1,1)
+        layout.setColumnStretch(2,2)
+        left,h=box(True,gap=5)
+        layout.addWidget(left,0,0)
+        h.addWidget(brand(compact=True))
+        h.addSpacing(10)
+        h.addWidget(divider())
+        h.addSpacing(6)
         menu_button=button('Project',lambda:self.menu.exec(menu_button.mapToGlobal(menu_button.rect().bottomLeft())),'flat','lines')
         menu_button.setAccessibleName('Project menu')
         h.addWidget(menu_button)
@@ -273,6 +324,7 @@ class Studio(QMainWindow):
             ('Save    Ctrl+S',self.save),('Save as…    Ctrl+Shift+S',lambda:self.save(True)),
             ('Restore local draft',self.restore),('Project settings',self.settings),('Import media…    Ctrl+I',self.import_files),
             ('Keyboard shortcuts',self.help),('Open castle example',self.example),
+            ('3D room builder…',lambda:self.build_room()),
             ('Open scene sampler',self.scene_example),
             ('Open firelight example',self.firelight_example),
             ('Open night sky example',self.sky_example),
@@ -288,31 +340,48 @@ class Studio(QMainWindow):
             ('Sound library credits',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(LIB/'README.md'))))]:
             more.addAction(name,fn)
         h.addWidget(tools)
-        h.addWidget(button('New',self.new,'flat','plus',tip='New project   Ctrl+N'))
+        h.addSpacing(5)
+        h.addWidget(divider())
+        h.addSpacing(5)
+        new_button=button('New',self.new,'flat','plus',tip='New project   Ctrl+N')
+        new_button.setAccessibleName('New project')
+        h.addWidget(new_button)
         h.addWidget(tool('folder','Open project   Ctrl+O',self.open))
         self.savebutton=tool('save','Save project   Ctrl+S',self.save)
         h.addWidget(self.savebutton)
-        h.addSpacing(10)
-        self.project=button('',self.settings,'flat',tip='Rename and edit project settings')
-        self.project.setMaximumWidth(245)
+        h.addStretch()
+        self.project=button('',self.settings,'project','down',tip='Rename and edit project settings')
+        self.project.setLayoutDirection(Qt.RightToLeft)
+        self.project.setIconSize(QSize(14,14))
         self.project.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-        self.project.setMinimumWidth(72)
+        self.project.setMinimumWidth(80)
+        self.project.setMaximumWidth(260)
         self.project.resizeEvent=lambda event:self.fit_title()
-        h.addWidget(self.project,2)
-        h.addWidget(tool('down','Project settings',self.settings))
-        h.addStretch(1)
-        h.addWidget(button('Scenes',self.add_scene,'ai','image',tip='Choose a scene to add to the timeline'))
+        layout.addWidget(self.project,0,1)
+        right,h=box(True,gap=6)
+        layout.addWidget(right,0,2)
+        h.addStretch()
+        h.addWidget(button('Scenes',self.add_scene,'flat','grid',ACCENT,tip='Choose a scene to add to the timeline'))
         h.addWidget(button('Generate',self.generate,'flat','spark',tip='Create prompts, artwork and animated scenes   Ctrl+G'))
-        self.analysisbutton=button('Insights',self.insights,'','chart',tip='YouTube account, trends and channel reports')
+        h.addWidget(divider())
+        self.analysisbutton=button('Insights',self.insights,'flat','chart',tip='YouTube account, trends and channel reports')
         h.addWidget(self.analysisbutton)
-        h.addWidget(button('Publish',self.publish,'','publish'))
+        publish=button('Publish',self.publish,'flat','publish',tip='Publish to YouTube')
+        h.addWidget(publish)
         h.addWidget(button('Export',self.export,'accent','export',tip='Export video   Ctrl+E'))
+        publish.setAccessibleName('Publish')
+        self.analysisbutton.setAccessibleName('Insights')
+        def compact_header(event):
+            compact=w.width()<1160
+            for control,text in ((new_button,'New'),(self.analysisbutton,'Insights'),(publish,'Publish')):
+                control.setText('' if compact else text)
+        w.resizeEvent=compact_header
         return w
     def viewer(self):
         w,l=box(False,(10,7,10,8),6,'panel')
         top,b=box(True,(3,0,0,0),8)
 
-        self.format=label('','badge')
+        self.format=label('','format')
         b.addWidget(self.format)
         b.addStretch()
         self.weather_button=button('Weather',self.weather,'flat','Wind',tip='Edit the active scene and weather')
@@ -352,10 +421,10 @@ class Studio(QMainWindow):
         overlay.addStretch()
         self.tuning=False
         l.addWidget(self.monitor,1)
-        bar,b=box(True,(4,3,4,0),6)
+        bar,b=box(True,(4,3,4,0),5)
         self.tc=label('','time')
         b.addWidget(self.tc)
-        self.duration=label('','hint');b.addWidget(self.duration)
+        self.duration=label('','duration');b.addWidget(self.duration)
         b.addStretch()
         b.addWidget(tool('prev','Previous frame   ←',lambda:self.step(-1)))
         self.play=tool('play','Play or pause   Space',self.toggle_play,'play')
@@ -373,12 +442,13 @@ class Studio(QMainWindow):
         return w
     def tracks(self):
         w,l=box(False,0,1,'panel')
-        bar,b=box(True,(12,5,11,5),6)
+        bar,b=box(True,(14,7,11,7),5)
         b.addWidget(label('Timeline','title'))
-        b.addSpacing(9)
+        b.addSpacing(4)
+        b.addWidget(divider())
         self.undoBtn=tool('undo','Undo   Ctrl+Z',self.undo);b.addWidget(self.undoBtn)
         self.redoBtn=tool('redo','Redo   Ctrl+Shift+Z',self.redo);b.addWidget(self.redoBtn)
-        b.addSpacing(9)
+        b.addWidget(divider())
         for sym,cmd,tip in [('cut','split','Split at playhead   Ctrl+K'),('copy','copy','Duplicate   Ctrl+D'),('bin','delete','Remove   Delete')]:
             b.addWidget(tool(sym,tip,lambda s=cmd:self.command(s)))
         b.addWidget(tool('marker','Toggle marker   M',lambda:self.command('marker')))
@@ -386,7 +456,8 @@ class Studio(QMainWindow):
         self.snap.setCheckable(True);self.snap.setChecked(True)
         self.snap.toggled.connect(lambda v:setattr(self.timeline,'snap',v))
         b.addWidget(self.snap)
-        b.addSpacing(8)
+        b.addWidget(divider())
+        b.addSpacing(4)
         b.addWidget(button('Add scene',self.add_scene,'ai','plus'))
         b.addWidget(button('Props',lambda:self.layers('browse'),'flat','Fire'))
         b.addWidget(button('Text',self.caption,'flat','type'))
@@ -461,7 +532,7 @@ class Studio(QMainWindow):
             self.go(0)
             self.toggle_play()
     def fit_title(self):
-        self.project.setText(self.project.fontMetrics().elidedText(self.p['title'],Qt.ElideRight,max(40,self.project.width()-28))+('  •' if self.dirty else ''))
+        self.project.setText(self.project.fontMetrics().elidedText(self.p['title'],Qt.ElideRight,max(40,self.project.width()-47))+('  •' if self.dirty else ''))
     def refresh(self,inspect=True,*,keep_transport=False):
         self.idx=min(self.idx,len(self.p['clips'])-1)
         self.project.setToolTip(self.p['title']+'  ·  Rename and edit project settings')
@@ -539,6 +610,9 @@ class Studio(QMainWindow):
             c.update(path=value['path'],name=value['name'],bed=True)
             self.commit_audio(p,inspect=True)
             return
+        if key=='prop' and c.get('scene_id') and c.get('prop') in behavior.HEARTHS and value in behavior.HEARTHS:
+            base=next((b for b in p['clips'] if b.get('scene_id')==c['scene_id'] and scenery.spec_for(b)),None)
+            scenery.fit_mantel(base,c,value,p['clips'])
         c[key]=value
         if key in ('volume','muted'):
             self.commit_audio(p)
@@ -569,6 +643,9 @@ class Studio(QMainWindow):
         new['mix'].setdefault(track,{})[key]=value
         self.commit_audio(new,inspect=key=='off')
     def command(self,cmd):
+        if cmd=='room3d':
+            self.build_room(self.idx)
+            return
         if cmd=='hearth':
             if 0<=self.idx<len(self.p['clips']):self.pick_hearth(self.idx)
             return
@@ -651,10 +728,10 @@ class Studio(QMainWindow):
                 from props import catalog
                 asset=next((r for r in catalog() if r['id']==c.get('prop')),{})
                 c.update(rotation=0,opacity=1,x=asset.get('x',.5),y=asset.get('y',.5),w=asset.get('w',.4))
-                if c.get('prop')=='inset':
+                if c.get('prop') in behavior.HEARTHS:
                     base=next((b for b in p['clips'] if scenery.spec_for(b)
                                and b.get('scene_id') and b.get('scene_id')==c.get('scene_id')),None)
-                    if base:c.update(scenery.placement(base))
+                    if base:c.update(scenery.placement(base,c['prop']))
         elif cmd=='replace':
             path,_=QFileDialog.getOpenFileName(self,'Select replacement',str(Path.home()),'Media ('+ALLOW+')')
             if not path:return
@@ -671,7 +748,7 @@ class Studio(QMainWindow):
                 updated=deepcopy(self.p)
                 clip=updated['clips'][i]
                 clip.update(path=path,name=Path(path).stem,offset=0)
-                for k in ('playlist','room','window','scene','scene_id','animation','mirror'):
+                for k in ('playlist','room','room3d','room_samples','window','scene','scene_id','animation','mirror'):
                     clip.pop(k,None)
                 if path not in updated['media']:updated['media'].append(path)
                 self.commit(updated)
@@ -1002,6 +1079,8 @@ class Studio(QMainWindow):
         self.media_tasks.reset()
         self.weather_tasks.cancel()
         self.timeline.cancel_previews()
+        self.start_page.chosen=None
+        self.pending_card=None
         if self.dirty:self.backup()
         if self.channel:self.channel.disconnect()
         self.youtube_cache.clear()
@@ -1025,9 +1104,8 @@ class Studio(QMainWindow):
         self.stop()
         dlg=Insights(self)
         result=dlg.exec()
-        self.analysisbutton.setText('Insights')
         self.analysisbutton.setToolTip('Connected to '+self.channel.info['title'] if self.channel else 'YouTube account, trends and channel reports')
-        self.analysisbutton.setIcon(icon('chart',ACCENT if self.channel else '#c2c6cf'))
+        self.analysisbutton.setIcon(icon('chart',ACCENT if self.channel else GLYPH))
         topic=dlg.idea
         dlg.deleteLater()
         if result and topic:self.generate(topic)
@@ -1103,9 +1181,9 @@ def app_init():
     app.setApplicationName('Embercut')
     app.setStyle('Fusion')
     pal=app.palette()
-    for role,color in [(QPalette.Window,'#191b20'),(QPalette.WindowText,'#f5f5fa'),(QPalette.Text,'#f5f5fa'),
-        (QPalette.ButtonText,'#eff0f4'),(QPalette.Button,'#2b2e35'),(QPalette.Base,'#181a20'),
-        (QPalette.Highlight,ACCENT),(QPalette.HighlightedText,'#17191e'),(QPalette.PlaceholderText,'#828894')]:
+    for role,color in [(QPalette.Window,CANVAS),(QPalette.WindowText,INK),(QPalette.Text,INK),
+        (QPalette.ButtonText,INK),(QPalette.Button,'#26292e'),(QPalette.Base,'#111316'),
+        (QPalette.Highlight,ACCENT),(QPalette.HighlightedText,'#201910'),(QPalette.PlaceholderText,'#898c93')]:
         pal.setColor(role,QColor(color))
     app.setPalette(pal);app.setStyleSheet(STYLE)
     app.setWindowIcon(QIcon(str(ROOT/'emblem.svg')))

@@ -1,0 +1,187 @@
+"""Secondary forms for fittings, hearths, and foliage. Coordinates in metres."""
+from functools import lru_cache
+from math import cos, sin, tau
+from random import Random
+
+from room_furnishings import revolve
+
+# Cross sections from the underside to the top. The planter turns back in
+# under its rolled lip so the clay remains visible above the potting soil.
+_PROFILES = {
+    'planter': ((.695,.009),(.74,0),(.759,.006),(.765,.045),(.753,.063),
+                (.766,.073),(.945,.823),(.963,.834),(.979,.855),(.982,.885),
+                (.994,.895),(1,.925),(.997,.977),(.984,.997),(.934,1),
+                (.91,.98),(.906,.93),(.888,.876),(.693,.113),(.642,.091)),
+    'saucer': ((.775,0),(.933,.019),(.954,.098),(1,.83),(.997,.95),(.98,1),
+               (.942,.97),(.931,.73),(.902,.32),(.88,.28)),
+    'curtain_ring': tuple((.898+.102*cos(i*tau/10),.5+.5*sin(i*tau/10)) for i in range(10)),
+    'newel': ((.76,0),(.76,.085),(.96,.09),(1,.10),(.98,.124),(.71,.134),
+              (.48,.175),(.43,.216),(.48,.266),(.72,.344),(.87,.377),
+              (.88,.404),(.78,.43),(.46,.452),(.48,.464),(.72,.47),
+              (.72,.491),(.51,.506),(.42,.568),(.36,.64),(.32,.808),
+              (.37,.852),(.6,.88),(.62,.899),(.51,.911),(.54,.918),
+              (.72,.927),(.74,.945),(.6,.956),(.6,1)),
+    'pouf_top': ((.82,0),(.91,.015),(.965,.085),(.99,.247),(1,.38),
+                 (.994,.62),(.966,.784),(.932,.879),(.82,.95),(.631,.988),(.12,1)),
+}
+SHAPES = (*_PROFILES, 'curtain', 'split_log', 'fire_tongue', 'bough', 'petal', 'blade',
+          'saddle', 'crest')
+
+
+@lru_cache(maxsize=80)
+def mesh(shape, size, draft=False):
+    if shape == 'curtain':
+        from room_models import drape
+        return drape(size, draft)
+    if shape in ('fire_tongue','split_log'):
+        return _firewood(shape, *size, draft)
+    if shape == 'bough':
+        return _bough(*size, draft)
+    if shape in ('petal','blade'):
+        return _petal(*size, draft, shape=='blade')
+    if shape in ('saddle','crest'):
+        return _chair(*size, draft, shape=='crest')
+    profile = _PROFILES[shape]
+    if draft and shape == 'newel':
+        # Read the same turned silhouette on a whole gallery of spindles.
+        profile = tuple(profile[i] for i in (0,3,7,11,16,20,23,29))
+    steps = 10 if shape=='newel' else 14 if shape=='curtain_ring' else 40
+    return revolve(shape, size, profile, steps if draft else steps*3, draft,
+                   opening=shape=='curtain_ring')
+
+
+def _chair(w, d, h, draft, back):
+    """A scooped wooden seat and a steam-bent crest, with eased edges."""
+    # Trace concentric rounded rectangles from the underside to the seat.
+    rings = ((.78,0),(.91,.02),(.982,.13),(1,.32),(1,.72),(.987,.88),
+             (.951,.97),(.91,1),(.78,1),(.65,1),(.47,1),(.31,1),(.15,1))
+    n = 32 if draft else 96
+    vertices,faces = [],[]
+    def point(x,y,t):
+        if back:
+            return (w*x/2, d*(y*.5-.72*x*x), h*(t-.5-.35*x*x))
+        scoop = max(0.,1-1.27*x*x-1.21*(y-.13)**2)
+        return (w*.5*x*(1-.064*(y+1)),d*.5*y,h*(t-.5-.29*t*scoop*scoop))
+
+    for radius,t in rings:
+        start = len(vertices)
+        for j in range(n):
+            a = tau*j/n
+            c,s = cos(a),sin(a)
+            r = radius/(c**4+s**4)**.25
+            vertices.append(point(r*c,r*s,t))
+            if start:
+                i,k = start+j,start+(j+1)%n
+                faces.append((i-n,k-n,k,i))
+    for start,sign in ((0,-1),(len(vertices)-n,1)):
+        centre = len(vertices)
+        vertices.append(point(0,0,int(sign>0)))
+        for j in range(0,n,2):
+            faces.append((centre,start+j,start+(j+sign)%n,start+(j+sign*2)%n))
+    return vertices,faces
+
+
+def _firewood(shape, w, d, h, draft):
+    """Axial sections of twisted flames or irregular split, checked logs."""
+    flame = shape == 'fire_tongue'
+    cols = (6 if draft else 16) if flame else (16 if draft else 56)
+    rows = (10 if draft else 32) if flame else (6 if draft else 28)
+    phase = h*107+w*151
+    verts, faces = [], []
+    for j in range(rows+1):
+        t = j/rows
+        for i in range(cols):
+            a = i*tau/cols
+            if flame:
+                # Change curvature and twist with height, taper to a fine tip.
+                b = a + 2.1*t + phase
+                r = .008+(.42+.52*sin(t*10+phase)**2)*(1-t)**.72
+                x = w*(.26*sin(t*8+phase)*t + .28*sin(3*t+phase) + r*cos(b)*.5)
+                y = d*(.19*cos(5*t+phase) + r*sin(b)*.5)
+                z = h*(t-.5)
+            else:
+                r = .49+.038*sin(3*a+phase)+.027*cos(7*a-t*2)
+                r -= .031*max(0,cos(13*a+sin(t*3)))**4
+                # Truncate the radial section, keeping the split face flat.
+                if r*sin(a) > .31:
+                    r = .31/sin(a)
+                x = w*(r*cos(a)+.08*sin(t*4)*sin(phase))
+                y = d*(r*sin(a)+.04*sin(phase+4*t))
+                z = h*(t-.5)+.032*w*cos(a*7+3*t)
+            verts.append((x,y,z))
+            if j:
+                k = j*cols+i
+                next_i = j*cols+(i+1)%cols
+                faces.append((k-cols,next_i-cols,next_i,k))
+    smooth = [flame]*len(faces)
+    for start,sign in ((0,-1),(rows*cols,1)):
+        center = len(verts)
+        verts.append(tuple(sum(p[j] for p in verts[start:start+cols])/cols for j in range(3)))
+        for i in range(0,cols,2):
+            faces.append((center,start+i,start+(i+sign)%cols,start+(i+sign*2)%cols))
+            smooth.append(False)
+    return verts, faces, smooth
+
+
+def _bough(w, d, h, draft):
+    """Local Z runs down the branch, Y spreads sideways, -X points up.
+
+    Overlapping sprays break up the whorls. Each twig has a downturned
+    shoulder, an upswept tip and two irregular combs of needles.
+    """
+    rng = Random(round(h*10000))
+    verts, faces = [], []
+
+    def spray(base, side, span, length, lift):
+        count = 8 if draft else 25
+        scale = min(1., h/.36)
+        spread = (.044 if draft else .031)*scale
+        for j in range(count+1):
+            t = j/count
+            x = w*(.14*sin((base+length*t)*3.7)-lift*t*t)
+            y = d*(side*span*t*(1.3-.3*t))
+            z = h*(base-.5+t*length)
+            k = len(verts)
+            width = spread*(1-.83*t)
+            verts.extend(((x,y-width,z),(x-width*.26,y,z),(x,y+width,z)))
+            if j:
+                for a in (k,k+1):
+                    faces.append((last+a-k,last+a-k+1,a+1,a))
+            last = k
+            if j == count:
+                continue
+            for s in (-1,1):
+                reach = spread*rng.uniform(1.15,1.93)*(1-.38*t)
+                rise = rng.uniform(-.42,.71)*reach
+                b = len(verts)
+                dz = h*length/count
+                v = y+reach*s
+                verts.extend(((x,y,z),(x,y,z+dz),(x-rise,v,z+reach+dz*.39),
+                              (x-rise,v,z+reach)))
+                faces.append((b,b+1,b+2,b+3))
+    spray(0,0,0,1,.17)
+    for pair in range(5):
+        for s in (-1,1):
+            start = .21+.137*pair + rng.uniform(-.047,.047)
+            spray(start,s,(.49-.052*pair)*rng.uniform(.85,1.15),
+                  min(1-start,.36-.021*pair),rng.uniform(.1,.41))
+    return verts,faces,[False]*len(faces)
+
+
+def _petal(w,d,h,draft,leaf):
+    """A cupped petal with a flared upper lip, or a lance-shaped leaf."""
+    rows,cols = (5,4) if draft else (16,10)
+    verts,faces = [],[]
+    for i in range(rows+1):
+        t = i/rows
+        radius = .025+sin(t*tau/2)**(.74 if leaf else .42)*(.78 if leaf else .57+.65*t)
+        for j in range(cols+1):
+            u = 2*j/cols-1
+            x = .5*w*radius*u
+            y = d*((.32 if leaf else .63)*t*t - .45*u*u*radius + .05*radius*sin(5*t+2*u))
+            z = h*(t-.5-.025*u*u*t*t*radius)
+            k = len(verts)
+            verts.append((x,y,z))
+            if i and j:
+                faces.append((k-cols-2,k-cols-1,k,k-1))
+    return verts, faces

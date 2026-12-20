@@ -290,6 +290,13 @@ struct Effect {
         if(type==6) f.surround={381,261,.28f};
         if(type==7) f.surround={377,254,1.f};
         if(type==8) f.surround={394,253,.83f};
+        // Registered to the opening of each 960-unit plate in SOURCES order.
+        if(type==9)  f.surround={369,251,.78f};  // Verdigris and enamel
+        if(type==10) f.surround={344,261,.95f};  // Rococo marble
+        if(type==11) f.surround={355,264,.33f};  // Carved oak
+        if(type==12) f.surround={371,257,.87f};  // Black marble and brass
+        if(type==13) f.surround={399,246,.90f};  // Delft porcelain
+        if(type==14) f.surround={372,240,.67f};  // Scalloped stone and tile
         f.angle=layer.angle; f.speed=layer.speed; f.score=&score;
         for (auto &t:score.burn) if (!(in >> t)) return false;
         int size;
@@ -363,7 +370,7 @@ struct Effect {
                 still.strength=still.gust=0;
                 source.score=&still;
             }
-            source.palette.light(source.t,hearth::Burn(source,wood).flame);
+            source.palette.light(source.t);
             f.palette=source.palette;
             hearth::Firebox box(source,wood,materials[texture],materials[hearth::Embers],level);
             f.heat=std::min(2.f,source.heat*(.80f+.20f*box.spill));

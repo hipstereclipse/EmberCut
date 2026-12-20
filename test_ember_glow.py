@@ -52,6 +52,24 @@ class EmberGlowTests(unittest.TestCase):
         clip.update(wood='embers', firelight={})
         self.assert_local_glow(project, 3.)
 
+    def test_standalone_ember_color_mix_reaches_the_ledge(self):
+        project = hearth()
+        clip = project['clips'][0]
+        del clip['burn']
+        clip.update(wood='embers', firelight={}, flame_color='blue')
+
+        images = []
+        for mix in (0, .5, 1):
+            clip['color_strength'] = mix
+            images.append(frames(project, 3.)[0])
+        # Check the bed and reflected light separately as the mix increases.
+        for rows in (slice(240, 278), slice(290, 300)):
+            amber, blend, blue = (image[rows, 40:280].mean(axis=(0, 1)) for image in images)
+            self.assertGreater(amber[0], amber[2])
+            self.assertLess(amber[2], blend[2])
+            self.assertLess(blend[2], blue[2])
+            self.assertGreater(blue[2], blue[0])
+
     def test_coals_continue_after_warm_finish_but_cold_ash_stays_still(self):
         project = hearth()
         self.assert_local_glow(project, 12.)
@@ -61,6 +79,8 @@ class EmberGlowTests(unittest.TestCase):
         self.assertGreater(patches(cold).mean(), 5)  # Visible ash, no hot spots.
         self.assertLess(cold.max(), 150)
         np.testing.assert_array_equal(cold, frames(project, 41200.)[0])
+        project['clips'][0]['burn']['flame_color'] = 'blue'
+        np.testing.assert_array_equal(cold, frames(project, 37100.)[0])
 
     def test_draft_changes_which_coals_are_hot(self):
         project = hearth()
@@ -98,10 +118,10 @@ class EmberGlowTests(unittest.TestCase):
         self.assertGreater(patches(frames(project, 3.05)[0]).mean(), quiet.mean() + 2)
         np.testing.assert_array_equal(settled, frames(project, 4.5))
 
-    def test_direct_seek_matches_retimed_overnight_coals(self):
+    def test_direct_seek_matches_retimed_overnight_aurora_coals(self):
         project = hearth()
         clip = project['clips'][0]
-        clip['burn']['coals'] = 36000
+        clip['burn'].update(coals=36000, flame_color='aurora')
         clip.update(start=7.5, speed=1.5, offset=150.25, duration=25000)
         start = 14550.75
         sequence = frames(project, start, 7)
@@ -111,6 +131,10 @@ class EmberGlowTests(unittest.TestCase):
         source_time = behavior.time_in(clip, seek)
         clip.update(start=0, speed=1, offset=0, duration=43200)
         np.testing.assert_array_equal(sequence[-1], frames(project, source_time)[0])
+        # Aurora moves from violet to turquoise over this part of the burn.
+        earlier = frames(project, source_time-2.5)[0]
+        self.assertGreater(earlier[..., 0].mean(), earlier[..., 1].mean())
+        self.assertGreater(sequence[-1, ..., 1].mean(), sequence[-1, ..., 0].mean())
 
 
 if __name__ == '__main__':

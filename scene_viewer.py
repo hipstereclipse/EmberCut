@@ -5,6 +5,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from hearth_pick import hearth_target
 from object_pick import layer_outline, pick_layer
 from player import Monitor
+from style import ACCENT
 from window_pick import pick_window
 
 
@@ -23,6 +24,39 @@ class SceneMonitor(Monitor):
         self.hover = (-1, '')
         self.check = QTimer(self, interval=33, singleShot=True)
         self.check.timeout.connect(self.update_hover)
+
+    @staticmethod
+    def room_draft(project, seconds):
+        """Draw one registered room on the still worker, without touching widgets."""
+        from pathlib import Path
+        import scenery
+        if project['width']*9 != project['height']*16:
+            return
+        active = [c for c in project['clips'] if not c.get('hidden') and
+                  c['start'] <= seconds < c['start']+c['duration']]
+        pictures = [c for c in active if c['track'].startswith('V')]
+        if len(pictures) != 1:
+            return
+        base, = pictures
+        scene = scenery.spec_for(base)
+        if (not scene or not scene.fireplace or Path(base['path']) != scene.path
+                or base.get('transition') or base.get('zoom', 1) != 1
+                or base.get('motion') not in (None, 'None') or base.get('effect') not in (None, 'None')):
+            return
+        from scene_ui import _plate
+        from scene_overlay import paint_layers
+        data = scenery.settings(base)
+        image = _plate(scene.path, 576)
+        if data['view'] != 'original':
+            import scenery_native
+            clock = base.get('offset', 0) + (seconds-base['start'])*base.get('speed', 1)
+            motion = scenery_native.Preview(image, scene.index, data['seed'], data['view'])
+            image = motion.frame(clock, data['strength'], data['atmosphere'], data['mode'],
+                                 data['weather'], data['intensity'], data.get('aurora',0),
+                                 data.get('aurora_strength',.72))
+        if base.get('mirror'):
+            image = image.mirrored(True, False)
+        return paint_layers(image, active, seconds, project.get('wind'))
 
     def hit(self, position):
         frame = self.picture_rect()
@@ -82,7 +116,7 @@ class SceneMonitor(Monitor):
             return
         index, mode = self.hover
         idx = index if mode else self.studio.idx
-        caption = {'window':'Change outside view', 'fire':'Change fire and logs',
+        caption = {'window':'Change outside view', 'fire':'Adjust fire and sound', 'logs':'Change logs',
                    'mantel':'Change mantel'}.get(mode)
         outline = () if caption else layer_outline(self.studio.p, self.studio.t, idx)
         if not outline and not caption:
@@ -96,7 +130,7 @@ class SceneMonitor(Monitor):
                 painter.setRenderHint(QPainter.Antialiasing)
                 painter.setPen(QPen(QColor(0, 0, 0, 140), 3))
                 painter.drawPolygon(shape)
-                color = '#ff995e' if idx == self.studio.idx else '#fff0df'
+                color = ACCENT if idx == self.studio.idx else '#fff0df'
                 painter.setPen(QPen(QColor(color), 1.5))
                 painter.drawPolygon(shape)
             if caption:
@@ -106,5 +140,5 @@ class SceneMonitor(Monitor):
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(QColor(20, 21, 25, 225))
                 painter.drawRoundedRect(pill, 6, 6)
-                painter.setPen(QColor('#ffb083'))
+                painter.setPen(QColor(ACCENT))
                 painter.drawText(pill, Qt.AlignCenter, caption)

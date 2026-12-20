@@ -8,6 +8,11 @@
 
 namespace scenery {
 
+// Water animations use different shorelines in their source photographs.
+inline float shoreline(int id) {
+    return id==2 ? .60f : id==3 || id==54 ? .636f : id==53 ? .72f : .522f;
+}
+
 class SceneMotion {
     int w,h,id;
     air::Weather airspace;
@@ -95,7 +100,7 @@ class SceneMotion {
     // are integral multiples of the loop frequency.
     void water(const Pixel* src, Pixel* dst,float t,float amount,float glints) const {
         using namespace air;
-        float level=id==2?.60f:id==3?.636f:id==53?.72f:id==54?.636f:.522f;
+        float level=shoreline(id);
         float zoom=w/1280.f;
         for(int y=int(h*level);y<h;++y) {
             float v=float(y)/h, d=(v-level)/(1-level);

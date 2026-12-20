@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, QTimer
 from style import *
 from controls import row
 from util import fresh,LIB
+import backgrounds
 import landscape
 import scenery
 from scene_ui import SceneDialog, ScenePreview
@@ -238,7 +239,7 @@ class Creator(QDialog):
         name=self.provider.currentText()
         self.connectbutton.setText(name+' connection')
         model='Nano Banana' if name=='Gemini' else name
-        self.tip.setText(model+' generates a still. Embercut adds camera motion and effects locally.')
+        self.tip.setText(model+' saves artwork to My backgrounds. Motion and effects run locally.')
         ready=self.config()['key']
         self.status.setText(name+' session key configured. Requests may incur charges.' if ready else
                             'Scene builder runs offline. Connect '+name+' for AI tools.')
@@ -396,7 +397,10 @@ class Creator(QDialog):
             track='V1',start=0,path=value,duration=16 if local else self.length.value(),
             motion='None' if local else self.motion.currentText(),effect='None' if local else self.effect.currentText())
         self.replace=self.new.isChecked()
-        if not local:self.updates['prompt']=self.prompt.toPlainText()
+        if not local:
+            theme=self.theme.currentText()
+            backgrounds.register(self.result_clip,self.ratio,theme if theme in THEMES else '')
+            self.updates['prompt']=self.prompt.toPlainText()
         self.accept()
     def reject(self):
         if self.job:

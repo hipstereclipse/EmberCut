@@ -15,7 +15,7 @@ class HearthPickTests(unittest.TestCase):
         for cabin in (False, True):
             p = props.winter_scene(cabin=cabin)
             for x, y, mode in ((.245,.25,'mantel'), (.095,.50,'mantel'),
-                               (.245,.51,'fire'), (.245,.65,'fire')):
+                               (.245,.51,'fire'), (.245,.65,'logs')):
                 index = pick_layer(p, .5, x, y)
                 self.assertEqual(index, 2)
                 self.assertEqual(hearth_target(p, .5, x, y, index), (2, mode))
@@ -27,7 +27,8 @@ class HearthPickTests(unittest.TestCase):
             with self.subTest(prop=key):
                 fire = p['clips'][2]
                 fire.update(prop=key, x=.65, y=.48, w=.32, rotation=90, wood='empty')
-                self.assertEqual(hearth_target(p, .5, .58, .48), (2, 'fire'))
+                self.assertEqual(hearth_target(p, .5, .58, .48), (2, 'logs'))
+                self.assertEqual(hearth_target(p, .5, .63, .48), (2, 'fire'))
                 if key != 'inset':
                     self.assertEqual(hearth_target(p, .5, .75, .48, 2), (2, 'mantel'))
                 self.assertEqual(hearth_target(p, .5, .245, .65), (-1, ''))
@@ -57,9 +58,9 @@ class HearthPickTests(unittest.TestCase):
                         self.assertEqual(hearth_target(p, .5, x, y), (2, 'mantel'))
                         self.assertEqual(hearth_target(p, .5, decoration['x'], decoration['y'], 3),
                                          (2, 'mantel'))
-                        for offset in (0., .23*fire['w']*16/9):
+                        for offset, part in ((0., 'fire'), (.23*fire['w']*16/9, 'logs')):
                             self.assertEqual(hearth_target(p, .5, fire['x'], fire['y']+offset),
-                                             (2, 'fire'))
+                                             (2, part))
                         fire['hidden'] = True
                         self.assertEqual(hearth_target(p, .5, x, y), (-1, ''))
 

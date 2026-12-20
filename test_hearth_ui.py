@@ -68,7 +68,7 @@ class FireplaceTests(unittest.TestCase):
             d.resize(995,610)
             d.show()
             self.flush()
-            opened.append('fire' if d.fuels.hasFocus() else 'mantel')
+            opened.append('logs' if d.fuels.hasFocus() else 'mantel')
             before = d.viewer.frame.copy()
             self.choose(d.mantels,'gothic')
             self.choose(d.fuels,'pine')
@@ -92,7 +92,7 @@ class FireplaceTests(unittest.TestCase):
                 self.assertEqual(len(w.back), int(apply))
                 if not apply:
                     self.assertEqual(w.p,original)
-        self.assertEqual(opened,['mantel','fire'])
+        self.assertEqual(opened,['mantel','logs'])
         self.assertEqual(w.idx,2)
         fire = w.p['clips'][2]
         self.assertEqual((fire['prop'],fire['wood']),('gothic','birch'))
@@ -104,6 +104,32 @@ class FireplaceTests(unittest.TestCase):
         self.assertEqual(util.loadproject(w.path), w.p)
         w.undo()
         self.assertEqual(w.p,original)
+
+    def test_fire_sound_and_flame_adjustments_are_one_undo(self):
+        w = self.w
+        original = deepcopy(w.p)
+
+        def edit(d):
+            d.controls.sliders['power'].setValue(116)
+            d.controls.recording.setCurrentIndex(2)
+            d.controls.volume.setValue(42)
+            self.assertEqual(w.p, original)
+            d.submit.click()
+            return d.result()
+
+        with (patch.object(hearth_ui.HearthDialog, 'exec', edit),
+              patch.object(hearth_ui.HearthDialog, 'load_background')):
+            w.pick_hearth(2, 'fire')
+        fire = w.p['clips'][2]
+        sound = w.p['clips'][1]
+        self.assertEqual(fire['wood'], original['clips'][2]['wood'])
+        self.assertEqual(fire['firelight']['power'], 1.16)
+        self.assertEqual(sound['volume'], .42)
+        self.assertNotEqual(sound['path'], original['clips'][1]['path'])
+        self.assertEqual(sound['fire_id'], fire['fire_id'])
+        self.assertEqual(len(w.back), 1)
+        w.undo()
+        self.assertEqual(w.p, original)
 
     def test_fuel_keeps_schedule_and_neighboring_steps(self):
         clip = self.w.p['clips'][2]

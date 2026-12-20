@@ -47,7 +47,7 @@ class Table(QTableWidget):
         self.verticalHeader().hide();self.verticalHeader().setDefaultSectionSize(34)
         self.setShowGrid(False)
         self.setAlternatingRowColors(True)
-        self.setStyleSheet('QTableWidget{background:#191b20;alternate-background-color:#1e2026;border:none;}QHeaderView::section{background:#2b2e36;padding:6px;border:0;color:#bfc4ce;font-size:12px;}QTableWidget::item{padding:3px 7px;}QTableWidget::item:selected{background:#50372c;color:#ffceb0;}')
+        self.setStyleSheet('QTableWidget{background:#17191d;alternate-background-color:#1e2024;border:none;}QHeaderView::section{background:#282a2e;padding:6px;border:0;color:#bfc4ce;font-size:12px;}QTableWidget::item{padding:3px 7px;}QTableWidget::item:selected{background:#3b3127;color:#f2d1a8;}')
         for i,col in enumerate(columns):
             self.horizontalHeader().setSectionResizeMode(i,QHeaderView.Stretch if col[1]==0 else QHeaderView.Interactive)
             if col[1]:self.setColumnWidth(i,col[1])
@@ -116,7 +116,7 @@ class Daily(QWidget):
         if len(self.data)==1:path.lineTo(w-10,pt.y())
         p.setPen(QPen(QColor(ACCENT),2));p.drawPath(path)
         path.lineTo(w-10,h-24);path.lineTo(10,h-24);path.closeSubpath()
-        fill=QLinearGradient(0,19,0,h-22);fill.setColorAt(0,QColor('#77ff9258'));fill.setColorAt(1,QColor('#08ff9258'))
+        fill=QLinearGradient(0,19,0,h-22);fill.setColorAt(0,QColor('#77e8c495'));fill.setColorAt(1,QColor('#08e8c495'))
         p.fillPath(path,fill);p.end()
 
 class Insights(QDialog):

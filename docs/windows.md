@@ -1,16 +1,23 @@
 # Embercut for Windows
 
-[Download the x64 installer](https://github.com/hipstereclipse/EmberCut/releases/download/windows-x64-v1/Embercut-Setup-x64.exe) · [Download the repository ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/heads/main.zip) · [Editing guide](guide.md)
+[Download the x64 installer](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/Embercut-Setup-x64.exe) · [Download the matching source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v1.zip) · [Editing guide](guide.md)
 
 ## First installation
 
 Use Windows 10 or 11 x64. The single-file installer includes the editor, artwork, examples, Python and compiled renderers. If you downloaded the repository, choose **Extract All**, then run **Install-Embercut.exe** from the extracted root. This smaller installer reads the editor and artwork from the files beside it. Both install the same application under `%LOCALAPPDATA%\Programs\Embercut` for the current Windows account. You can close and delete the download folder once setup finishes.
 
-The installers are unsigned. Download them from this repository or its [Windows release](https://github.com/hipstereclipse/EmberCut/releases/tag/windows-x64-v1). To check a download, open PowerShell in its folder, run `Get-FileHash .\Embercut-Setup-x64.exe -Algorithm SHA256` or `Get-FileHash .\Install-Embercut.exe -Algorithm SHA256` and compare the result with the matching entry in the release's **SHA256SUMS.txt**.
+The installers are unsigned. Open PowerShell in the download folder or extracted source folder. Run the command for your installer and compare the hash with the matching filename in [SHA256SUMS.txt](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v1/SHA256SUMS.txt) from the [same release](https://github.com/hipstereclipse/EmberCut/releases/tag/rooms-v1).
+
+| Download | PowerShell command |
+| --- | --- |
+| Standalone installer | `Get-FileHash .\Embercut-Setup-x64.exe -Algorithm SHA256` |
+| Installer inside the extracted ZIP | `Get-FileHash .\Install-Embercut.exe -Algorithm SHA256` |
 
 Setup checks the sizes and SHA-256 hashes of downloads before unpacking them. It uses about 365 MB of runtime downloads, including Qt, NumPy, Requests and FFmpeg, plus 4.19 GB for the [three standard packs](setup.md#media-packs). The extra music option adds another 3.57 GB. Allow 8 GB free during standard installation or 12 GB with the full library. Allow additional space for projects and exports.
 
 Select **Finish** to launch the editor. You can also use the Start menu, desktop shortcut or `%LOCALAPPDATA%\Programs\Embercut\Embercut.exe`. Press **Ctrl+O** to open an example in the installation's **WinterHearth** folder. Press **Ctrl+Shift+S** to save a copy under Documents. Keep personal projects and source media outside the installation folder.
+
+The [3D room builder](../ROOMS.md) includes the **Draft · placement** renderer. For Cycles previews and final renders, install Blender 4.2 or later and restart Embercut. If Blender is outside its standard installation folder, set `EMBERCUT_BLENDER` to the full path of `blender.exe`.
 
 ## Offline setup
 
@@ -42,8 +49,8 @@ On Linux, install Python 3.11+, MinGW-w64 x86-64 GCC with C++17, OpenMP and wind
 python3 windows/build.py --standalone
 ```
 
-The build verifies its Python and FFmpeg archives, compiles the GUI launcher, three frei0r plugins, live mixer and room compositor, then creates **Install-Embercut.exe** in the repository and **windows/build/Embercut-Setup-x64.exe** for Releases. Rebuild after native changes or changes to the installed file list. The repository installer reads the listed source files at install time. The release installer embeds a snapshot. Keep its release tag aligned with the source revision.
+The build verifies its Python and FFmpeg archives, compiles the GUI launcher, three frei0r plugins, live mixer, window compositor and 3D placement renderer, then creates **Install-Embercut.exe** in the repository and **windows/build/Embercut-Setup-x64.exe** for Releases. Rebuild after native changes or changes to the installed file list. The repository installer reads the listed source files at install time. The release installer embeds a snapshot. Keep its release tag aligned with the source revision.
 
-[Windows installation checks](../.github/workflows/windows.yml) exercise the published setup path on a clean Windows runner. For a quick local check, run `Embercut.exe --smoke-test` from the installed folder. This opens a temporary studio, renders a short H.264/AAC video and still, checks the mixer and native plugins, then exits. A zero exit code indicates success.
+[Windows installation checks](../.github/workflows/windows.yml) compare a fresh installation with the checkout and exercise the editor on a clean Windows runner. For a quick local check, run `Embercut.exe --smoke-test` from the installed folder. This opens a temporary studio, renders a short H.264/AAC video, a still and a 3D room, checks the model catalog, mixer and native plugins, then exits. A zero exit code indicates success.
 
 The private runtime includes the [Python embeddable distribution](https://www.python.org/downloads/windows/) and keeps its license in `runtime\LICENSE.txt`. The installer downloads the pinned wheels from PyPI and the [Gyan full shared FFmpeg build](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) directly. Their license files stay in the installed runtime and `windows\licenses`. See the separate [audio terms](../library/LICENSE.txt) and [grate credit](../library/props/credits.md).

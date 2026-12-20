@@ -4,11 +4,17 @@
 
 namespace scenery {
 
+constexpr int firstWideRoom = 55;
+constexpr int lastScene = 66;
+constexpr bool hasWindows(int scene) {
+    return scene == 4 || (scene >= 15 && scene <= 48) || (scene >= firstWideRoom && scene <= lastScene);
+}
+
 // Reject interior silhouettes finer than the geometric outlines. Only sample
 // the original still here, never the luminosity of the replacement view.
 inline bool glassDetail(int scene, float x, float y, Pixel p) {
-    x *= 1600;
-    y *= 900;
+    x *= scene >= firstWideRoom ? 1672 : 1600;
+    y *= scene >= firstWideRoom ? 941 : 900;
     switch (scene) {
     case 4: // holly sprigs
         if (x>971 && x<1009 && y>412) return p.b>p.r+13;
@@ -80,16 +86,39 @@ inline bool glassDetail(int scene, float x, float y, Pixel p) {
     case 43: // rough stone along the arch
         if (y<256) return p.b>157 && p.b>p.r;
         break;
+    case 55: // Palm leaves grazing the right side of the picture window.
+        if (x>1202 && y>498 && y<587) return p.b>p.g-6;
+        break;
+    case 58: // Lake visible between the spindles of the outer balustrade.
+        if (y>570) return p.b>p.r+8;
+        break;
+    case 59: // Mezzanine rail, foreground lamp and hydrangeas.
+        if (x>740) return p.b>p.r+16 && p.b>45;
+        if (x<345 && y>448 && y<514) return p.b>p.r+5;
+        if (x>423 && x<506 && y>562) return p.b>p.r+3;
+        break;
+    case 61: // Shade on the outer porch and the tips of the potted agave.
+        if ((x<200 && y<385) || (x>1490 && y<375)) return p.b>p.r-10 && p.b>56;
+        if (x>382 && x<400 && y>452) return p.b>p.r+12;
+        if (x>1508 && x<1516 && y>504 && y<531) return p.b>38;
+        break;
+    case 64: // Hanging crystal fringe.
+        if (x>782 && x<894 && y<312) return p.b>p.r+15 && p.b>145;
+        break;
+    case 66: // Gallery rail, shearling chairs, lamp, table and books.
+        if (x>1100) return p.b>p.r+19;
+        if (x>505 && y>458) return p.b>p.r+5;
+        break;
     default: break;
     }
     return true;
 }
 
-// Trace the visible glass at a common 1600 × 900 reference size. Coordinates
-// include the edge of each pane so a replacement hides the old exterior.
+// Use each collection’s plate dimensions for hand-traced glass. Include
+// the edge of each pane so replacements hide the original landscape.
 inline bool glass(int scene, float x, float y) {
-    x *= 1600;
-    y *= 900;
+    x *= scene >= firstWideRoom ? 1672 : 1600;
+    y *= scene >= firstWideRoom ? 941 : 900;
     auto between = [](float p, float a, float b) { return p>a && p<b; };
     auto X = [&](float a,float b) { return between(x,a,b); };
     auto Y = [&](float a,float b) { return between(y,a,b); };
@@ -332,6 +361,100 @@ inline bool glass(int scene, float x, float y) {
     case 48: return (X(1219,1347) || X(1366,1515)) &&
                     (Y(184-.066f*(x-1215),318-.026f*(x-1215)) ||
                      Y(333-.017f*(x-1215),467+.016f*(x-1215)));
+    case 55: { // The glasshouse's central picture window, below the fanlight.
+        return X(791+.003f*(y-348),1223+.003f*(y-348)) &&
+               Y(349-.002f*(x-791),653);
+    }
+    case 56: { // Oxford gallery. Six casements, raked lintel, curtain and sofa.
+        if (x<302 || x>682 || y>=560 || y<138) return false;
+        float u=x-340;
+        if (y<138+.122f*u || Y(220+.102f*u,233+.097f*u) ||
+            Y(348+.066f*u,361+.063f*u) || y>560-.003f*u) return false;
+        float left=344-.068f*(y-138)-.00018f*sq(y-218);
+        float right=641+.00044f*sq(std::max(0.f,y-215));
+        if (x<left || x>right || (x<307 && y>498) || (x>677 && y>539)) return false;
+        if (X(359.5f-.003f*(y-150),372) || X(431-.004f*(y-150),446.5f) ||
+            X(500.5f,513) || X(567-.002f*(y-150),580.5f) || X(632.5f,643)) return false;
+        if (X(329,331) || X(400.5f,402.5f) || X(472,474.5f) ||
+            X(538,540) || X(605.5f,607)) return false;
+        return !(Y(178+.116f*u,181+.116f*u) || Y(273+.085f*u,276+.085f*u) ||
+                 Y(311+.074f*u,313+.074f*u) || Y(404+.052f*u,406+.052f*u) ||
+                 Y(446+.034f*u,448+.034f*u) || Y(488+.025f*u,490+.025f*u) ||
+                 Y(530+.012f*u,532+.012f*u));
+    }
+    case 57: { // Fjord great room. Two sidelights and a braced panoramic window.
+        if (X(566.5f,607.5f)) return Y(458+.084f*(x-566),617);
+        if (X(1592,1600)) return Y(386,582);
+        return X(680,1461.5f) && Y(455-.09f*(x-680),617+.034f*(x-680)) &&
+               y>x-1052 && (y<609 || x<1414);
+    }
+    case 58: { // Lake Como salon. Tripartite French doors and stone balustrade.
+        if (!X(378,771) || !Y(195,605) || Y(298,311.5f) || Y(564,571)) return false;
+        if (X(429,431.5f) || X(528,530.5f) || X(619.5f,621.5f) || X(719.5f,722)) return false;
+        if (y>353 && y<524 && std::abs(std::remainder(y-361.5f,51.5f))<1.2f) return false;
+        if (x<474.5f)
+            return (x>=390 || y<311) && (y>285 || sq((x-432)/54)+sq((y-285)/60)<1);
+        if (X(489,570) || X(579.5f,661.5f))
+            return y>258 || sq((x-575)/87)+sq((y-258)/62)<1;
+        return x>676 && (y>286 || sq((x-718)/54)+sq((y-286)/61)<1);
+    }
+    case 59: { // Manhattan sky lounge, sloping transoms and the mezzanine return.
+        if (X(757.5f,806)) return Y(221+.53f*(x-758),358-.12f*(x-758)) ||
+                                 (x>759 && Y(422+.21f*(x-760),589));
+        float u=x-283;
+        if (!X(283-.0015f*y,660-.016f*y) || y<.641f*(x-409) || y>608) return false;
+        if (X(304.5f,317) || X(433-.002f*y,441.5f) || X(534-.0015f*y,540.5f) ||
+            X(613-.002f*y,619)) return false;
+        if (Y(40+.519f*u,50+.515f*u) || Y(234+.318f*u,241+.31f*u) ||
+            Y(450+.092f*u,455+.087f*u) || Y(587-.036f*u,591-.034f*u)) return false;
+        if (x<426) return y<580-.06f*(x-305) || (x>309 && y<588-.031f*(x-309));
+        if (x<503 && y>586) return false;
+        return y<(x<606 ? 602 : 584);
+    }
+    case 60: { // Kyoto maple hall, between the two dark sliding tracks.
+        return X(660,1394) && Y(394-.005f*(x-660),620);
+    }
+    case 61: { // Sonoran hacienda. Full desert view with small return casements.
+        if (X(383,895.5f)) return Y(344,569.5f);
+        if (X(238,241.5f)) return Y(403,539) && !Y(439,444) && !Y(488,493);
+        if (X(106,119) || X(131,143))
+            return Y(363,524) && !Y(385+.15f*(x-106),391+.15f*(x-106)) &&
+                   !Y(462+.1f*(x-106),468+.1f*(x-106));
+        if (X(1500,1515) || X(1529,1547))
+            return Y(347,543) && !Y(390-.144f*(x-1515),396-.144f*(x-1515)) &&
+                   !Y(466-.06f*(x-1515),472-.06f*(x-1515));
+        return false;
+    }
+    case 62: { // Pointed lancet, above the stone sill.
+        if (!X(963,1079) || !Y(272,586)) return false;
+        return y>366 || sq(std::abs(x-1021)+46)+sq(y-366)<sq(104.f);
+    }
+    case 63: { // Cape Cod boathouse, with two high bands of clerestory windows.
+        if (X(696,1315)) return Y(299-.002f*(x-696),558.5f);
+        if (X(15,40) || X(43,68) || X(91.5f,110) || X(113,133)) {
+            float d=x-15;
+            return Y(7+.61f*d,135+.46f*d) && !Y(52+.56f*d,55+.56f*d) &&
+                   !Y(94+.51f*d,97+.51f*d);
+        }
+        if (X(1571,1580) || X(1596,1612) || X(1615,1627) || X(1647,1668) || x>1671) {
+            float d=1672-x;
+            return Y(49+.62f*d,165+.435f*d) && !Y(96+.55f*d,99+.55f*d) &&
+                   !Y(133+.49f*d,136+.49f*d);
+        }
+        return false;
+    }
+    case 64: { // Paris music room. Tied-back velvet curtains and two mullions.
+        if (!Y(291.5f,564) || X(574,581.5f) || X(1058,1065.5f)) return false;
+        float v=y-292;
+        if (!X(std::max(504.f,551-.11f*v-.00064f*v*v),
+               std::min(1120.f,1072+.10f*v+.00068f*v*v))) return false;
+        return !(X(837,842) && y<318) && sq((x-839.5f)/7)+sq((y-326)/10)>1;
+    }
+    case 65: return X(826.5f,1280) && Y(332,578.5f); // Atlas garden riad
+    case 66: { // Moonlit mountain barn. Main picture window and upper gallery.
+        if (x>1100) return X(1164,1220) && Y(137-.10f*(x-1164),204-.08f*(x-1164));
+        return X(378,750.5f) && Y(179+.133f*(x-378),541-.014f*(x-378));
+    }
     default: return false;
     }
 }

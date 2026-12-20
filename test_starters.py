@@ -30,7 +30,7 @@ class StarterTests(unittest.TestCase):
     def test_full_catalog(self):
         import scenery
         entries = starters.catalog(True)
-        self.assertEqual(len({s.key for s in entries}), 60)
+        self.assertEqual(len({s.key for s in entries}), 72)
         self.assertEqual({item.spec for item in entries if item.spec}, set(scenery.SCENES))
         for item in entries:
             if not item.spec:

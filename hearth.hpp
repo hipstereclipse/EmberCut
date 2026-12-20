@@ -88,7 +88,7 @@ constexpr Joint joints[][6]={
 
 struct Texel {
     Pixel color;
-    uint8_t id, thickness, seam, pore, patch, relief, hot, ash;
+    uint8_t id, thickness, seam, pore, patch, relief, hot, ash, amber;
     int8_t fault;
 };
 struct Bounds { float left=768,right=0,top=256,bottom=0; };
@@ -132,15 +132,20 @@ struct Material {
                       +30*(drift-.5f)+14*(ash-.5f)+7*(pore-.5f);
             }
             float hot=sat((p.r-1.48f*p.g-20)/141.f);
+            // Separate firelight already in the photograph from the brown
+            // grain. Yellow cores can be bright even when red is clipped.
+            float ratio=p.r/(p.g+1.f);
+            float amber=std::max(id ? step(1.8f,4.f,ratio) : step(1.4f,2.25f,ratio),
+                                 step(201,248,p.r)*step(60,124,p.g-p.b));
             // Pale yellow fissures are hotter than their red margins. Retain
             // them in the heat map, without picking up tan bark or grey ash.
-            if(!id) hot=std::max(hot,sat((p.r-p.b-34)/186.f)*step(1.45f,2.2f,p.r/(p.g+1.f))
+            if(!id) hot=std::max(hot,sat((p.r-p.b-34)/186.f)*step(1.45f,2.2f,ratio)
                 +.92f*step(205,249,p.r)*step(65,147,p.g-p.b));
             float relief=0;
             if(i>w && i<n-w && i%w && i%w<w-1)
                 relief=(src[i-w].g-src[i+w].g+.6f*(src[i-1].r-src[i+1].r))/146.f;
             tex[i]={p,uint8_t(id),0,byte(line*255),byte(255*(.46f*pore+.28f*fine+.26f*grain)),
-                    byte(255*drift),byte(127+110*relief),byte(255*hot),byte(255*ash),
+                    byte(255*drift),byte(127+110*relief),byte(255*hot),byte(255*ash),byte(255*amber),
                     int8_t(std::clamp(std::floor(fault),-127.f,127.f))};
             if(p.a>90 && id) dist[i]=1e4f;
         }
@@ -255,11 +260,37 @@ struct Color {
     }
 };
 
+// Keep the non-emitting surface intact. Replace only the amber contribution
+// from the texture and the simulated heat. Tabulate once per frame so Aurora
+// follows the flame clock without evaluating radiance per bark sample.
+struct EmberLight {
+    static constexpr int count=768;
+    firelight::RGB ramp[count];
+    float amount;
+    explicit EmberLight(const firelight::Palette& palette) : amount(palette.amount) {
+        if(amount>0) for(int i=0;i<count;i++) ramp[i]=palette.ember(i/255.f);
+    }
+
+    Color shade(float alpha,firelight::RGB surface,firelight::RGB emission) const {
+        if(amount==0) return {alpha*byte(surface.r+emission.r),alpha*byte(surface.g+emission.g),
+                             alpha*byte(surface.b+emission.b),alpha};
+        auto channel=[&](float base,float light,float tint) {
+            float natural=std::min(255.f,base+light);
+            return alpha*byte(mix(natural,std::min(255.f,base+255*tint),amount));
+        };
+        // The green channel carries fine variation inside red-hot cracks
+        // that have already saturated the red channel of the source image.
+        auto tint=ramp[std::clamp(int(emission.r+.48f*emission.g+.5f),0,count-1)];
+        return {channel(surface.r,emission.r,tint.r),channel(surface.g,emission.g,tint.g),
+                channel(surface.b,emission.b,tint.b),alpha};
+    }
+};
+
 // Small, tumbling flakes of charcoal leave the fresh break. The cut edges
 // are incandescent, while a turning face shows dark crust or powdery ash.
 struct Chip {
     float x,y,cs,sn,rx,ry,alpha,heat,salt;
-    void draw(Color& out,float u,float v) const {
+    void draw(Color& out,float u,float v,const EmberLight& light) const {
         float dx=u-x, dy=v-y;
         if(std::abs(dx)>rx+ry || std::abs(dy)>rx+ry) return;
         float a=(cs*dx+sn*dy)/rx, b=(cs*dy-sn*dx)/ry;
@@ -270,8 +301,7 @@ struct Chip {
         float coverage=alpha*step(1.18f,.67f,edge);
         float fire=heat*(.17f+grain*.36f+.65f*edge+.34f*b);
         float ash=12+grain*66;
-        out.over({coverage*byte(ash+fire*263),coverage*byte(.81f*ash+sq(fire)*117),
-                  coverage*byte(.72f*ash+sq(fire)*25),coverage});
+        out.over(light.shade(coverage,{ash,.81f*ash,.72f*ash},{fire*263,sq(fire)*117,sq(fire)*25}));
     }
 };
 
@@ -322,16 +352,16 @@ struct Stack {
     int wood;
     const Material &logs,&bed;
     Burn burn;
+    EmberLight embers;
     firelight::RGB reflected;
-    float colorAmount;
     std::vector<Fragment> pieces;
     std::vector<Chip> chips[10]; // bucket by height, in material space
     CoalHeat heatField;
     float light[33], level, emberGlow;
     Stack(const Frame& f,int wood,const Material& logs,const Material& bed,float power):
-            wood(wood),logs(logs),bed(bed),burn(f,wood),heatField(f),level(std::sqrt(power)),emberGlow(f.emberGlow) {
+            wood(wood),logs(logs),bed(bed),burn(f,wood),embers(f.palette),
+            heatField(f),level(std::sqrt(power)),emberGlow(f.emberGlow) {
         reflected=f.palette.bounce(32.f/70,10.f/70);
-        colorAmount=f.palette.amount;
         double t=f.t+(f.seed%10007)*.019;
         for(int k=0;k<=32;k++) {
             light[k]=1+f.flicker*(.29*std::sin(6.73*t+.41*k)+.23*std::sin(13.34*t-.72*k)
@@ -412,6 +442,8 @@ struct Stack {
         float red=m.color.r, green=m.color.g, blue=m.color.b;
         float heat=burn.heat*(.56f+.44f*level)*emberGlow;
         float glow=std::clamp(air,.09f,2.65f)*(.72f+.56f*patch);
+        float baked;
+        firelight::RGB emission;
         if(coal || !m.id) {
             // Keep granular grey ash visible as the last cores go out.
             float cold=(.25f*red+.6f*green+.15f*blue)*(.39f+.20f*pore);
@@ -424,9 +456,11 @@ struct Stack {
             float core=step(.72f,1.54f,ember);
             float dust=step(.27f,.75f,burn.ash)*(1-.7f*burn.cooling)*(1-hot);
             cold+=dust*(19+33*ash+21*pore);
-            red=mix(cold,red,alive)+ember*144;
-            green=mix(cold*.83f,green,alive)+sq(ember)*68+core*30;
-            blue=mix(cold*.72f,blue,alive)+sq(ember)*6+core*52;
+            red=mix(cold,red,alive);
+            green=mix(cold*.83f,green,alive);
+            blue=mix(cold*.72f,blue,alive);
+            baked=alive;
+            emission={ember*144,sq(ember)*68+core*30,sq(ember)*6+core*52};
             if(!coal) alpha*=1-step(.28f,.86f,burn.collapse);
         } else {
             float thickness=m.thickness/255.f, seam=m.seam/255.f;
@@ -457,12 +491,23 @@ struct Stack {
             if(fire>1) fire=1+.49f*(fire-1)/fire;
             // The log artwork contains warm highlights. Reduce those on
             // the upward faces when a different light falls on the bark.
-            float lift=colorAmount*(.46f+.54f*top)*(1-hot);
-            red=mix(red*base*(1-lift*(.52f-.28f*reflected.r)),carbon,charred)+reflection*70*reflected.r+fire*254;
-            green=mix(green*base*(.91f-lift*.12f),carbon*.82f,charred)+reflection*70*reflected.g+sq(fire)*128;
-            blue=mix(blue*base*(.81f+lift*reflected.b*.48f),carbon*.73f,charred)+reflection*70*reflected.b+sq(fire)*22;
+            float lift=embers.amount*burn.flame*(.46f+.54f*top)*(1-hot);
+            red=mix(red*base*(1-lift*(.52f-.28f*reflected.r)),carbon,charred)+reflection*70*reflected.r;
+            green=mix(green*base*(.91f-lift*.12f),carbon*.82f,charred)+reflection*70*reflected.g;
+            blue=mix(blue*base*(.81f+lift*reflected.b*.48f),carbon*.73f,charred)+reflection*70*reflected.b;
+            baked=base*(1-charred);
+            emission={fire*254,sq(fire)*128,sq(fire)*22};
         }
-        return {alpha*byte(red),alpha*byte(green),alpha*byte(blue),alpha};
+        if(embers.amount>0) {
+            baked*=m.amber/255.f;
+            float r=baked*std::max(0,m.color.r-m.color.b);
+            float g=baked*std::max(0,m.color.g-m.color.b);
+            red-=r;
+            green-=g;
+            emission.r+=r;
+            emission.g+=g;
+        }
+        return embers.shade(alpha,{red,green,blue},emission);
     }
 
     Color surface(const Material& material,float x,float y,float air,float flicker,bool coal,
@@ -508,7 +553,7 @@ struct Stack {
                     pile.over(surface(logs,a,h,air,flicker,false,&p));
                 }
                 for(const auto &chip:chips[std::clamp(int(v/32),0,9)])
-                    chip.draw(pile,u,v);
+                    chip.draw(pile,u,v,embers);
             }
             pile.attenuate(step(785,772,y));
             out.over(pile);
@@ -568,6 +613,7 @@ struct Firebox {
     float power;
     blaze::Fire fire;
     float center=480, flux=0, spill=0;
+    firelight::RGB emberSpill;
     Jet jets[5];
     // Indirect light changes over centimetres. Cache it at eight-unit
     // intervals, reserving full-resolution sampling for bark and flame.
@@ -595,6 +641,7 @@ struct Firebox {
             }
         }
         spill=.78f*flux+.22f*stack.burn.heat*stack.level;
+        emberSpill=firelight::RGB{.41f,.096f,.012f}.mix(f.palette.ember(.50f),f.palette.amount);
         for(int i=0;i<5;i++) {
             auto v=vents[wood][i];
             float u=stack.burn.collapse;
@@ -628,12 +675,14 @@ struct Firebox {
                 float sum=0;
                 for(float y:{-2.f,2.f}) for(float x:{-2.f,2.f}) {
                     Color c=stack.sample(152+8*i+x,304+8*j+y);
-                    sum+=step(98,255,c.r)*step(52,181,c.r-c.b);
+                    // Meter live coals of any hue, excluding pale ash.
+                    float peak=std::max({c.r,c.g,c.b});
+                    sum+=step(98,255,peak)*step(52,181,peak-std::min({c.r,c.g,c.b}));
                 }
                 field[j][i].ember=sum*.25f*stack.burn.heat*std::min(1.35f,f.emberGlow);
             }
             diffuse(&Tap::ember,42,62);
-            // Warm reflected light directly under each group of live coals.
+            // Reflected light directly under each group of live coals.
             for(int i=13;i<=69;i++) {
                 float radiance=0;
                 for(int j=51;j<=59;j++) radiance+=field[j][i].ember;
@@ -707,7 +756,7 @@ struct Firebox {
         }
         if(y>608 && y<856) {
             float glow=interp(&Tap::ember);
-            out.screen(.41f*glow,.096f*glow,.012f*glow);
+            out.screen(emberSpill.r*glow,emberSpill.g*glow,emberSpill.b*glow);
         }
         if(power>0 && y>490 && y<808 && ax<226) {
             float glow=interp(&Tap::scatter);

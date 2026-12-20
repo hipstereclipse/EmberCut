@@ -76,7 +76,7 @@ class LayerHearthTests(unittest.TestCase):
         self.assertEqual(len(d.history), 1)
         self.apply = True
         self.click(.245, .65)
-        self.assertEqual(self.calls[-1], (2, 0., 'fire'))
+        self.assertEqual(self.calls[-1], (2, 0., 'logs'))
         self.assertEqual(d.current()['wood'], 'oak')
         self.assertEqual(len(d.history), 2)
         d.undo()
@@ -117,7 +117,7 @@ class LayerHearthTests(unittest.TestCase):
             d.canvas.draw(QImage(64, 36, QImage.Format_RGB32))
             d.preview_time(2.5)
             self.click(.245, .65)
-        self.assertEqual(self.calls, [(2, 2.5, 'fire')])
+        self.assertEqual(self.calls, [(2, 2.5, 'logs')])
         self.assertFalse(d.history)
         self.assertIsNone(d.player.stream)
         self.assertEqual(self.project, self.before)

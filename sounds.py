@@ -11,8 +11,8 @@ import engine
 import media_runtime
 import equalizer
 
-PALETTE={'Effects':('#f7c25b','#423626'),'Fire':('#ff995f','#462f25'),'Wind':('#78cdfc','#213647'),
-         'Music':('#ba9bff','#362e4f'),'Ambience':('#68d6bc','#1e3c39')}
+PALETTE={'Effects':('#e4cf97','#383225'),'Fire':('#e4b287','#392e27'),'Wind':('#a7c5dc','#26343e'),
+         'Music':('#c4b7d6','#332e3e'),'Ambience':('#8fc5b3','#243734')}
 
 def description(r):
     parts=[r.get('artist'),r.get('genre'),stamp(r['duration'])]
@@ -47,6 +47,7 @@ class AuditionBar(QWidget):
     def __init__(self,player,rows):
         super().__init__()
         self.setObjectName('card')
+        self.setAttribute(Qt.WA_StyledBackground)
         self.player=player
         self.rows={r['path']:r for r in rows}
         v=QVBoxLayout(self)
@@ -171,7 +172,7 @@ class Rows(QListWidget):
     def _mount(self,item,r,listen,place,fave,tags):
         w,b=box(True,(4,1,3,1),5)
         kind=r['kind']
-        color,bg=PALETTE.get(kind,('#8eb5f7','#283549'))
+        color,bg=PALETTE.get(kind,('#9ebed9','#293540'))
         h=tool(kind if kind in PALETTE else ('video' if kind=='Video' else 'sound'),
                'Play or stop preview' if kind!='Video' else 'Add to timeline',
                (lambda:listen(r['path'])) if kind!='Video' else (lambda:place(r)),color=color)
@@ -193,7 +194,7 @@ class Rows(QListWidget):
         v.addWidget(title);v.addWidget(detail)
         if tags:
             info=label('','hint')
-            info.setStyleSheet('color:#c6b2ed;')
+            info.setStyleSheet('color:#c4b7d6;')
             info.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
             v.addWidget(info)
         b.addWidget(group,1)
@@ -231,7 +232,7 @@ class Rows(QListWidget):
         if fave is not None:
             star=button('★' if r['path'] in fave[0] else '☆',lambda:fave[1](r['path']),'flat',tip='Toggle favorite')
             star.setFixedSize(21,27)
-            star.setStyleSheet('font-size:16px;color:'+('#ffb77f;' if r['path'] in fave[0] else '#9297a4;'))
+            star.setStyleSheet('font-size:16px;color:'+('#e8c495;' if r['path'] in fave[0] else '#a3a5aa;'))
             actions.addWidget(star)
         hint='Add the complete track and extend the picture if needed' if fave and kind=='Music' else 'Add '+r['name']
         add=tool('plus',hint,lambda:place(r))
@@ -259,6 +260,7 @@ class Library(QWidget):
     def __init__(self,scene=None):
         super().__init__()
         self.setObjectName('panel')
+        self.setAttribute(Qt.WA_StyledBackground)
         self.setMinimumWidth(240)
         self.stock=stock()
         self.index={r['path']:r for r in self.stock}
@@ -284,7 +286,12 @@ class Library(QWidget):
             caption='★' if scene and tab=='Favorites' else tab
             button_=button(caption,lambda name=tab:self.showtab(name),'tab',tip=tab)
             button_.setAccessibleName(tab)
-            if scene:button_.setStyleSheet('padding:6px 2px;')
+            if scene:
+                button_.setStyleSheet('padding:6px 2px;')
+                if tab=='Favorites':
+                    button_.setText('')
+                    button_.setIcon(icon('star'))
+                    button_.toggled.connect(lambda on,btn=button_:btn.setIcon(icon('star',ACCENT if on else GLYPH,solid=on)))
             button_.setCheckable(True)
             button_.setChecked(tab==self.mode)
             button_.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
@@ -476,7 +483,7 @@ class Playlist(QDialog):
         v.addWidget(self.queue,1)
         self.volume_row,b=box(True)
         self.volume_row.setEnabled(False)
-        b.addWidget(tool('play','Preview the selected song with its volume and EQ',self.preview_song,color='#c0a1ff'))
+        b.addWidget(tool('play','Preview the selected song with its volume and EQ',self.preview_song,color='#c4b7d6'))
         b.addWidget(label('Song volume','muted'))
         self.song_volume=QSlider(Qt.Horizontal)
         self.song_volume.setAccessibleName('Selected song volume')
@@ -571,7 +578,7 @@ class Playlist(QDialog):
             if equalizer.active(r):return self.edit_song_eq(autoplay=True)
             self.player.listen(r['path'],entry=item,trim=song_level(r))
     def append(self,r,refresh=True):
-        item=QListWidgetItem(icon('Music','#c0a1ff'),'')
+        item=QListWidgetItem(icon('Music','#c4b7d6'),'')
         self.write_song(item,dict(r,volume=r.get('volume',1.)))
         item.setSizeHint(QSize(150,38))
         self.queue.addItem(item)

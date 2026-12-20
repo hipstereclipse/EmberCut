@@ -378,7 +378,7 @@ class Canvas(QWidget):
             if op in ('', 'move'):
                 target, mode = self.hearth_at(pos, ed.seconds, idx)
                 if target >= 0:
-                    tip = 'Compare mantels' if mode == 'mantel' else 'Compare fire and logs'
+                    tip = {'mantel':'Compare mantels', 'fire':'Adjust fire and sound', 'logs':'Change logs'}[mode]
                     self.setToolTip(tip + (' · Drag to move' if idx >= 0 else ''))
                     self.setCursor(Qt.PointingHandCursor)
                     return
@@ -667,8 +667,8 @@ class LayerEditor(QDialog):
         self.firelight = style.button('Firelight && wind…', self.set_firelight, 'ai', 'Wind')
         choices.addWidget(self.firelight)
         self.hearth,fire=style.box()
-        fire.addWidget(style.button('Mantel && fire…', self.compare_hearth, 'ai', 'Fire',
-                                    tip='Compare mantels, wood and flames in this scene'))
+        fire.addWidget(style.button('Mantel, fire && sound…', self.compare_hearth, 'ai', 'Fire',
+                                    tip='Compare mantels, logs, fire settings and recordings in this scene'))
         self.schedule=style.button('Burn schedule…',self.set_burn,'ai','Fire')
         fire.addWidget(self.schedule)
 
@@ -808,7 +808,8 @@ class LayerEditor(QDialog):
             key=(c['prop'],action['state'],c.get('wood'),c.get('smoke'),c.get('density'),stage,
                  str(c.get('burn')),str(c.get('firelight')),behavior.flame_color(c),native)
             if native:
-                key+=(self.seconds, c.get('speed'), str(self.project.get('wind')))
+                key+=(self.seconds, c.get('speed'), firelight.number(c.get('color_strength'), 1, 0, 1),
+                      str(self.project.get('wind')))
             if key not in self.cache:
                 if c['prop'] in behavior.HEARTHS:
                     if self.isVisible():
@@ -1196,6 +1197,8 @@ class LayerEditor(QDialog):
         if self.loading or c is None or all(c.get(k) == v for k, v in fields.items()):
             return
         self.checkpoint(group)
+        if fields.get('prop') in behavior.HEARTHS and c.get('prop') in behavior.HEARTHS:
+            scenery.fit_mantel(self.linked_room(c), c, fields['prop'], self.layers)
         if ('duration' in fields or 'fade' in fields) and not flight.enabled(c):
             c.pop('phase_length', None)
             c.pop('phase', None)
@@ -1361,7 +1364,16 @@ class LayerEditor(QDialog):
                             flight=flight.settings(dict(prop=p['id'])))
         elif flight.enabled(self.current()) and p['id'] not in flight.MOTIONS:
             geometry.update(phase=0., phase_length=0., flight={})
-        return dict(self.current(), prop=p['id'], path=p['path'], name=p['name'], **geometry)
+        candidate = dict(self.current(), **geometry)
+        if old and old['id'] in behavior.HEARTHS and p['id'] in behavior.HEARTHS:
+            scenery.fit_mantel(self.linked_room(candidate), candidate, p['id'])
+        candidate.update(prop=p['id'], path=p['path'], name=p['name'])
+        return candidate
+
+    def linked_room(self, fire):
+        tag = fire.get('scene_id')
+        return next((c for c in self.base if tag and c.get('scene_id') == tag
+                     and scenery.spec_for(c) and active(c, self.seconds)), None)
 
     def swap_prop(self, index):
         self.change(**{k: v for k, v in self.prop_candidate(index).items() if self.current().get(k) != v})
@@ -1386,13 +1398,14 @@ class LayerEditor(QDialog):
                 return
             clips = dialog.project['clips']
             target = clips[dialog.index]
+            base = [clip for clip in clips if clip['track'] != 'T1']
             layers = [clip for clip in clips if clip['track'] == 'T1']
             selected = next(i for i, clip in enumerate(layers) if clip is target)
             for clip in layers:
                 clip.setdefault('fade', 0.)
-            if layers != self.layers:
+            if layers != self.layers or base != self.base:
                 self.checkpoint()
-                self.layers = layers
+                self.base, self.layers = base, layers
                 self.relist()
                 self.hint.setText('Fireplace updated. Choose Apply layers to keep the changes.')
             if when != self.seconds:
@@ -1517,6 +1530,8 @@ class LayerEditor(QDialog):
                             if (part['track'].startswith('V') or part.get('bed') or part.get('layer')=='prop' or part.get('decoration')) and abs(part['start']+part['duration']-old)<.04:
                                 part['duration']=end-part['start']
                     if bed:
+                        from fire_editor import link_bed
+                        link_bed(c, bed)
                         self.base.append(bed)
                     if changed:
                         c.update(fields)
@@ -1534,8 +1549,11 @@ class LayerEditor(QDialog):
         if p:
             p = self.placed_prop(p)
             fields = dict(w=p['w'], x=p['x'], y=p['y'], rotation=p.get('rotation', 0))
-            if p['id'] == 'inset':
+            if p['id'] in behavior.HEARTHS:
                 fields['skew'] = p.get('skew', 0)
+                base = self.linked_room(self.current())
+                if base:
+                    fields.update(scenery.placement(base, p['id']))
             self.change(**fields)
 
     def visibility(self):
@@ -1545,6 +1563,7 @@ class LayerEditor(QDialog):
     def duplicate(self):
         c = deepcopy(self.current())
         c.pop('scene_id', None)
+        c.pop('fire_id', None)
         c.update(x=(c['x'] + (.035 if c['x'] <= .96 else -.035)),
                  y=(c['y'] + (.035 if c['y'] <= .96 else -.035)))
         self.insert(c, self.selected + 1)

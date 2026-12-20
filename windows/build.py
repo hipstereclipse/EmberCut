@@ -33,6 +33,7 @@ def native(ffmpeg):
                          '-lshell32', '-luser32'],
         'compose.exe': ['library/window/compose.cpp', '-I.', '-municode', '-ffast-math', '-fopenmp'],
         'embercut_light.dll': ['firelight.cpp', *dll, '-fopenmp'],
+        'embercut_room.dll': ['room_view.cpp', *dll],
         'embercut_scenery.dll': ['scenery.cpp', *dll],
         'embercut_transition.dll': ['transition_fx.cpp', *dll, '-fopenmp'],
         'live_mixer.dll': ['live_mixer.cpp', *dll, '-I', ffmpeg / 'include', '-L', ffmpeg / 'lib',
@@ -45,14 +46,32 @@ def native(ffmpeg):
         list(pool.map(compile_one, targets))
 
 
-def package(standalone):
-    patterns = ('*.py', '*.svg', 'media.json', 'hearth/*.png', 'sky/*.png',
+def source_files():
+    """Files shared by the Linux checkout and both Windows installers."""
+    patterns = ('*.py', '*.svg', 'room_catalog_data.csv.gz', 'room_catalog.md', 'ROOMS.md',
+                'media.json', 'hearth/*.png', 'sky/*.png',
                 'scenes/**/*.png', 'scenes/posters/*.jpg', 'WinterHearth/*.ember',
                 'WinterHearth/*.jpg', 'WinterHearth/README.md', 'library/index.json',
                 'library/LICENSE.txt', 'library/README.md', 'library/props/credits.md',
                 'library/originals.json', 'docs/guide.md', 'GEMINI.md', 'YOUTUBE.md')
-    files = sorted(p.relative_to(ROOT).as_posix() for pattern in patterns for p in ROOT.glob(pattern)
-                   if not p.name.startswith('test_') and not p.is_symlink())
+    return sorted(p.relative_to(ROOT).as_posix() for pattern in patterns for p in ROOT.glob(pattern)
+                  if not p.name.startswith('test_') and not p.is_symlink())
+
+
+def check_install(folder):
+    """Check a fresh installation against the current checkout, including newly added files."""
+    files = source_files()
+    manifest = (folder / 'windows/files.txt').read_text(encoding='utf-8').splitlines()
+    if manifest != files:
+        raise RuntimeError(f'Rebuild the Windows installer. File list differs: {sorted(set(files) ^ set(manifest))}')
+    for name in files:
+        if digest(folder / name) != digest(ROOT / name):
+            raise RuntimeError(f'Installed file differs from the checkout: {name}')
+    print(f'All {len(files)} installed files match the checkout.')
+
+
+def package(standalone):
+    files = source_files()
     (BUILD / 'files.txt').write_text(''.join(f + '\n' for f in files), encoding='utf-8')
     examples = {f: digest(ROOT / f) for f in files if f.endswith('.ember')}
     (BUILD / 'examples.json').write_text(json.dumps(examples), encoding='utf-8')
@@ -71,7 +90,12 @@ def main():
     parser.add_argument('--cache', type=Path, default=ROOT / 'downloads')
     parser.add_argument('--offline-files', action='store_true', help='only fetch the runtime cache for offline setup')
     parser.add_argument('--standalone', action='store_true', help='also embed the application and artwork')
+    parser.add_argument('--check-install', type=Path, metavar='FOLDER',
+                        help='compare a fresh Windows installation with this checkout')
     args = parser.parse_args()
+    if args.check_install:
+        check_install(args.check_install)
+        return
     if args.offline_files:
         for name, spec in DEPS.items():
             if name != 'python':

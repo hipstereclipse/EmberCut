@@ -305,9 +305,9 @@ class GeminiConnection(QDialog):
         self.status.setTextFormat(Qt.PlainText)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        links = style.label('<a style="color:#ffab78" href="https://aistudio.google.com/apikey">Google AI Studio keys</a>'
-                            '　·　<a style="color:#ffab78" href="https://ai.google.dev/gemini-api/docs/pricing">Pricing</a>'
-                            '　·　<a style="color:#ffab78" href="https://ai.google.dev/gemini-api/docs/image-generation">Image models</a>')
+        links = style.label('<a style="color:#e8c495" href="https://aistudio.google.com/apikey">Google AI Studio keys</a>'
+                            '　·　<a style="color:#e8c495" href="https://ai.google.dev/gemini-api/docs/pricing">Pricing</a>'
+                            '　·　<a style="color:#e8c495" href="https://ai.google.dev/gemini-api/docs/image-generation">Image models</a>')
         links.setOpenExternalLinks(True)
         layout.addWidget(links)
         actions, line = style.box(True)

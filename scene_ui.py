@@ -4,11 +4,13 @@ from functools import lru_cache
 from pathlib import Path
 import random
 
-from PySide6.QtCore import QSize, Qt, QSignalBlocker, Slot
-from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
+from PySide6.QtCore import QRect, QRectF, QSize, Qt, QSignalBlocker, Slot
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialog, QGridLayout,
-                               QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QSlider, QVBoxLayout)
+                               QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QSlider,
+                               QStyle, QStyledItemDelegate, QVBoxLayout)
 
+import backgrounds
 import behavior
 import scenery
 import scenery_native
@@ -22,7 +24,7 @@ LAYOUTS = {
     'Fire on the left': lambda box: box.centre < 280,
     'Centered fire': lambda box: 280 <= box.centre <= 360,
     'Fire on the right': lambda box: box.centre > 360,
-    'Angled fireplaces': lambda box: abs(box.skew) >= .04,
+    'Angled fireplaces': lambda box: bool(box.skew),
 }
 
 
@@ -39,36 +41,121 @@ def _plate(path, width):
     return reader.read()
 
 
-class OutsideViews(QListWidget):
-    """The row order mirrors the Outside combo, including its optional photo."""
-    def __init__(self, scene):
+class SceneRow(QStyledItemDelegate):
+    """Keep the artwork's actual colours when a scene is selected."""
+    def sizeHint(self, option, index):
+        return QSize(0, self.parent().iconSize().height() + 16)
+
+    def paint(self, painter, option, index):
+        selected = option.state & QStyle.State_Selected
+        hovered = option.state & QStyle.State_MouseOver
+        focused = option.state & QStyle.State_HasFocus
+        rect = option.rect.adjusted(0, 2, -4, -2)
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        if selected or hovered or focused:
+            painter.setBrush(QColor('#3b3127' if selected else '#22252a'))
+            painter.setPen(QColor(style.ACCENT if focused else '#69523a') if selected or focused else Qt.NoPen)
+            painter.drawRoundedRect(QRectF(rect).adjusted(.5, .5, -.5, -.5), 7, 7)
+
+        photo = QRect(rect.left() + 6, rect.top() + 6, 0, 0)
+        photo.setSize(self.parent().iconSize())
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(photo), 4, 4)
+        painter.save()
+        painter.setClipPath(clip, Qt.IntersectClip)
+        index.data(Qt.DecorationRole).paint(painter, photo)
+        painter.restore()
+
+        key = index.data(Qt.UserRole)
+        if key in scenery.BY_KEY:
+            collection = scenery.BY_KEY[key].group
+        elif key == 'original':
+            collection = 'Scene default'
+        else:
+            collection = ('Classic views' if key in window_view.VIEWS else
+                          backgrounds.GROUP if index.data().startswith('AI · ') else 'Custom photo')
+        left = photo.right() + 11
+        font = QFont(option.font)
+        for text, size, weight, offset, tone in (
+            (index.data(), 13, QFont.DemiBold, -19, style.ACCENT if selected else style.INK),
+            (collection, 12, QFont.Normal, 1, '#c9b9a6' if selected else style.MUTED),
+        ):
+            font.setPixelSize(size)
+            font.setWeight(weight)
+            painter.setFont(font)
+            painter.setPen(QColor(tone))
+            line = QRect(left, rect.center().y() + offset, rect.right() - left - 5, 19)
+            painter.drawText(line, Qt.AlignVCenter | Qt.AlignLeft,
+                             QFontMetrics(font).elidedText(text, Qt.ElideRight, line.width()))
+        painter.restore()
+
+
+class SceneBrowser(QListWidget):
+    def __init__(self, width, name):
         super().__init__()
-        self.setAccessibleName('Outside views')
-        self.setIconSize(QSize(80, 45))
-        self.setSpacing(1)
+        self.setAccessibleName(name)
+        self.setIconSize(QSize(width, round(width * 9 / 16)))
+        self.setItemDelegate(SceneRow(self))
         self.setUniformItemSizes(True)
+        self.setMouseTracking(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self.setStyleSheet('QListWidget {border:0;background:transparent;}'
-                           'QListWidget::item {padding:4px;border-radius:5px;}'
-                           'QListWidget::item:selected {background:#51392d;color:#ffcfb5;}')
-        classics = {}
-        for key, name in window_view.VIEWS.items():
+        self.setStyleSheet('QListWidget {border:0;background:transparent;}')
+
+
+class OutsideViews(SceneBrowser):
+    """The row order mirrors the Outside combo, including its optional photo."""
+    def __init__(self, scene, views):
+        super().__init__(80, 'Outside views')
+        self.fixed_count = len(views)
+        self.pending = {}
+        self.loader = None
+        for key, name in views.items():
             spec = scene if key == 'original' else scenery.BY_KEY.get(key)
             icon = QIcon(poster(spec)) if spec else style.icon('image')
             if not spec:
-                classics[self.count()] = scenery.ART.parent/'library'/'views'/(key+'.png')
+                self.pending[self.count()] = (scenery.ART.parent/'library'/'views'/(key+'.png')
+                                              if key in window_view.VIEWS else Path(key))
             self.add_view(name, key, icon)
-        # The four classic backgrounds have full-size PNGs but no small posters.
-        self.loader = style.Job(lambda job: {i: _plate(path, 160) for i, path in classics.items()
-                                             if not job.cancel})
-        self.loader.start(self.loaded, lambda _: None)
+        self.verticalScrollBar().valueChanged.connect(self.load_visible)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.load_visible()
+
+    def load_visible(self):
+        # The four classics and the user's own backgrounds have no small posters.
+        if self.loader or not self.isVisible():
+            return
+        viewport = self.viewport().rect().adjusted(0, -60, 0, 60)
+        rows = [i for i in self.pending if self.visualItemRect(self.item(i)).intersects(viewport)]
+        if not rows:
+            return
+        batch = {i: self.pending.pop(i) for i in rows[:8]}
+        def read(job):
+            images = {}
+            for i, path in batch.items():
+                if job.cancel:
+                    break
+                reader = QImageReader(str(backgrounds.window_source(path)))
+                reader.setAutoTransform(True)
+                reader.setScaledSize(reader.size().scaled(160, 90, Qt.KeepAspectRatio))
+                images[i] = reader.read()
+            return images
+        self.loader = style.Job(read).start(self.finished_batch, lambda _: self.finished_batch({}))
+
+    @Slot(object)
+    def finished_batch(self, images):
+        self.loader = None
+        self.loaded(images)
+        self.load_visible()
 
     def add_view(self, name, key, icon):
         item = QListWidgetItem(icon, name)
         item.setData(Qt.UserRole, key)
         item.setToolTip(name)
-        item.setSizeHint(QSize(0, 54))
         self.addItem(item)
 
     @Slot(object)
@@ -79,7 +166,7 @@ class OutsideViews(QListWidget):
 
     def sync(self, combo):
         with QSignalBlocker(self):
-            i = len(window_view.VIEWS)
+            i = self.fixed_count
             if self.count() > i and self.item(i).data(Qt.UserRole) != combo.itemData(i):
                 self.takeItem(i)
             if self.count() < combo.count():
@@ -209,19 +296,21 @@ class SceneDialog(QDialog):
         self.photo_job = None
         self.has_matches = True
         area = self.screen().availableGeometry()
-        compact = not clip and area.width()<990
+        compact = area.width() < 990
+        short = area.height() < 660
         self.updating = True
         self.setWindowTitle('Embercut  /  Scene studio')
         self.setWindowFlag(Qt.WindowMaximizeButtonHint)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(12)
-        head, bar = style.box(True, gap=10)
+        margins = (12, 10, 12, 10) if compact or short else (20, 16, 20, 16)
+        layout.setContentsMargins(*margins)
+        layout.setSpacing(8 if short else 12)
+        head, bar = style.box(True, gap=14)
         layout.addWidget(head)
-        self.heading = style.label('', 'head')
+        self.heading = style.label('', 'display')
         self.heading.setWordWrap(True)
         bar.addWidget(self.heading)
-        self.badge = style.label('', 'badge')
+        self.badge = style.label('', 'section')
         bar.addWidget(self.badge)
         bar.addStretch()
         self.variation = style.button('New variation', self.shuffle, 'flat', 'spark',
@@ -232,19 +321,27 @@ class SceneDialog(QDialog):
         layout.addWidget(body, 1)
         self.outside = None
         self.preview_view = None
+        # Keep path keys compatible with imported images in existing projects.
+        own = backgrounds.window_images() if not clip or scene.windows else {}
+        views = {'original': window_view.VIEWS['original'],
+                 **{path: 'AI · '+name for path, name in own.items()}, **window_view.VIEWS}
+        self.view_count = len(views)
         if clip and scene.windows:
-            panel, left = style.box(False, 9, 8, 'panel')
-            panel.setFixedWidth(274)
-            left.addWidget(style.label('Outside view', 'title'))
-            self.outside = OutsideViews(scene)
+            panel, left = style.box(False, (10, 13, 10, 10), 10, 'panel')
+            panel.setFixedWidth(254 if compact else 280)
+            caption = style.label('OUTSIDE VIEW', 'section')
+            caption.setMargin(4)
+            left.addWidget(caption)
+            self.outside = OutsideViews(scene, views)
             left.addWidget(self.outside, 1)
             columns.addWidget(panel)
         if not clip:
-            panel, left = style.box(False, 9, 8, 'panel')
-            panel.setFixedWidth(242 if compact else 305)
+            panel, left = style.box(False, 10, 9, 'panel')
+            panel.setFixedWidth(254 if compact else 300)
             columns.addWidget(panel)
             groups = list(dict.fromkeys(s.group for s in scenery.SCENES))
             self.search = QLineEdit()
+            self.search.addAction(style.icon('search'), QLineEdit.LeadingPosition)
             self.search.setAccessibleName('Search scenes')
             self.search.setPlaceholderText('Search scenes…')
             self.search.setClearButtonEnabled(True)
@@ -252,13 +349,7 @@ class SceneDialog(QDialog):
             self.group = style.combo(['All scenes', 'All fireplaces', *LAYOUTS, *groups])
             self.group.setAccessibleName('Scene collection')
             left.addWidget(self.group)
-            self.listing = QListWidget()
-            self.listing.setAccessibleName('Photorealistic scenes')
-            self.listing.setIconSize(QSize(74, 42) if compact else QSize(102, 58))
-            self.listing.setSpacing(2)
-            self.listing.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            self.listing.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
-            self.listing.setUniformItemSizes(True)
+            self.listing = SceneBrowser(72 if compact else 96, 'Photorealistic scenes')
             for spec in scenery.SCENES:
                 item = QListWidgetItem(QIcon(poster(spec)), spec.name)
                 item.setToolTip(spec.name+'  ·  '+spec.group)
@@ -275,39 +366,41 @@ class SceneDialog(QDialog):
             self.listing.currentItemChanged.connect(self.choose)
             self.listing.itemDoubleClicked.connect(lambda _: self.accept())
             left.addWidget(self.listing, 1)
-        right, stack = style.box(False, gap=9)
+        right, stack = style.box(False, gap=5 if short else 9)
         columns.addWidget(right, 1)
         self.preview = ScenePreview()
         self.preview.screen.setMinimumSize(388, 220)
         stack.addWidget(self.preview, 1)
-        self.options, pad = style.box(False, 12, 9, 'panel')
-        self.options.setStyleSheet('QSlider::sub-page:horizontal:disabled{background:#545965;}'
-                                  'QSlider::handle:horizontal:disabled{background:#777f8c;}'
-                                  'QLabel:disabled{color:#858b97;}')
+        self.options, pad = style.box(False, 10 if compact or short else (16, 12, 16, 12), 9, 'panel')
         stack.addWidget(self.options)
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(8)
+        grid.setHorizontalSpacing(14 if compact else 24)
+        grid.setVerticalSpacing(5 if short else 8)
         grid.setColumnStretch(0, 6)
         grid.setColumnStretch(1, 5)
         pad.addLayout(grid)
         self.rows = {}
+        self.field_columns = ([], [], [], [])
 
         def field(key, name, widget, y, x):
-            panel, line = style.box(True, gap=7)
+            panel, line = style.box(True, gap=7 if compact else 10)
             caption = style.label(name, 'muted')
             widget.setAccessibleName(name)
             line.addWidget(caption)
             line.addWidget(widget, 1)
             self.rows[key] = panel, caption, line
+            # Narrow screens need the full combo width even when the slider
+            # below it has a long label such as "Christmas lights".
+            column = x + 2 if compact and isinstance(widget, QSlider) else x
+            self.field_columns[column].append((panel, caption))
             grid.addWidget(panel, y, x)
             return widget
 
         def percent(key, name, y, x):
             slider = field(key, name, QSlider(Qt.Horizontal), y, x)
             slider.setRange(0, 100)
-            readout = style.label('')
+            readout = style.label('', 'measure')
             readout.setFixedWidth(42)
             readout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.rows[key][2].addWidget(readout)
@@ -320,7 +413,7 @@ class SceneDialog(QDialog):
         self.wood = field('wood', 'Fire', style.combo(list(WOOD.values())), 0, 0)
         self.decor = field('decor', 'Holiday', style.combo(list(scenery.DECOR.values())), 0, 1)
         self.view = field('view', 'Outside', style.combo([]), 1, 0)
-        for k, v in window_view.VIEWS.items():
+        for k, v in views.items():
             self.view.addItem(v, k)
         self.rows['view'][2].addWidget(style.tool('folder', 'Use your own PNG or JPEG', self.custom))
         if self.outside is not None:
@@ -334,7 +427,6 @@ class SceneDialog(QDialog):
             grid.addWidget(self.rows['view'][0], 0, 0)
             self.rows['mirror'][1].hide()
             self.mirror.setAccessibleName('Mirror room')
-            self.mirror.setStyleSheet('QCheckBox {background:#2b2e35;border-radius:5px;padding:5px 9px;}')
             self.rows['mirror'][0].setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
             bar.insertWidget(3, self.rows['mirror'][0])
         self.weather = field('weather', 'Weather', style.combo(list(scenery.WEATHER)), 2, 0)
@@ -349,7 +441,7 @@ class SceneDialog(QDialog):
         for field in (self.wood, self.decor, self.view, self.pattern, self.weather, self.aurora):
             field.currentIndexChanged.connect(self.update_preview)
         self.mirror.toggled.connect(self.update_preview)
-        foot, bar = style.box(True, gap=10)
+        foot, bar = style.box(True, gap=16)
         layout.addWidget(foot)
         self.replace = QCheckBox('Replace timeline')
         self.replace.setToolTip('Remove existing clips and add this scene. Undo restores the previous timeline.')
@@ -362,17 +454,24 @@ class SceneDialog(QDialog):
         self.hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         bar.addWidget(self.hint, 1)
         bar.addWidget(style.button('Cancel', self.reject, 'flat'))
-        self.submit = style.button('Apply changes' if clip else 'Add scene', self.accept, 'accent')
+        self.submit = style.button('Apply changes' if clip else 'Add scene', self.accept, 'accent',
+                                   symbol=None if clip else 'plus')
+        self.add_icon = self.submit.icon()
         if not clip:
             self.replace.toggled.connect(self.placement)
             self.placement(replace)
         bar.addWidget(self.submit)
         wide = not clip or self.outside is not None
-        self.resize(min(1180 if wide else 880, area.width()-20), min(750, area.height()-50))
+        self.resize(min(1180 if wide else 880, area.width()-20), min(800, area.height()-50))
         self.select(scene)
+        if not clip:
+            self.search.setFocus()
+        elif self.outside is not None:
+            self.outside.setFocus()
 
     def placement(self, replace):
         self.submit.setText('Replace timeline' if replace else 'Add scene')
+        self.submit.setIcon(QIcon() if replace else self.add_icon)
 
     def filter(self, group):
         first = None
@@ -408,7 +507,7 @@ class SceneDialog(QDialog):
         self.updating = True
         self.spec = scene
         self.heading.setText(scene.name)
-        self.badge.setText(scene.group)
+        self.badge.setText(scene.group.upper())
         self.clip = deepcopy(self.original) if self.original else scene.clip()
         data = scenery.settings(scene.clip() if reset else self.clip)
         self.seed = data['seed']
@@ -437,6 +536,12 @@ class SceneDialog(QDialog):
                                  aurora=scene.windows, aurora_strength=scene.windows,
                                  primary=scene.primary, secondary=scene.secondary, pattern=scene.lights).items():
             self.rows[key][0].setVisible(bool(visible))
+        # Align controls within each column, including changing motion names.
+        for column in self.field_columns:
+            captions = [label for panel, label in column if not panel.isHidden() and not label.isHidden()]
+            width = max((c.sizeHint().width() for c in captions), default=0)
+            for caption in captions:
+                caption.setFixedWidth(width)
         self.updating = False
         self.update_preview()
 
@@ -453,9 +558,9 @@ class SceneDialog(QDialog):
 
     def set_view(self, path):
         with QSignalBlocker(self.view):
-            if self.view.count() > len(window_view.VIEWS):
+            if self.view.count() > self.view_count:
                 self.view.removeItem(self.view.count()-1)
-            if path not in window_view.VIEWS:
+            if self.view.findData(path) < 0:
                 self.view.addItem(Path(path).name, path)
             self.view.setCurrentIndex(self.view.findData(path))
 
@@ -515,7 +620,7 @@ class SceneDialog(QDialog):
 
     def valid_photo(self, path):
         try:
-            key = (path, Path(path).stat().st_mtime_ns)
+            key = (path, backgrounds.window_source(path).stat().st_mtime_ns)
         except OSError:
             key = None
         if key and key == self.checked_photo:
@@ -536,7 +641,8 @@ class SceneDialog(QDialog):
                 else:
                     self.hint.setText('Could not read that image. Choose another window view.')
 
-            job = self.photo_job = style.Job(lambda _: window_view.exterior(path, 160, 90))
+            job = self.photo_job = style.Job(lambda _: window_view.exterior(
+                backgrounds.prepare_window(path), 160, 90))
             job.path = path
             job.start(checked, lambda _: checked(None))
         return False
@@ -554,7 +660,7 @@ class SceneDialog(QDialog):
             super().accept()
 
     def done(self, result):
-        if self.outside is not None:
+        if self.outside is not None and self.outside.loader:
             self.outside.loader.cancel = True
         self.photo_job = None
         self.preview.stop()

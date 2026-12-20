@@ -467,11 +467,16 @@ inline void sparks(const Projection& proj, const History& h) {
                 float energy = hot * (1 - .61f * u);
                 float glow = .23f * halo * halo;
                 auto& pix = f.pixels[y * f.w + x];
-                float red = std::min(1.f, energy * (1.52f * core + glow));
-                pix.r += uint8_t((255 - pix.r) * red);
-                if (pix.a < 255) pix.a += uint8_t((255 - pix.a) * red);
-                pix.g += uint8_t((255 - pix.g) * energy * ((.42f + .48f * hot) * core + .27f * glow));
-                pix.b += uint8_t((255 - pix.b) * energy * (.23f * hot * core + .06f * glow));
+                float heat = energy * (1.52f * core + glow);
+                firelight::RGB c{std::min(1.f, heat),
+                    energy * ((.42f + .48f * hot) * core + .27f * glow),
+                    energy * (.23f * hot * core + .06f * glow)};
+                if (f.palette.amount > 0)
+                    c = c.mix(f.palette.ember(heat), f.palette.amount);
+                pix.r += uint8_t((255 - pix.r) * c.r);
+                pix.g += uint8_t((255 - pix.g) * c.g);
+                pix.b += uint8_t((255 - pix.b) * c.b);
+                if (pix.a < 255) pix.a += uint8_t((255 - pix.a) * std::max({c.r, c.g, c.b}));
             }
     }
 }

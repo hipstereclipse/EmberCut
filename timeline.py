@@ -2,18 +2,28 @@
 from __future__ import annotations
 import atexit, math, subprocess, copy
 import numpy as np
-from PySide6.QtGui import QImage, QPixmap, QPainter, QFont, QPen, QPolygonF
+from PySide6.QtGui import QImage, QPainter, QFont, QPen, QPolygonF, QLinearGradient
 from PySide6.QtCore import Qt, Signal, QRect, QRectF, QPointF, QTimer
 from PySide6.QtWidgets import QWidget, QMenu, QScrollBar
 from style import *
 from util import TRACKS
 import engine
+import scenery
 import media_runtime
 import behavior
 import flight
 import transitions
 from transition_fx import STYLES
 from burn_ui import PHASES, phase_ends
+
+# Track ink, clip fill and edge. Music queues keep their own hue.
+LANES = {
+    'T': (TRACK_COLORS['T'], '#40394d', '#6a5e78'),
+    'V': (TRACK_COLORS['V'], '#283c50', '#506a80'),
+    'A': (TRACK_COLORS['A'], '#1d3935', '#456c62'),
+    'music': ('#b5b0d5', '#33334b', '#5f5e7c'),
+}
+
 
 def fire_sections(clip):
     """Return only the portions of a burn visible after edits and cuts."""
@@ -47,6 +57,13 @@ def preview_data(c,job=None):
     if job and job.cancel:return
     path=c['path']
     if c['track'].startswith('V'):
+        scene=scenery.spec_for(c)
+        if scene and path==str(scene.path):
+            # Reuse the gallery preview instead of spawning an FFmpeg
+            # process and decoding the full-size still for every room.
+            photo=QImage(str(scenery.ART/'posters'/(scene.key+'.jpg')))
+            if not photo.isNull():
+                return photo.scaled(160,90,Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
         r=subprocess.run([media_runtime.tool('ffmpeg'),'-hide_banner','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe','-i',path,
             '-frames:v','1','-vf','scale=160:90:force_original_aspect_ratio=increase,crop=160:90','-f','image2pipe','-vcodec','png','-'],capture_output=True,timeout=12,**media_runtime.CHILD)
         return QImage.fromData(r.stdout)
@@ -70,6 +87,7 @@ def preview_data(c,job=None):
 class Timeline(QWidget):
     seek=Signal(float)
     selected=Signal(int)
+    pictureReady=Signal(object)
     changed=Signal(dict)
     drop=Signal(list,str,float)
     command=Signal(str)
@@ -120,6 +138,7 @@ class Timeline(QWidget):
         self.cache[key]=data
         if len(self.cache)>256:self.cache.pop(next(iter(self.cache)))
         self.jobs.pop(key,None)
+        if key[1]=='V':self.pictureReady.emit(key)
         self.update()
     def layout_tracks(self):
         self.span=max(10,engine.length(self.p))
@@ -206,91 +225,140 @@ class Timeline(QWidget):
             p.save()
             if self.p['mix'].get(lane,{}).get('off'):p.setOpacity(.4)
             r=QRect(x-width,y+3,width*2,max(6,h-6))
-            p.setBrush(QColor(17,24,35,185))
-            p.setPen(QPen(QColor('#ffc292'),1))
+            p.setBrush(QColor(15,17,20,195))
+            p.setPen(QPen(QColor(ACCENT),1))
             p.drawRoundedRect(r,3,3)
             p.drawLine(r.topLeft(),r.bottomRight())
             p.drawLine(r.bottomLeft(),r.topRight())
             title=STYLES[j.settings['kind']]
             if r.width()>p.fontMetrics().horizontalAdvance(title)+18 and r.height()>18:
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(27,24,25,226))
+                p.setBrush(QColor(22,21,21,236))
                 p.drawRoundedRect(r.adjusted(5,(h-22)//2,-5,-((h-22)//2)),3,3)
-                p.setPen(QColor('#ffcca9'));p.drawText(r,Qt.AlignCenter,title)
+                p.setPen(QColor('#f3dab9'));p.drawText(r,Qt.AlignCenter,title)
             p.restore()
-    def paintEvent(self,event):
-        p=QPainter(self)
-        p.fillRect(self.rect(),'#17191f')
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.setFont(QFont('Adwaita Sans',9))
+    def paint_tracks(self,p,area):
         for track,(y,h) in self.rows.items():
-            p.fillRect(0,y,self.width(),h-1,'#1e2026' if track!='V1' else '#23252d')
-            p.fillRect(0,y,self.left-1,h-1,'#262931')
+            p.fillRect(self.left,y,self.width()-self.left,h-1,'#17191d' if track!='V1' else '#1b1e22')
+        if area.left()>=self.left:return
+        clips=self.p['clips']
+        active=clips[self.sel]['track'] if 0<=self.sel<len(clips) else None
+        font=QFont(self.font())
+        font.setPixelSize(10)
+        font.setWeight(QFont.DemiBold)
+        font.setLetterSpacing(QFont.AbsoluteSpacing,1.3)
+        p.setFont(font)
+        p.setPen(QColor(MUTED))
+        p.drawText(QRect(14,0,self.left-14,self.top),Qt.AlignVCenter,'TRACKS')
+        font.setLetterSpacing(QFont.AbsoluteSpacing,.3)
+        for track,(y,h) in self.rows.items():
+            p.fillRect(0,y,self.left-1,h-1,'#302a24' if track==active else '#202227')
+            if track==active:
+                p.fillRect(0,y,2,h-1,ACCENT)
             k=track[0]
-            color={'T':'#b5a3fd','V':'#82b5fc','A':'#72cdbf'}[k]
             off=self.p['mix'].get(track,{}).get('off')
-            if off:color='#737982'
-            icon(dict(T='type',V='video',A='sound')[k],color).paint(p,13,y+(h-16)//2,16,16)
-            p.setPen(QColor(color))
+            color='#898b92' if off else LANES[k][0]
+            size=min(15,h)
+            symbol={'T':'layers','V':'video','A':'sound'}[k]
+            icon(symbol,color).paint(p,21-size//2,y+(h-size)//2,size,size)
+            font.setPixelSize(min(12,h-1))
+            p.setFont(font)
+            p.setPen(QColor(ACCENT if track==active else color))
             p.drawText(QRect(37,y,35,h),Qt.AlignVCenter,track)
             name=('mute' if off else 'audio') if k=='A' else ('hide' if off else 'eye')
-            icon(name,'#777f8e' if off else '#abb1be').paint(p,self.left-31,y+(h-16)//2,16,16)
-        p.save()
-        p.setClipRect(self.left-6,0,self.width()-self.left,self.height())
-        interval=next((x for x in [.05,.1,.2,.5,1,2,5,10,15,20,30,60,120,300,600,1200,1800,3600,7200,21600,43200] if x*self.scale>84),43200)
+            icon(name,'#888a90' if off else '#b7b8bc').paint(p,self.left-22-size//2,y+(h-size)//2,size,size)
+    def paint_ruler(self,p):
+        font=QFont(['Adwaita Mono','Consolas','DejaVu Sans Mono','monospace'])
+        font.setPixelSize(11)
+        p.setFont(font)
+        steps=(.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,15,20,30,60,120,300,600,1200,1800,3600,7200,21600,43200)
+        interval=next((x for x in steps if x*self.scale>84),43200)
         minor=interval/5
+        label_end=self.left
         for i in range(int(self.time_at(self.left)/minor),int(self.time_at(self.width())/minor)+1):
             x=self.xpos(i*minor)
             if i%5==0:
-                p.setPen(QColor('#2b2d34'));p.drawLine(x,22,x,self.height())
-                p.setPen(QColor('#9da4b3'))
-                s=stamp(i*minor)[3:] if self.span<3600 else stamp(i*minor)
-                if interval<1:s=f'{i*minor:.2f}'
-                p.drawText(x+5,17,s)
-            p.setPen(QColor('#545866'))
-            p.drawLine(x,13 if i%5==0 else 21,x,25)
+                p.fillRect(x,self.top,1,self.height(),'#25272c')
+                s=stamp(round(i*minor))
+                if self.span<3600:s=s[3:]
+                if interval<1:s=f'{i*minor:.3f}' if interval<.01 else f'{i*minor:.2f}'
+                width=p.fontMetrics().horizontalAdvance(s)
+                pos=min(x+5,self.width()-width-6)
+                if pos>=label_end:
+                    p.setPen(QColor('#b0b2b7'))
+                    p.drawText(pos,13,s)
+                    label_end=pos+width+8
+                p.fillRect(x,15,1,11,'#707277')
+            else:
+                p.fillRect(x,21,1,5,'#44464c')
+    def paintEvent(self,event):
+        p=QPainter(self)
+        p.fillRect(self.rect(),CANVAS)
+        p.fillRect(0,1,self.width(),self.top-2,'#14161a')
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        area=event.rect()
+        self.paint_tracks(p,area)
+        p.save()
+        p.setClipRect(self.left,0,self.width()-self.left,self.height())
+        self.paint_ruler(p)
+        font=QFont(self.font())
+        font.setWeight(QFont.Medium)
         for i,c in enumerate(self.p['clips']):
             k=c['track']
             r=self.rect_for(c,i)
-            if r.right()<=self.left or r.left()>=self.width():continue
-            fg,bg={'V':('#86bbff','#2e5583'),'A':('#69d6c1','#1e514f'),'T':('#c3b6ff','#5b488b')}[k[0]]
-            if c.get('playlist') or k=='A3':fg,bg='#c3b6ff','#52477b'
+            if r.right()<=self.left or not area.intersects(r):continue
+            fg,bg,border=LANES['music' if c.get('playlist') or k=='A3' else k[0]]
             p.save()
-            if c.get('hidden') or c.get('muted') and k[0]=='A' or self.p['mix'].get(k,{}).get('off'):p.setOpacity(.35)
+            stripe=0
+            if i in self.flights or c.get('burn'):
+                stripe=3 if r.height()>=18 else 2
+            font.setPixelSize(max(9,min(12,r.height()-4-stripe//2)))
+            p.setFont(font)
+            muted=c.get('hidden') or c.get('muted') and k[0]=='A' or self.p['mix'].get(k,{}).get('off')
+            if muted:p.setOpacity(.48)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(bg))
-            p.drawRoundedRect(r,4,4)
+            surface=QLinearGradient(0,r.y(),0,r.bottom())
+            surface.setColorAt(0,QColor(bg).lighter(112))
+            surface.setColorAt(1,QColor(bg))
+            p.setBrush(surface)
+            p.drawRoundedRect(r,3,3)
             p.setClipRect(r.adjusted(1,1,-1,-1),Qt.IntersectClip)
             content=self.cache.get((c.get('path',''),k[0]))
             x0=max(self.left,r.left())
             if k.startswith('V') and isinstance(content,QImage) and not content.isNull():
                 thumbw=max(44,int((r.height()-2)*1.778))
-                for x in range(r.left()+max(0,x0-r.left())//thumbw*thumbw,min(r.right(),self.width()),thumbw):
+                first=r.left()+(max(x0,area.left())-r.left())//thumbw*thumbw
+                for x in range(first,min(r.right(),area.right()+1),thumbw):
                     p.drawImage(QRect(x,r.y(),thumbw-1,r.height()),content)
-                p.fillRect(r,QColor(18,36,64,50))
+                p.fillRect(r,QColor(14,21,28,73))
             elif k.startswith('A') and content and content[0]:
                 wave,period=content
-                p.setPen(QPen(QColor(fg),1.4))
+                p.setRenderHint(QPainter.Antialiasing,False)
+                p.setPen(QColor(fg).darker(115))
                 start=x0+2
-                start+=max(0,(event.rect().left()-start-2)//2)*2
-                for x in range(start,min(r.right(),event.rect().right()+3),2):
-                    t=(x-r.left())/self.scale*c.get('speed',1)+c.get('offset',0)
+                start+=max(0,(area.left()-start-2)//2)*2
+                center=r.center().y()
+                magnitude=r.height()*.44*c.get('volume',1)
+                speed=c.get('speed',1)/self.scale
+                origin=c.get('offset',0)
+                for x in range(start,min(r.right(),area.right()+3),2):
+                    t=(x-r.left())*speed+origin
                     v=wave[int(t/period*len(wave))%len(wave)]
-                    h=max(1,round(v*(r.height()*.47)*c.get('volume',1)))
-                    p.drawLine(x,r.center().y()-h,x,r.center().y()+h)
+                    h=max(1,round(v*magnitude))
+                    p.drawLine(x,center-h,x,center+h)
             name=c.get('text',c['name']).split('\n')[0]
             if i in self.flights:
                 # Mark visible passes on the strip, with the gaps left dark.
-                p.fillRect(r,QColor('#313244'))
+                p.fillRect(r,QColor('#262430'))
                 offset=self.left-self.scroll.value()
                 for a,b in self.flights[i]:
                     x=a+offset
                     if x>=self.width():break
                     stop=b+offset
                     if stop<x0:continue
-                    p.fillRect(x,r.top(),stop-x,r.height(),QColor('#52477b'))
-                    p.fillRect(x,r.bottom()-3,stop-x,3,QColor('#b4ceff'))
+                    p.fillRect(x,r.top(),stop-x,r.height(),QColor(bg))
+                    p.fillRect(x,r.bottom()-stripe,stop-x,stripe,QColor(fg))
             if c.get('burn'):
                 name+='   ·   '+behavior.WOOD[c['burn']['wood']]
                 for a,b,stage,color in fire_sections(c):
@@ -298,8 +366,8 @@ class Timeline(QWidget):
                     stop=min(self.width(),self.xpos(b))
                     if stop<=x:continue
                     paint=QColor(color)
-                    p.fillRect(x,r.top()+1,stop-x,r.height()-2,paint.darker(190))
-                    p.fillRect(x,r.bottom()-4,stop-x,4,paint)
+                    p.fillRect(x,r.top()+1,stop-x,r.height()-2,paint.darker(235))
+                    p.fillRect(x,r.bottom()-stripe,stop-x,stripe,paint)
                     text_width=p.fontMetrics().horizontalAdvance(stage)
                     if stop-x>text_width+16 and x>x0+180 and r.height()>=18:
                         p.setPen(QColor('#f8f5f0'))
@@ -311,36 +379,66 @@ class Timeline(QWidget):
                     x0=max(x0,r.left()+self.join_width(before))
                 if after and after.settings:
                     edge-=self.join_width(after)
-            width=min(270,max(0,edge-x0-14))
+            width=min(270,max(0,edge-x0-18))
             level=''
             if k.startswith('A') and width>100:
                 level='   ·   '+('Muted' if c.get('muted') else f"{c.get('volume',1):.0%}")
             name=p.fontMetrics().elidedText(name,Qt.ElideRight,width-p.fontMetrics().horizontalAdvance(level))+level
-            nr=QRect(x0+3,r.y()+2,p.fontMetrics().horizontalAdvance(name)+13,min(r.height()-3,18))
-            if width>0:
-                p.setPen(Qt.NoPen);p.setBrush(QColor(16,21,31,195));p.drawRoundedRect(nr,3,3)
-                p.setPen(QColor('#f3f6fa'));p.drawText(nr,Qt.AlignCenter,name)
             if c.get('playlist'):
+                p.setPen(QColor('#e1dbed'))
                 for t in c.get('cuts',[]):
                     x=self.xpos((t-c.get('offset',0))/c.get('speed',1)+c['start'])
                     if x<r.left() or x>r.right():continue
                     p.drawLine(x,r.top(),x,r.bottom())
+            if width and name:
+                end=x0+p.fontMetrics().horizontalAdvance(name)+15
+                height=r.height()-stripe
+                if k[0] in ('V','A') or stripe:
+                    # Keep the label legible on detailed film strips and waveforms.
+                    shade=QLinearGradient(end,0,end+28,0)
+                    shade.setColorAt(0,QColor(11,14,18,235 if k[0]=='A' else 205))
+                    shade.setColorAt(1,QColor(11,14,18,0))
+                    # Don't cover the timing stripe under the title.
+                    p.fillRect(QRect(x0,r.y(),end+28-x0,height),shade)
+                if muted:p.setOpacity(.72)
+                p.setPen(QColor(INK))
+                p.drawText(QRect(x0+9,r.y(),width,height),Qt.AlignVCenter | Qt.TextSingleLine,name)
             p.restore()
-            p.setPen(QPen(QColor(ACCENT if self.sel==i else fg),2 if self.sel==i else .8))
-            p.setBrush(Qt.NoBrush);p.drawRoundedRect(r.adjusted(1,1,-1,-1),4,4)
+            selected=self.sel==i
+            inset=1 if selected else .5
+            p.setPen(QPen(QColor(ACCENT if selected else '#45464b' if muted else border),2*inset))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(r).adjusted(inset,inset,-inset,-inset),3,3)
+            if selected and r.width()>20:
+                grip=min(12,r.height()-7)
+                for x in (r.left()+3,r.right()-4):
+                    p.fillRect(x,r.y()+(r.height()-grip)//2,2,grip,ACCENT)
+        font.setPixelSize(12)
+        p.setFont(font)
         self.paint_joins(p)
-        for m in self.p['markers']:icon('marker','#ffce7b',13).paint(p,self.xpos(m)-6,12,13,13)
-        x=self.xpos(self.t)
-        p.fillRect(x,15,2,self.height(),ACCENT)
-        p.setBrush(QColor(ACCENT));p.setPen(Qt.NoPen)
-        p.drawPolygon(QPolygonF([QPointF(x-6,2),QPointF(x+7,2),QPointF(x+7,12),QPointF(x+.5,19),QPointF(x-6,12)]))
         p.restore()
+        x=self.xpos(self.t)
+        if x>=self.left:
+            p.fillRect(x-1,23,3,self.height(),QColor(0,0,0,95))
+            p.fillRect(x,23,1,self.height(),ACCENT)
+            p.setBrush(QColor(ACCENT));p.setPen(Qt.NoPen)
+            p.drawPolygon(QPolygonF([QPointF(x-5,15),QPointF(x+6,15),QPointF(x+6,21),
+                                     QPointF(x+.5,27),QPointF(x-5,21)]))
+        for m in self.p['markers']:
+            at=self.xpos(m)
+            if self.left<=at<self.width():
+                if abs(x-at)<=2:
+                    icon('marker','#392e20',10).paint(p,x-5,14,10,10)
+                else:
+                    icon('marker',ACCENT,12).paint(p,at-6,14,12,12)
         p.end()
     def select_clip(self,index):
         self.sel=index
         self.selected.emit(index)
         self.update()
     def video_menu(self,menu,index):
+        if self.p['clips'][index].get('room3d'):
+            menu.addAction('Edit 3D room…',lambda:self.command.emit('room3d'))
         menu.addAction('Extend to X hours…',lambda:self.command.emit('extend_scene'))
         before=self.incoming.get(index)
         after=self.joins.get(index)
@@ -411,6 +509,11 @@ class Timeline(QWidget):
             self.command.emit('transition')
             return
         index,_=self.hit(pt)
+        if index>=0 and event.button()==Qt.LeftButton and self.p['clips'][index].get('room3d'):
+            self.drag=None
+            self.select_clip(index)
+            self.command.emit('room3d')
+            return
         if index>=0 and self.p['clips'][index]['track']=='T1':
             self.drag=None
             self.selected.emit(index)

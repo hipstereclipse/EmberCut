@@ -22,10 +22,10 @@ from PySide6.QtWidgets import (
 )
 if __package__:
     from .engine import probe
-    from .style import icon
+    from .style import ACCENT, icon
 else:
     from engine import probe
-    from style import icon
+    from style import ACCENT, icon
 
 SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -349,7 +349,7 @@ def muted(text):
 
 
 def link(url_, title):
-    return f'<a href="{url_}" style="color:#ff9258">{title}</a>'
+    return f'<a href="{url_}" style="color:{ACCENT}">{title}</a>'
 
 
 def combo(options):
@@ -373,7 +373,7 @@ class PublishDialog(QDialog):
         root.setSpacing(12)
         heading = QHBoxLayout()
         mark = QLabel()
-        mark.setPixmap(icon("publish", "#ff965e", 25).pixmap(25, 25))
+        mark.setPixmap(icon("publish", ACCENT, 25).pixmap(25, 25))
         heading.addWidget(mark)
         headline = QLabel("Publish to YouTube")
         headline.setObjectName("head")
@@ -401,7 +401,7 @@ class PublishDialog(QDialog):
         for layout, weight in ((left, 6), (right, 5)):
             panel = QFrame()
             panel.setObjectName("publishPanel")
-            panel.setStyleSheet("QFrame#publishPanel {background:#1c1e23; border:1px solid #303239; border-radius:10px;}")
+            panel.setStyleSheet("QFrame#publishPanel {background:#17191d; border:1px solid #2c2e32; border-radius:10px;}")
             layout.setContentsMargins(16, 15, 16, 15)
             layout.setSpacing(9)
             panel.setLayout(layout)

@@ -87,7 +87,7 @@ class _StillCache:
     def __init__(self):
         self.frames = OrderedDict()
 
-    def read(self, job, project, t):
+    def read(self, job, project, t, draft=None):
         if job.cancel:
             return
         _prepare(project)
@@ -100,6 +100,16 @@ class _StillCache:
         if key in self.frames:
             self.frames.move_to_end(key)
             return QImage(self.frames[key])
+        # Offer an inexpensive layered frame before launching the full
+        # graph. Only the main viewer opts in, and a cache hit skips it.
+        if draft:
+            try:
+                draft(project, t)
+            except (OSError, RuntimeError, KeyError, TypeError, ValueError):
+                # The final render reports missing media and decoder errors.
+                pass
+            if job.cancel:
+                return
         with tempfile.TemporaryDirectory() as d:
             name = str(Path(d)/'frame.jpg')
             engine.still(project, t, name, cancelled=lambda: job.cancel)
@@ -142,6 +152,7 @@ class Transport(QObject):
     stopped=Signal()
     error=Signal(str)
     busyChanged=Signal(bool)
+    draftReady=Signal(int,QImage)
     def __init__(self,screen,*,silent=False,realtime=False):
         super().__init__(screen)
         self.screen=screen
@@ -169,6 +180,7 @@ class Transport(QObject):
         self.request=None
         self.busy=False
         self.stills=_StillCache()
+        self.draftReady.connect(self.show_draft, Qt.QueuedConnection)
         self.update_frame=QTimer(self,interval=42,singleShot=True)
         self.update_frame.timeout.connect(self.read_still)
         self.volume(.78)
@@ -218,6 +230,11 @@ class Transport(QObject):
         self.request=(_snapshot(project),t,self.generation)
         self.update_frame.start()
         self._busy(True)
+    @Slot(int,QImage)
+    def show_draft(self,generation,image):
+        if self.generation==generation and self.busy and self.stream is None:
+            self.screen.draw(image)
+
     def read_still(self):
         # One active FFmpeg job and one replaceable request, even if an
         # older job is still unwinding during rapid scrubbing.
@@ -225,7 +242,16 @@ class Transport(QObject):
         project,t,self.active_generation=self.request
         self.request=None
         cache=self.stills
-        self.one=Job(lambda job:cache.read(job,project,t))
+        renderer=getattr(self.screen,'room_draft',None)
+        if renderer:
+            version=self.active_generation
+            def draft(project,seconds):
+                image=renderer(project,seconds)
+                if image is not None and not image.isNull():
+                    self.draftReady.emit(version,image)
+        else:
+            draft=None
+        self.one=Job(lambda job:cache.read(job,project,t,draft))
         self.one.start(self._ready,self._failed)
     @Slot(object)
     def _ready(self,im):

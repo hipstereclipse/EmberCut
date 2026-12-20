@@ -9,13 +9,19 @@
 3. Use **Props**, **Text** or **Image** above the timeline. Search for a prop and click to insert it. **Play scene** previews motion silently while you edit. Choose **Apply layers**, then press **Space** to hear the mix. Under **Sounds**, use **+** to add a recording.
 4. Use **Add scene** above the timeline to place another scene after the picture. Press **Esc** to return without adding one. **Ctrl+Z** undoes an addition. Click the project name for format and frame rate, **Ctrl+S** to save and **Ctrl+E** to export.
 
-Click the glass in a room to try a different outside view. Click the mantel, flames or logs to compare fireplace designs and firewood in the room. Choose **Play preview** to see the fire move. **Reset** restores the starting fireplace. **Cancel** discards your choices. Choose **Apply changes** to keep the edit. In **Layers**, finish with **Apply layers** as well. Press **Ctrl+S** to save the project.
+Open **All collections → Wide rooms** for 12 spacious interiors. Search for **angled** to find fireplaces seen from the side. Use the same mantel choices from either direction, including after you mirror the room. **Room mantel** returns to the original masonry.
 
-Changing wood keeps the burn schedule. For a fire sequence, the choice affects the current step. The fire recording stays on its own audio track. In a generated fireplace room, **Room mantel** reveals the original surround. Use **Décor** to try garlands and **Flame** to change the color of a simulated fire.
+Click the glass to preview a different view. Click the shelf for **Mantel**, the log bed for **Logs**, or the flames for **Fire settings** and **Fire sound**. Try a new surround, adjust intensity, flicker, sparks or smoke, and use **Listen** to audition a recording. Adjust the recording volume or mute it independently of the fire.
+
+**Play preview** plays the room with the selected fire recording. **Reset** restores the starting fireplace. **Cancel** discards your choices. Choose **Apply changes** to keep everything in one undo step. In **Layers**, finish with **Apply layers** as well. Press **Ctrl+S** to save the project.
+
+Changing wood keeps the burn schedule. In a fire sequence it changes only the current step. Adjusting the flames leaves the selected wood in place. The recording remains on its own audio track. Use **Décor** for garlands. **Flame color** is available for simulated fires. A filmed fire keeps its recorded color.
+
+**My backgrounds** on the start screen and under **Add scene** shows artwork saved on this computer by OpenAI and Gemini. Choose an image to reuse it or click a star to add it to **Favorites**. You can also choose it as a window view. Keep the original file in Embercut’s local data folder so it stays available.
 
 For the winter chamber or cabin, choose **Weather** above the viewer and **Apply in background**. Keep editing while the bottom bar shows progress. **Cancel** keeps the original view. Wait for the new picture and save again to include it. Moving or replacing the room can invalidate the pending change. Inside **Layers**, the weather edit stays in that dialog until you apply the layers.
 
-The gallery contains 54 generated scenes, two classic rooms and four animated views. Click **Scenes** or **Add scene** to add one at the end of the picture. The sliders icon on a generated scene opens a preview with more controls, including **Replace timeline**. Replacing removes current clips and markers. Leave it unchecked to append.
+The gallery contains 66 generated scenes, two classic rooms and four animated views. Click **Scenes** or **Add scene** to add one at the end of the picture. The sliders icon on a generated scene opens a preview with more controls, including **Replace timeline**. Replacing removes current clips and markers. Leave it unchecked to append.
 
 Choose **Start blank → Project → Open firelight example** for a 12-second exercise. Use **Ctrl+Shift+S** to keep an editable copy before trying a longer render.
 
@@ -71,8 +77,14 @@ Open **Layers → Preview props → Mantels**. Select **Close-up** to inspect th
 | Chestnut & brick | Shagbark hickory | Torn fibers and a knot in the split face |
 | Calacatta marble | Black cherry | Fine growth rings and cracks in the cut ends |
 | Walnut & tile | Red cedar | Shaggy bark around pale, angled splits |
+| Verdigris iris | White birch | Bronze irises and glazed lilies |
+| Gilded rococo | Black cherry | Carved scrolls and gilded shells |
+| Dragon oak | Split oak | A pair of carved dragons |
+| Deco sunburst | Shagbark hickory | Fluted brass and black marble |
+| Delft blue | White birch | Blue and white painted tiles |
+| Alhambra lace | Red cedar | A scalloped arch and patterned tiles |
 
-To change an existing fireplace, select its layer in **Layers** and use the mantel menu. In a room with built-in masonry, keep **Firebox insert** and change **Wood**. For a scheduled fire, select the wood in **Burn schedule** instead.
+To keep the room’s original masonry, choose **Room mantel** in the fireplace editor or **Firebox insert** in **Layers**. Choose **Logs** to switch wood during a scheduled burn.
 
 Choose **Glowing embers** for a bed of coals or **Keep glowing embers** to hold the warmth after a scheduled burn. In **Firelight & wind**, enable simulation and adjust **Ember glow** from 0 to 200% without changing the flame height. Try a gentle draft and watch separate pockets brighten under the ash. When a log lands, nearby coals flare briefly and reflect off the ledge. **Cool to black** lets the glow die away.
 
@@ -88,7 +100,7 @@ Open [Three wood fires](../WinterHearth/Three-Wood-Fires.ember) in the editor to
 2. Edit the six **Duration** fields in hours, minutes, seconds and milliseconds. **Smolder** sets how long the wood warms before the first flames. **Flame rise** sets how long those flames take to reach full height. Adjust **Full blaze**, **Log collapse**, **Glowing coals** and **Cooling** independently. Choose **Keep glowing embers** or **Cool to black** for the finish.
 
    Set **Smolder** to zero for an immediate rise. **Start at full blaze** transfers both opening durations to the blaze, keeping later stages in place. Clear it to restore the opening. Older projects keep their original ignition timing.
-3. Select **Flame color** and leave **Color mix** at 100% for color throughout the flame. Lower it to blend in amber. **Aurora** shifts between colors. The native renderer lights the bark, stone and smoke with the flame. Use **Firelight & wind** for room lighting and particle smoke. For a steady fire, choose any of the six woods in Layers and use its **Flame color** menu.
+3. Choose **Flame color** to match the glowing cracks, sparks and coals to the flames. Select **Smolder** or **Glowing coals** to compare colors at that stage. Lower **Color mix** to blend in natural amber. **Aurora** keeps shifting as the coals cool. For a steady fire, choose any of the six woods or **Glowing embers** in Layers and use the same **Flame color** menu.
 4. Turn on **Match fire sound to the burn** to shape the roar and crackles of a library fire recording that starts with this hearth. If there is no matching recording, **Add Quiet Hearth and match the burn** adds an editable audio clip when you apply the schedule. **Log breaks** adjusts the stereo snaps, impacts and falling fragments independently. Set it to zero for the recording alone. The recording’s mute, volume, fades and EQ apply to both.
 
    Select a phase for a still or use **Preview in 30 s** to watch and hear the whole burn. The preview changes the stage lengths while the flames move at normal speed. Editing a setting stops playback.
@@ -113,7 +125,7 @@ Open **Scenes** and search for **Glacier chalet**. Click the picture to use it i
 
 ![Glacier chalet and its window, firewood, décor and snow controls in the scene browser](scenes.png)
 
-**Frame the fireplace.** The 34 fireplace rooms have a separate fire layer. Filter for a left, center, right or angled fireplace. **Mirror room** moves the fire and garland with the room. Mirror before splitting the clip and keep the V1 camera fixed in a 16∶9 project so the layers stay aligned. The **Holiday** menu adds one of six garlands as an editable T1 image.
+**Frame the fireplace.** The 46 fireplace rooms have a separate fire layer. Filter for a left, center, right or angled fireplace. **Mirror room** moves the fire and garland with the room. Mirror before splitting the clip and keep the V1 camera fixed in a 16∶9 project so the layers stay aligned. The **Holiday** menu adds one of six garlands as an editable T1 image.
 
 **Change the view.** In a fireplace room or **Christmas Eve**, keep the original landscape, select one of 18 animated exteriors or four classic stills, or import a local PNG or JPEG. Windows in the same room share a continuous view. Try the [five-room aurora project](../WinterHearth/Aurora-Through-the-Glass.ember) to see how the glass frames the sky.
 

@@ -65,6 +65,11 @@ def loadproject(path):
         if c.get('layer') and (c['track']!='T1' or c['layer'] not in ('prop','text','image')):
             raise ValueError('Invalid scene layer.')
         if (c['track']!='T1' or c.get('layer')) and not Path(c.get('path','')).is_absolute():raise ValueError('A local media file is required.')
+        if 'room3d' in c:
+            import room_data
+            if c['track'] not in ('V1','V2'):
+                raise ValueError('A 3D shot needs a video track.')
+            room_data.validate(c['room3d'])
         if 'eq' in c:equalizer.apply(c,c['eq'])
         for song in c.get('playlist') or []:
             if isinstance(song,dict) and 'eq' in song:equalizer.apply(song,song['eq'])

@@ -335,8 +335,14 @@ def _hearth_controls(c, project):
     return data, wind({'wind': dict(strength=drift, gust=.12)}), style
 
 
+def hearth_skew(c):
+    # Scene perspective is measured across the opening, which occupies
+    # the middle 44% of each square surround, log and flame plate.
+    return number(c.get('skew'), 0, -.12, .12) / .44
+
+
 def _scene(c, start, live, size, style, playback=False):
-    skew = number(c.get('skew'), 0, -.12, .12)/.44 if c['prop'] == 'inset' else 0
+    skew = hearth_skew(c) if c['prop'] in behavior.HEARTHS else 0
     burn = c.get('burn') or {}
     times = behavior.burn_times(burn)[1:] if burn else [0]*5
     events = behavior.break_events(burn) if burn else []

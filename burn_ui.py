@@ -35,7 +35,7 @@ def flame_picker(clip):
     field = style.combo([])
     field.setAccessibleName('Flame color')
     field.setIconSize(QSize(36, 16))
-    field.setToolTip('Colors the flame and its reflections. Aurora shifts slowly between violet and turquoise.')
+    field.setToolTip('Colors the flames, glowing wood and coals. Aurora shifts slowly between violet and turquoise.')
     for key, (title, edge, core) in behavior.FLAMES.items():
         swatch = QPixmap(72, 32)
         swatch.fill(Qt.transparent)
@@ -316,8 +316,8 @@ class BurnDialog(QDialog):
         self.length = max(0., number(clip.get('duration'), 3600.))
         self.initial = clip.get('burn') if isinstance(clip.get('burn'), dict) else {}
         base = getattr(parent, 'base', project.get('clips', []))
-        self.bed = next((c for c in base if c.get('bed') and abs(c['start']-self.start)<.04
-                         and Path(c['path']).parent.resolve() == (behavior.LIB/'recordings').resolve()), None)
+        from fire_editor import matching_bed
+        self.bed = matching_bed(base + getattr(parent, 'layers', []), clip)
         self.wood = self.initial.get('wood', behavior.fire_state(clip, clip.get('wood', 'default')))
         if self.wood not in WOODS:
             self.wood = 'oak'
@@ -408,11 +408,11 @@ class BurnDialog(QDialog):
         row, bar = style.box(True)
         bar.addWidget(style.label('Flame color', 'muted'))
         self.flame_color = flame_picker(clip)
-        self.flame_color.currentIndexChanged.connect(lambda: self.select_stage('blaze'))
+        self.flame_color.currentIndexChanged.connect(self.refresh)
         bar.addWidget(self.flame_color, 1)
         form.addWidget(row)
         self.color_strength, self.color_label = self.slider(form, 'Color mix', 'color_strength', 0, 100, 1.)
-        self.color_strength.setToolTip('At 100% the selected color fills the flame. Lower the mix to blend in natural amber.')
+        self.color_strength.setToolTip('Lower the mix to blend natural amber into the flames and embers.')
         self.intensity, self.flame_label = self.slider(form, 'Flame level', 'intensity', 10, 150, 1.)
         row, bar = style.box(True)
         bar.addWidget(style.label('Smoke'))
@@ -593,6 +593,8 @@ class BurnDialog(QDialog):
         clips = [clip]
         bed = self.bed or self.new_bed(30)
         if bed:
+            if bed.get('fire_id'):
+                clip['fire_id'] = bed['fire_id']
             clips.append(dict(bed, start=0, duration=30, fade=min(.25, bed.get('fade', 0))))
         preview = dict(width=384, height=324, fps=24, clips=clips, wind=air, mix=self.mix)
         self.player.play(util.mixed(preview), 0)

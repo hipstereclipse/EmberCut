@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QDialog, QFileDial
 
 import media_runtime
 import scenery
+import backgrounds
 import style
 import util
 import window_view
@@ -52,7 +53,7 @@ def room_for(clip):
 
 
 def _custom(path):
-    file = Path(path)
+    file = Path(backgrounds.prepare_window(path))
     if not file.is_absolute() or not file.is_file() or file.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
         raise ValueError('Choose an available local PNG or JPEG for the window.')
     reader = QImageReader(str(file))
@@ -280,7 +281,7 @@ class _Tile(QAbstractButton):
             rect.moveCenter(cover.center())
             style.icon('import', style.ACCENT, 24).paint(p, rect.toRect())
         label = border.adjusted(5, border.height()-27, -5, 0)
-        p.setPen(QColor('#ffb487' if self.isChecked() else '#edeef2'))
+        p.setPen(QColor(style.ACCENT if self.isChecked() else style.INK))
         p.drawText(label, Qt.AlignCenter, self.fontMetrics().elidedText(self.text(), Qt.ElideRight, int(label.width())))
         p.restore()
         color = style.ACCENT if self.isChecked() else '#bcc1cd' if self.underMouse() or self.hasFocus() else '#343740'
@@ -337,6 +338,12 @@ class WeatherDialog(QDialog):
         if not isinstance(self.weather, str) or self.weather not in WEATHER:
             self.weather = DEFAULTS['weather']
         self.custom = current.get('custom') if isinstance(current.get('custom'), str) else ''
+        self.generated = backgrounds.window_images()
+        self.galleries = dict(GALLERIES)
+        paths = list(self.generated)
+        for index in range(0, len(paths), 6):
+            name = backgrounds.GROUP + (f' · {index//6+1}' if index else '')
+            self.galleries[name] = paths[index:index+6]
         self.preview_job = self.job = None
         self.closed = False
         self.ticket = 0
@@ -395,9 +402,9 @@ class WeatherDialog(QDialog):
             button.setIconSize(QSize(26, 26))
             button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             button.setCheckable(True)
-            button.setStyleSheet('QToolButton{background:#292c33;padding:4px;border:1px solid transparent;}'
-                                 'QToolButton:hover{background:#353941;}'
-                                 'QToolButton:checked{background:#47312a;color:#ffb68a;border-color:#e58c56;}')
+            button.setStyleSheet('QToolButton{background:#26292e;padding:4px;border:1px solid transparent;}'
+                                 'QToolButton:hover{background:#313439;}'
+                                 'QToolButton:checked{background:#3b3127;color:#f2d1a8;border-color:#ac875f;}')
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
             button.setMinimumHeight(53)
             button.setMaximumHeight(70)
@@ -457,11 +464,12 @@ class WeatherDialog(QDialog):
         stack.addWidget(self.detail)
         titles, row = style.box(True)
         row.addWidget(style.label('OUTSIDE VIEW', 'section'))
-        self.collection = style.combo(list(GALLERIES))
+        self.collection = style.combo(list(self.galleries))
         self.collection.setAccessibleName('Outside view collection')
-        self.collection.setToolTip('Choose classic clips, a landscape photo or your own image')
+        self.collection.setToolTip('Browse landscapes, saved backgrounds or your own image')
         self.collection.setFixedWidth(224)
-        self.collection.currentTextChanged.connect(lambda name: self.set_view(GALLERIES[name][0]))
+        self.collection.setVisible(len(self.galleries) > 1)
+        self.collection.currentTextChanged.connect(lambda name: self.set_view(self.galleries[name][0]))
         row.addWidget(self.collection)
         self.caption = style.label('', 'muted')
         self.caption.setTextFormat(Qt.PlainText)
@@ -474,7 +482,7 @@ class WeatherDialog(QDialog):
         self.gallery, gallery = style.box(True, gap=8)
         self.tiles = {}
         self.gallery_group = QButtonGroup(self)
-        for key, name in VIEWS.items():
+        for key, name in {**VIEWS, **self.generated}.items():
             tile = _Tile(name)
             tile.clicked.connect(lambda checked, k=key: self.set_view(k))
             self.gallery_group.addButton(tile)
@@ -516,7 +524,8 @@ class WeatherDialog(QDialog):
         def load(job):
             if job.cancel:
                 return QImage()
-            return _thumbnail(path, Path(path).stat().st_mtime_ns)
+            source = backgrounds.window_source(path)
+            return _thumbnail(source, source.stat().st_mtime_ns)
 
         def show(image):
             if self.closed or tile.job is not job:
@@ -544,31 +553,34 @@ class WeatherDialog(QDialog):
 
     def update_custom(self):
         tile = self.tiles['custom']
-        if self.custom:
+        if self.custom and self.custom not in self.generated:
             self.load_tile('custom', self.custom)
         tile.setToolTip('Choose a local PNG or JPEG. Click the selected image again to replace it.')
         tile.update()
 
     def show_gallery(self):
         """Keep the current choice visible and load thumbnails only as needed."""
-        name = next(name for name, keys in GALLERIES.items() if self.view in keys)
+        active = self.custom if self.view == 'custom' and self.custom in self.generated else self.view
+        name = next(name for name, keys in self.galleries.items() if active in keys)
         self.collection.blockSignals(True)
         self.collection.setCurrentText(name)
         self.collection.blockSignals(False)
         for key, tile in self.tiles.items():
-            visible = key in GALLERIES[name]
+            visible = key in self.galleries[name]
             if visible and tile.image.isNull() and not tile.job and key not in ('original', 'custom'):
                 # The scene browser ships small JPEG posters. Avoid decoding
                 # the full PNG landscape just to display a 140 px tile.
                 poster = scenery.ART / 'posters' / (key+'.jpg')
-                if key in PHOTOS and poster.is_file():
+                if key in self.generated:
+                    self.load_tile(key, key)
+                elif key in PHOTOS and poster.is_file():
                     tile.image = _thumbnail(poster, poster.stat().st_mtime_ns)
                 else:
                     source = PHOTOS[key].path if key in PHOTOS else util.LIB / 'views' / f'{key}.png'
                     self.load_tile(key, source)
-                tile.setToolTip(VIEWS[key])
+                tile.setToolTip(self.generated.get(key) or VIEWS[key])
             tile.setVisible(visible)
-        self.tiles[self.view].setChecked(True)
+        self.tiles[active].setChecked(True)
 
     def set_room(self, key):
         if self.room == key:
@@ -578,16 +590,20 @@ class WeatherDialog(QDialog):
         self.schedule(now=True)
 
     def set_view(self, key):
-        if key == 'custom' and (self.view == key or not self.custom or not Path(self.custom).is_file()):
+        if key in self.generated:
+            # Persist as a normal local-image view, compatible with old projects.
+            self.custom, key = key, 'custom'
+        elif key == 'custom' and (self.view == key or not self.custom or self.custom in self.generated
+                                  or not Path(self.custom).is_file()):
             path = QFileDialog.getOpenFileName(self, 'View outside the window', '',
                                                'Landscape images (*.png *.jpg *.jpeg *.PNG *.JPG *.JPEG)')[0]
             if not path:
-                self.tiles[self.view].setChecked(True)
+                self.show_gallery()
                 return
             try:
                 self.custom = _custom(str(Path(path).resolve()))
             except ValueError as error:
-                self.tiles[self.view].setChecked(True)
+                self.show_gallery()
                 self.note(str(error), True)
                 return
             self.update_custom()
@@ -636,7 +652,9 @@ class WeatherDialog(QDialog):
         self.aurora_strength.setEnabled(self.aurora.currentIndex() > 0)
         self.aurora_slider.setEnabled(self.aurora.currentIndex() > 0)
         label = Path(self.custom).name if self.view == 'custom' else VIEWS[self.view]
-        if self.view == 'custom':
+        if self.view == 'custom' and self.custom in self.generated:
+            label = self.generated[self.custom]
+        elif self.view == 'custom':
             label += '   ·   Click the image again to replace it'
         elif self.view in PHOTOS:
             label += '   ·   Still photo'

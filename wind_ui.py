@@ -91,9 +91,9 @@ class _Curve(QWidget):
         fill.lineTo(self.point(e.duration, 0))
         fill.lineTo(self.point(0, 0))
         shade = QLinearGradient(r.topLeft(), r.bottomLeft())
-        shade.setColorAt(0, QColor('#70fc975e'))
-        shade.setColorAt(.5, QColor('#14fc975e'))
-        shade.setColorAt(1, QColor('#70fc975e'))
+        shade.setColorAt(0, QColor('#70e8c495'))
+        shade.setColorAt(.5, QColor('#14e8c495'))
+        shade.setColorAt(1, QColor('#70e8c495'))
         p.fillPath(fill, shade)
         if e.data['gust']:
             half = e.data['gust']*r.height()/2
@@ -107,7 +107,7 @@ class _Curve(QWidget):
         cursor = self.point(e.seconds, e.strength)
         p.setPen(QPen(QColor('#d9deeb'), 1))
         p.drawLine(QPointF(cursor.x(), r.top()-5), QPointF(cursor.x(), r.bottom()+5))
-        p.setBrush(QColor('#ffd2b8'))
+        p.setBrush(QColor('#f2d1a8'))
         p.setPen(QPen(QColor('#221b19'), 1.5))
         for pt in points:
             p.drawEllipse(pt, 4, 4)

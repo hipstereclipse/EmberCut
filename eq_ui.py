@@ -21,9 +21,9 @@ class Band(QSlider):
         self.setMinimumHeight(126)
         self.setFixedWidth(50)
         self.setStyleSheet("""
-            QSlider::groove:vertical {width:4px; background:#3a3e47; border-radius:2px}
-            QSlider::handle:vertical {height:12px; margin:0 -11px; border-radius:4px; background:#edeef2}
-            QSlider::handle:vertical:hover,QSlider::handle:vertical:focus {background:#ffae80}
+            QSlider::groove:vertical {width:4px; background:#414349; border-radius:2px}
+            QSlider::handle:vertical {height:12px; margin:0 -11px; border-radius:4px; background:#f4eee4}
+            QSlider::handle:vertical:hover,QSlider::handle:vertical:focus {background:#e8c495}
         """)
 
     def paintEvent(self,event):

@@ -15,10 +15,15 @@ import transitions
 
 def row(layout,title,ctrl):
     w,b=box(True)
-    b.addWidget(label(title,'muted'))
-    b.addStretch()
-    if not isinstance(ctrl,QPushButton):ctrl.setMinimumWidth(max(107,ctrl.minimumWidth()))
-    b.addWidget(ctrl)
+    caption=label(title,'muted')
+    b.addWidget(caption)
+    if isinstance(ctrl,QComboBox) and ctrl.minimumWidth()!=ctrl.maximumWidth():
+        caption.setMinimumWidth(59)
+        b.addWidget(ctrl,1)
+    else:
+        b.addStretch()
+        if not isinstance(ctrl,QPushButton):ctrl.setMinimumWidth(max(107,ctrl.minimumWidth()))
+        b.addWidget(ctrl)
     layout.addWidget(w)
     return ctrl
 
@@ -30,7 +35,7 @@ def slider(layout,title,val,a,b,fn,suffix='%',scale=100):
     s=QSlider(Qt.Horizontal)
     s.setRange(round(a*scale),round(b*scale))
     s.setValue(round(val*scale))
-    text=label(f'{s.value()}{suffix}')
+    text=label(f'{s.value()}{suffix}','measure')
     text.setFixedWidth(46);text.setAlignment(Qt.AlignRight|Qt.AlignVCenter)
     bar.addWidget(s,1);bar.addWidget(text)
     s.valueChanged.connect(lambda x:text.setText(f'{x}{suffix}'))
@@ -71,10 +76,11 @@ class Inspector(QWidget):
         super().__init__()
         self.setMinimumWidth(243)
         self.setObjectName('panel')
+        self.setAttribute(Qt.WA_StyledBackground)
         l=QVBoxLayout(self)
         l.setContentsMargins(12,10,10,10);l.setSpacing(9)
         header,b=box(True)
-        self.tab=button('Inspector',lambda:self.open(False),'tab','tune')
+        self.tab=button('Inspector',lambda:self.open(False),'tab','controls')
         self.mix=button('Mixer',lambda:self.open(True),'tab','sound')
         group=QButtonGroup(self)
         for btn in [self.tab,self.mix]:
@@ -209,7 +215,9 @@ class Inspector(QWidget):
     def clip(self,c,l):
         k=c['track'];video=k[0]=='V';title=k=='T1'
         titlebar,b=box(True,gap=8)
-        b.addWidget(label(k,'badge'))
+        badge=label(k,'badge')
+        badge.setStyleSheet('color:'+TRACK_COLORS[k[0]]+';')
+        b.addWidget(badge)
         b.addWidget(clip_title(c),1)
         l.addWidget(titlebar)
         def numeric(key,text,low,high,default=0,step=.1,digits=2,suffix=' s'):
@@ -255,7 +263,8 @@ class Inspector(QWidget):
                 if group:
                     choices=[r for r in choices if r['group']==group]
                     pick=combo([r['name'] for r in choices],c['name'])
-                    pick.setMinimumWidth(135)
+                    pick.setMinimumWidth(112)
+                    pick.setToolTip(c['name'])
                     row(l,group,pick)
                     if hasattr(self.window(),'monitor'):
                         from prop_preview import MenuPreview
@@ -267,8 +276,8 @@ class Inspector(QWidget):
                     l.addWidget(button('Firelight && wind…',lambda:self.command.emit('firelight'),'ai','Wind',
                                        tip='Preview flame, room lighting, smoke and shared wind'))
                 if group=='Fireplace':
-                    l.addWidget(button('Mantel && fire…',lambda:self.command.emit('hearth'),'ai','Fire',
-                                       tip='Preview fireplace designs, logs and embers in the scene'))
+                    l.addWidget(button('Mantel, fire && sound…',lambda:self.command.emit('hearth'),'ai','Fire',
+                                       tip='Preview mantel designs, flames, sound and logs in this room'))
                     l.addWidget(button('Burn schedule…',lambda:self.command.emit('burn'),'','Fire'))
             if flight.enabled(c):
                 l.addWidget(button('Flight && timing…',lambda:self.command.emit('flight'),'ai','spark',
@@ -298,6 +307,9 @@ class Inspector(QWidget):
             row(l,'Color',button(col,pick))
         if c.get('playlist'):l.addWidget(button('Edit music queue',lambda:self.command.emit('queue'),'ai','Music'))
         if video:
+            if c.get('room3d'):
+                l.addWidget(button('Edit 3D room',lambda:self.command.emit('room3d'),'ai','layers',
+                                   tip='Edit the floor plan, furniture, lighting and camera'))
             from weather import room_for
             scene = scenery.spec_for(c)
             if scene:
@@ -352,17 +364,21 @@ class FormatDialog(QDialog):
         l=QVBoxLayout(self);l.setSpacing(13);l.setContentsMargins(23,22,23,22)
         l.addWidget(label('Export video' if export else 'Project settings','head'))
         self.name=QLineEdit(p['title'])
+        self.name.setAccessibleName('Project name')
+        self.name.setPlaceholderText('Project name')
         l.addWidget(self.name)
         self.shape=combo(list(FORMATS),next((k for k,v in FORMATS.items() if v==(p['width'],p['height'])),None))
         self.shape.setFixedWidth(225)
         row(l,'Format',self.shape)
         self.rate=combo(['24','25','30','50','60'],str(p['fps']))
+        self.rate.setFixedWidth(225)
         row(l,'Frames per second',self.rate)
         self.quality=combo(['Draft','High','Master'],p.get('quality','High'))
         if export:
+            self.quality.setFixedWidth(225)
             row(l,'Quality',self.quality)
             self.repeat=combo(['Timeline only','30 minutes','1 hour','2 hours','3 hours','4 hours','6 hours','8 hours','10 hours','12 hours','Custom length'])
-            self.repeat.setMinimumWidth(189)
+            self.repeat.setFixedWidth(225)
             row(l,'Repeat to',self.repeat)
             self.custom=spin(1,43200,3600,1,0,' seconds');self.custom.hide()
             self.repeat.currentIndexChanged.connect(lambda i:self.custom.setVisible(i==10))
@@ -384,8 +400,8 @@ class FormatDialog(QDialog):
             l.addWidget(self.tags)
         self.export=export
         f,b=box(True)
-        b.addStretch();b.addWidget(button('Cancel',self.reject))
-        self.run=button('Choose destination…' if export else 'Apply',self.submit,'accent')
+        b.addStretch();b.addWidget(button('Cancel',self.reject,'flat'))
+        self.run=button('Choose destination…' if export else 'Apply',self.submit,'accent','folder' if export else None)
         b.addWidget(self.run);l.addWidget(f)
     def reject(self):
         if self.job:self.job.cancel=True;return
