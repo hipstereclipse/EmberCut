@@ -257,6 +257,7 @@ class Hearth(QWidget):
             prop = 'stone'
         self.prop = prop
         self.frame = None
+        self.clock = None
         self.stage = 'blaze'
         self.schedule = {}
 
@@ -264,7 +265,7 @@ class Hearth(QWidget):
     def normal(self):
         """Show the underlying loop when the schedule is disabled."""
         loop = dict(self.clip or {}, prop=self.prop, path=str(props.asset(self.prop)), burn={})
-        image = firelight.poster(loop, 0, {'wind': self.wind})
+        image = firelight.poster(loop, self.clock or 0, {'wind': self.wind})
         if image is not None:
             return image
         image = QImage(960, 960, QImage.Format_ARGB32_Premultiplied)
@@ -294,6 +295,8 @@ class Hearth(QWidget):
                                size.width(),size.height()), self.frame)
         elif not c:
             p.drawImage(rect, self.normal)
+        elif self.clock is not None:
+            draw_fire(p, rect, self.prop, c, self.clock, self.clip, {'wind': self.wind})
         else:
             index = list(PHASES).index(self.stage)
             # Use a representative frame, or the actual ending for Cooling.
@@ -305,19 +308,29 @@ class Hearth(QWidget):
 
 
 class BurnDialog(QDialog):
-    def __init__(self, parent, clip):
+    def __init__(self, parent, clip, *, room=False):
         super().__init__(parent)
+        self.room = room
         self.burn = {}
         self.simulation = firelight.settings(clip)
-        project = getattr(parent, 'project', {})
+        project = getattr(parent, 'p', {}) if room else getattr(parent, 'project', {})
         self.wind = firelight.wind(project)
-        self.mix = project.get('mix', {})
+        self.mix = {} if room else project.get('mix', {})
         self.start = max(0., number(clip.get('start'), 0))
         self.length = max(0., number(clip.get('duration'), 3600.))
         self.initial = clip.get('burn') if isinstance(clip.get('burn'), dict) else {}
-        base = getattr(parent, 'base', project.get('clips', []))
-        from fire_editor import matching_bed
-        self.bed = matching_bed(base + getattr(parent, 'layers', []), clip)
+        if room:
+            # All cameras share a source clock. Fit through this shot's out
+            # point without resetting the burn at a camera cut or trim.
+            self.source_in = clip.get('offset', 0)
+            self.speed = clip.get('speed', 1)
+            self.length = self.source_in + self.length * self.speed
+            self.bed = dict(track='A1', path=str(behavior.LIB/'recordings'/'quiet-hearth.flac'),
+                            name='Quiet Hearth', bed=True, start=0, duration=self.length, fade=.04)
+        else:
+            base = getattr(parent, 'base', project.get('clips', []))
+            from fire_editor import matching_bed
+            self.bed = matching_bed(base + getattr(parent, 'layers', []), clip)
         self.wood = self.initial.get('wood', behavior.fire_state(clip, clip.get('wood', 'default')))
         if self.wood not in WOODS:
             self.wood = 'oak'
@@ -411,7 +424,8 @@ class BurnDialog(QDialog):
         self.flame_color.currentIndexChanged.connect(self.refresh)
         bar.addWidget(self.flame_color, 1)
         form.addWidget(row)
-        self.color_strength, self.color_label = self.slider(form, 'Color mix', 'color_strength', 0, 100, 1.)
+        self.color_strength, self.color_label = self.slider(form, 'Color mix', 'color_strength', 0, 100,
+                                                           clip.get('color_strength', 1.) if self.room else 1.)
         self.color_strength.setToolTip('Lower the mix to blend natural amber into the flames and embers.')
         self.intensity, self.flame_label = self.slider(form, 'Flame level', 'intensity', 10, 150, 1.)
         row, bar = style.box(True)
@@ -419,7 +433,7 @@ class BurnDialog(QDialog):
         self.smoke = style.combo([])
         for name, title in SMOKE.items():
             self.smoke.addItem(title, name)
-        self.smoke.setCurrentIndex(max(0, self.smoke.findData(self.initial.get('smoke', 'wisp'))))
+        self.smoke.setCurrentIndex(max(0, self.smoke.findData(self.initial.get('smoke', 'none' if self.room else 'wisp'))))
         self.smoke.currentIndexChanged.connect(self.refresh)
         bar.addWidget(self.smoke, 1)
         form.addWidget(row)
@@ -427,7 +441,8 @@ class BurnDialog(QDialog):
         if self.simulation['enabled']:
             row.hide()
             self.density.parentWidget().hide()
-            tip = style.label('Particle smoke is controlled in Firelight & wind.', 'hint')
+            tip = style.label('Phase times follow the room across camera cuts.' if self.room else
+                              'Particle smoke is controlled in Firelight & wind.', 'hint')
             tip.setWordWrap(True)
             form.addWidget(tip)
         else:
@@ -476,6 +491,9 @@ class BurnDialog(QDialog):
         self.fit = style.button('Fit clip', lambda: self.scale(self.length),
                                 tip='Scale every phase to fit this fireplace clip')
         self.fit.setEnabled(self.length >= 5)
+        if self.room:
+            self.fit.setEnabled(5 <= self.length <= MAXIMUM)
+            self.fit.setToolTip('Fit the burn from room time zero to the end of this shot.')
         bar.addWidget(self.fit)
         form.addWidget(row)
         row, bar = style.box(True)
@@ -541,7 +559,9 @@ class BurnDialog(QDialog):
         bar.addWidget(self.end, 1)
         form.addWidget(row)
         self.extend = QCheckBox('Extend the clip and timeline to finish the burn')
-        self.extend.setChecked(bool(self.initial.get('extend', True)))
+        self.extend.setChecked(not self.room and bool(self.initial.get('extend', True)))
+        if self.room:
+            self.extend.hide()
         self.extend.toggled.connect(self.refresh)
         form.addWidget(self.extend)
         row, bar = style.box(True)
@@ -589,7 +609,8 @@ class BurnDialog(QDialog):
         air = dict(self.wind)
         if self.simulation['enabled']:
             clip['firelight'] = self.simulation
-            air['keys'] = [[(t-self.start)*30/self.preview_duration, v] for t,v in air['keys']]
+            speed, offset = (self.speed, self.source_in) if self.room else (1, 0)
+            air['keys'] = [[((t-self.start)*speed+offset)*30/self.preview_duration, v] for t,v in air['keys']]
         clips = [clip]
         bed = self.bed or self.new_bed(30)
         if bed:
@@ -746,6 +767,13 @@ class BurnDialog(QDialog):
         elif total > MAXIMUM:
             error = True
             message = f'The phases total {_stamp(total)}. Reduce a duration or choose a preset of 12 hours or less.'
+        elif self.room:
+            message = f'Room time   {_stamp(self.source_in)} – {_stamp(self.length)}.   '
+            if total > self.length + .0005:
+                message += f'This shot ends {_stamp(total-self.length)} before the burn finishes.'
+            else:
+                ending = 'glowing embers' if self.end.currentData() == 'embers' else 'a dark hearth'
+                message += f'The burn ends at {_stamp(total)} with {ending}.'
         elif self.extend.isChecked() and self.start + total > MAXIMUM + .0005:
             error = True
             message = (f'This fire begins at {_stamp(self.start)}. At most {_stamp(max(0, MAXIMUM-self.start))} '

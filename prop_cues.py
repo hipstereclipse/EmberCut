@@ -5,58 +5,29 @@ speed change or split therefore needs no special cue edits. The timeline and
 the editor display project time. Only the editor needs Qt.
 """
 try:
-    from . import behavior
+    from . import animation_cues, behavior
     from .atelier import enabled
 except ImportError:
-    import behavior
+    import animation_cues, behavior
     from atelier import enabled
 
-MAX_CUES = 256
-CYCLE = 6.
-_EPS = 1e-7
+MAX_CUES = animation_cues.MAX_CUES
+CYCLE = animation_cues.CYCLE
+project_time = animation_cues.project_time
 
 
 def cues(clip):
-    """Validate the score without changing or discarding cues beyond a trim."""
-    raw = clip.get('cues')
-    if not raw or not isinstance(raw, list) or not enabled(clip):
+    if not clip.get('cues') or not enabled(clip):
         return []
-    states = behavior.states(clip)
-    result = []
-    for row in raw[:MAX_CUES]:
-        if not isinstance(row, dict):
-            continue
-        state, start, duration = (row.get(k) for k in ('state', 'start', 'duration'))
-        if not isinstance(state, str) or state not in states:
-            continue
-        # A 12-hour timeline may start part-way into a 2× layer. Compare
-        # before converting to float, including for enormous JSON integers.
-        if (type(start) in (int, float) and 0 <= start <= 43200 * 4
-                and type(duration) in (int, float) and 0 < duration <= 43200 * 2):
-            result.append(dict(state=state, start=float(start), duration=float(duration)))
-    return sorted(result, key=lambda row: row['start'])
+    return animation_cues.valid_rows(clip['cues'], behavior.states(clip))
 
 
 def active(clip, source_seconds):
-    """The most recently started active cue wins. Earlier cues can resume."""
-    t = source_seconds + _EPS
-    return next((row for row in reversed(cues(clip))
-                 if row['start'] <= t < row['start'] + row['duration']), None)
-
-
-def project_time(clip, row):
-    return clip['start'] + (row['start'] - clip.get('offset', 0)) / clip.get('speed', 1)
+    return animation_cues.active_row(cues(clip), source_seconds)
 
 
 def sections(clip):
-    """Yield visible project-time intervals and the original cue for editing."""
-    end = clip['start'] + clip['duration']
-    for row in cues(clip):
-        t = project_time(clip, row)
-        a = max(t, clip['start'])
-        b = min(end, t + row['duration'] / clip.get('speed', 1))
-        if b > a + _EPS:
-            yield a, b, row
+    return animation_cues.visible_sections(clip, cues(clip))
 
 
 def trigger(clip, seconds, state):
@@ -66,11 +37,7 @@ def trigger(clip, seconds, state):
     if not clip['start'] <= seconds < clip['start'] + clip['duration']:
         raise ValueError('Move the playhead inside the selected object clip.')
     start = behavior.time_in(clip, seconds)
-    rows = [r for r in cues(clip) if abs(r['start'] - start) > _EPS]
-    if len(rows) >= MAX_CUES:
-        raise ValueError(f'This object already has {MAX_CUES} cues. Remove a cue to add another.')
-    rows.append(dict(state=state, start=start, duration=CYCLE))
-    return sorted(rows, key=lambda row: row['start'])
+    return animation_cues.trigger(cues(clip), start, state, CYCLE)
 
 
 def edit(parent, clip, seconds, fps=24, *, selected_start=None):

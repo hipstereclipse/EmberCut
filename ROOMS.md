@@ -40,6 +40,18 @@ Start with **The observatory** and switch to **Orion over the peaks** for a wide
 
 Choose **Hurricane**, **Blizzard**, **Falling leaves**, **Cherry blossoms** or **Fireflies** under **Weather** and enable **Animate weather** for a repeating six-second effect. Set **Intensity** to zero to clear the effect. Weather can move independently of the sky. The room, furniture and window frames mask both effects.
 
+## Set the fire and time a 3D shot
+
+1. Select a **Marble hearth** or **Wood stove**. Set its output above zero and frame the whole firebox from the front. Check **Animate visible fire with sound**. The camera needs a clear view of the log bed.
+2. Open **Wood & flame color…** for that fire. Choose oak, birch, pine, hickory, cherry or cedar, pick a flame color and adjust its mix. You can also leave embers or an unlit grate.
+3. For a changing fire, open **Burn schedule…**. Fit the burn to the shot or set the time for smoldering, ignition, full flame, collapse, coals and cooling. Pick the final state and scrub through the stages. Each hearth has its own settings. The largest visible burning hearth drives the shared crackle track.
+4. Select an animal or plant and open **Schedule cues…**. Set the action, start and duration. Use **Hold still** as its usual action if it should move only on cue. The latest active cue takes priority. The previous action resumes when the cue ends.
+5. Use **Play 3D motion** in Camera view to check timing. With **All cameras**, the burn and scheduled actions continue across the camera cuts. After adding the shots to the timeline, you can edit each shot separately.
+
+On the timeline, select a 3D shot to use the Inspector or right-click it for fire settings and cues. Move the playhead inside the shot and choose **Trigger at playhead** to start an action there. Double-click an amber cue bar to change it. **Jump to fire stage** and **Jump to next cue** help you review long edits.
+
+Changing a model action refreshes that shot at its saved render quality. The first fire edit on an older shot may also need a render. Later wood, color and timing changes on a visible fire use the existing room image. Save the project to keep the editable settings.
+
 ## Place 3D animals and plants
 
 Open **Pets & wildlife** in the starter gallery for four editable rooms. Try **The warmest spot** for a tabby by the fire, **Sunday snooze** for a retriever in the sun, **Under the maple** for a fox in autumn grass or **Orchard at first light** for a doe under a flowering cherry. Each has three camera angles and suggested music. **Start blank** is always available.
@@ -96,7 +108,7 @@ Cycles uses the CPU by default. Set `EMBERCUT_CYCLES_DEVICE` to a supported back
 1. In **Floor plan**, drag a numbered camera and its blue target. In **Camera**, drag to look around and scroll to change focal length. Use **Aim camera here** on a selected object or shelf and set **Aperture** to focus on the target in Cycles. Smaller f-numbers give shallower focus. Use **Add camera** for another angle.
 2. In **Light**, adjust room fill, window sky, sun direction and exposure. Select a window or lamp in **Object** to tune its output. Check the opening frame with **Render preview**. In **Camera**, adjust **Look** and **Strength** directly on the preview. Click the image to resume editing.
 3. Use **Save room** to save an editable `.emberroom`. Press **Ctrl+O** inside the builder to reopen it.
-4. Under **Timeline output**, choose quality, **Active shot** or **All cameras**, and seconds per shot. **Add to timeline** renders stills or clips with visible motion. The sky advances for the entire duration and continues across cuts in **All cameras**. Cycles reuses the same geometry for each uncached angle. Embercut keeps the last four previews while the builder stays open. **Animate visible fire with sound** adds a repeating flame and crackle to suitable shots. Frame a lit **Marble hearth** head-on with the firebox fully visible.
+4. Under **Timeline output**, choose quality, **Active shot** or **All cameras**, and seconds per shot. **Add to timeline** renders stills or clips with visible motion. The sky advances for the entire duration and continues across cuts in **All cameras**. Cycles reuses the same geometry for each uncached angle. Embercut keeps the last four previews while the builder stays open. Use **Animate visible fire with sound** for the editable hearths and stoves described above.
 5. Double-click a room shot on the timeline or select it and choose **Edit 3D room → Update shot** to revise just that clip. Add motion, titles and audio in the editor. Save the `.ember` project with **Ctrl+S** and export an MP4 with **Ctrl+E**.
 
 ## Files and credits

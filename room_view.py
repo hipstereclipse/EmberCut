@@ -982,6 +982,8 @@ def draw(room, view, mode, selected=-1, focus=None, cache=None, motion=False, tr
     perimeter=room_curves.boundary(room)
     budget=800000
     current = {}
+    # The sky has its own offset. Only the actors follow the room cue clock.
+    pose_time=elapsed+room.get('cue_offset',0.)
     for idx,obj in enumerate(room['objects']):
         if focus is not None and idx!=focus and obj.get('support',[-1])[0] not in visible:
             continue
@@ -1004,12 +1006,12 @@ def draw(room, view, mode, selected=-1, focus=None, cache=None, motion=False, tr
         if budget<=0 and idx!=selected and idx!=focus and obj['kind'] not in room_life.MODELS:
             proxy=dict(obj,kind='glb',path='')
             mesh=furniture(proxy,idx)
-        elif old and old[0]==obj and old[3]==fine and (not room_life.moving(obj) or old[2]==elapsed):
+        elif old and old[0]==obj and old[3]==fine and (not room_life.moving(obj) or old[2]==pose_time):
             mesh=old[1]
         else:
-            mesh=furniture(obj,idx,elapsed,fine) if elapsed or fine else furniture(obj,idx)
+            mesh=furniture(obj,idx,pose_time,fine) if pose_time or fine else furniture(obj,idx)
         if budget>0:
-            current[idx]=old if old and mesh is old[1] else (deepcopy(obj),mesh,elapsed,fine)
+            current[idx]=old if old and mesh is old[1] else (deepcopy(obj),mesh,pose_time,fine)
         budget-=len(mesh)
         items.append(mesh)
     if cache is not None:

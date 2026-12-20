@@ -51,6 +51,9 @@ def slider(layout,title,val,a,b,fn,suffix='%',scale=100):
 def has_audio(clip, media=None):
     if clip['track'].startswith('A'):return True
     if not clip['track'].startswith('V'):return False
+    if clip.get('room_fires'):
+        import room_fire
+        return room_fire.sound(clip) is not None
     if media is not None:
         # Missing media remains mixable. Unknown videos appear once probed.
         path=clip['path']
@@ -76,6 +79,8 @@ class Inspector(QWidget):
     mixer=Signal(str,str,object)
     clipAudio=Signal(str,object,int)
     eqRequested=Signal(int)
+    roomCue=Signal(int)
+    roomFire=Signal(int,bool)
     def __init__(self):
         super().__init__()
         self.setMinimumWidth(243)
@@ -334,6 +339,24 @@ class Inspector(QWidget):
             if c.get('room3d'):
                 l.addWidget(button('Edit 3D room',lambda:self.command.emit('room3d'),'ai','layers',
                                    tip='Edit the floor plan, furniture, lighting and camera'))
+                import room_cues, room_timeline
+                def target(label_text, items):
+                    if len(items)==1:
+                        return lambda: items[0][0]
+                    selector = combo([f"{i+1} · {obj['name']}" for i, obj in items])
+                    selector.setAccessibleName(label_text)
+                    row(l, label_text, selector)
+                    return lambda: items[selector.currentIndex()][0]
+                fires = list(room_timeline.hearths(c))
+                if fires:
+                    hearth = target('Hearth', fires)
+                    l.addWidget(button('Wood && flame color…',lambda:self.roomFire.emit(hearth(),False),'ai','Fire'))
+                    l.addWidget(button('Burn schedule…',lambda:self.roomFire.emit(hearth(),True),'','Fire'))
+                models = list(room_cues.models(c))
+                if models:
+                    model = target('Model', models)
+                    l.addWidget(button('Schedule cues…',lambda:self.roomCue.emit(model()),'ai','marker',
+                                       tip='Trigger a 3D animal or plant animation at a timeline position'))
             from weather import room_for
             scene = scenery.spec_for(c)
             if scene:
@@ -499,7 +522,8 @@ class FormatDialog(QDialog):
             self.repeat.currentIndexChanged.connect(self.update_summary)
             self.custom.valueChanged.connect(self.update_summary)
             self.update_summary()
-            if any(c.get('burn') for c in p['clips']):
+            if any(c.get('burn') or (c.get('room_fires') and any(
+                    o.get('fire',{}).get('burn') for o in c['room3d']['objects'])) for c in p['clips']):
                 hint=label('Use Timeline only for one burn. Repeating the timeline will restart the fire.','hint')
                 hint.setWordWrap(True)
                 l.addWidget(hint)

@@ -51,7 +51,13 @@ class _Draft:
         sample.w, sample.h = max(1,round(self.w*scale)), max(1,round(self.h*scale))
         sample.scale *= sample.w / self.w
         timing={'elapsed':self.elapsed} if self.elapsed else {}
-        image, ids = draw(self.room,sample,self.mode,self.selected,self.focus,cache,motion=motion,**timing)
+        def render(room):
+            return draw(room,sample,self.mode,self.selected,self.focus,cache,motion=motion,**timing)
+        if self.mode=='camera' and self.room.get('fire_loop'):
+            import room_fire
+            image,ids=room_fire.camera_draft(self.room,sample,render,self.elapsed)
+        else:
+            image,ids=render(self.room)
         if job and job.cancel:
             return
         if not motion and scale>self.ratio:
@@ -172,9 +178,16 @@ class Canvas(QWidget):
         moving, self._navigating = self._navigating, False
         # Reuse the immutable snapshot when only the orbit or zoom changed.
         snapshot = self._wanted.room if self._wanted and self._wanted.room==room else deepcopy(room)
+        clip=getattr(self.editor,'clip',None)
+        elapsed=self.elapsed
+        if self.mode=='camera':
+            if clip:
+                elapsed=clip.get('offset',0)+elapsed*clip.get('speed',1.)
+            elif hasattr(self.editor,'preview_offset'):
+                elapsed+=self.editor.preview_offset()
         request = _Draft(snapshot,self.mode,w,h,(self.yaw,self.pitch,self.zoom,self.pan),
                          self.focus,self.level if self.focus_row else None,selected,
-                         self.devicePixelRatioF(),self.elapsed)
+                         self.devicePixelRatioF(),elapsed)
         if request == self._wanted:
             self._pump()
             return

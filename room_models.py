@@ -109,6 +109,8 @@ def decor_options(obj):
     """Stable, hashable settings for both renderers, including older documents."""
     kind = obj['kind']
     settings = {k:obj.get(k,choices[0]) for k,(_,choices) in DECOR.get(kind,{}).items()}
+    if kind in ('fireplace','stove') and obj.get('live_grate'):
+        settings['live_grate'] = True
     if kind in room_stairs.MODELS:
         rise = obj['h']-room_stairs.GUARD
         settings.update(rise=rise,steps=obj.get('steps',room_stairs.automatic_steps(rise)))
@@ -185,6 +187,8 @@ def parts(kind, color=None, detail=False, shelves=0, stocked=True, spin=0, empty
         _lounge(model, kind, color)
     elif kind in room_heritage.MODELS:
         room_heritage.build(model, kind, color)
+    elif kind in ('fireplace','stove') and dict(decor).get('live_grate'):
+        _BUILD[kind](model, kind, color, live=True)
     elif kind == 'globe':
         _globe(model, color, spin)
     else:
@@ -418,7 +422,7 @@ def _blinds(m, kind, color):
         m.drum(.997, -.048, .679, .021, .021, .067, color, taper=.5)
 
 
-def _hearth(m, kind, color):
+def _hearth(m, kind, color, live=False):
     # Stone plinth, recessed black iron liner and stepped mantel.
     m.box(0, 0, .045, 1.86, .76, .09, color, 'stone', .009)
     m.box(0, -.042, .093, 1.15, .63, .015, IRON, 'stone')
@@ -457,10 +461,10 @@ def _hearth(m, kind, color):
                 x = (col - (5 + row%2)/2)*.175
                 m.box(x, .298, .139+row*.078, .171, .043, .074,
                       rng.choice(('#46332a', '#40322e', '#3d3431')), 'stone')
-    _fire(m)
+    _fire(m, live)
 
 
-def _fire(m):
+def _fire(m, live=False):
     """Andirons, ember bed and stacked timber shared by both fireboxes."""
     # Blackened iron grate and hot coals remain legible in the placement view.
     for x in (-.352, .352):
@@ -469,6 +473,8 @@ def _fire(m):
         m.box(x, .011, .184, .026, .334, .038, IRON, 'metal')
         m.drum(x,-.149,.345,.041,.041,.016,BRASS,'metal')
     m.box(0, -.135, .175, .726, .03, .049, IRON, 'metal')
+    if live:
+        return
     rng = Random(39)
     for i in range(-5,6):
         m.box(i*.063, .023, .179, .019, .325, .026, IRON, 'metal')
@@ -511,7 +517,7 @@ def _fire(m):
                rng.uniform(-17,17),rng.uniform(-28,28)))
 
 
-def _stove(m, kind, color):
+def _stove(m, kind, color, live=False):
     m.box(0, 0, .022, .86, .82, .044, '#383739', 'stone', .012)
     for side in (-1, 1):
         for front in (-1, 1):
@@ -540,7 +546,7 @@ def _stove(m, kind, color):
     for z in (.858, 1.776):
         m.drum(0, .084, z, .182, .182, .043, color, 'metal')
     insert = _Model(m.detail)
-    _fire(insert)
+    _fire(insert, live)
     for shape, (x,y,z), size, tint, mat, angles, bevel, taper in insert.items:
         m.items.append((shape, (x*.5, y*.5-.057, z*.5+.282), tuple(v*.5 for v in size),
                         tint, mat, angles, bevel*.5, taper))

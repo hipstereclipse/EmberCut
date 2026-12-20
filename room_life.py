@@ -5,6 +5,7 @@ The clock is passed separately so rendering never mutates the saved room.
 """
 import numpy as np
 
+import animation_cues
 import room_birds
 import room_butterflies
 import room_botanical
@@ -18,7 +19,8 @@ SEASONS = dict(spring='Spring',summer='Summer',autumn='Autumn',winter='Winter')
 GROUND = dict(auto='Automatic',grass='Meadow',leaves='Autumn grass',snow='Snow',
               stone='Stone terrace',off='None')
 SPEEDS = {1:'Normal',.5:'Half speed',2:'Double time',3:'Triple time'}
-PERIOD = 6.
+PERIOD = animation_cues.CYCLE
+MAX_CUES = animation_cues.MAX_CUES
 
 
 def options(kind):
@@ -34,8 +36,30 @@ def action(obj):
     return obj.get('action',next(iter(ACTIONS[obj['kind']])))
 
 
+def cues(obj):
+    """Return an editable score in room seconds, including cues outside a trim."""
+    return animation_cues.valid_rows(obj.get('cues'), ACTIONS.get(obj.get('kind')))
+
+
+def active(obj,seconds):
+    return animation_cues.active_row(cues(obj),seconds)
+
+
+def trigger(obj,seconds,state):
+    """Replace a cue at this instant, or start one complete action cycle."""
+    if state not in ACTIONS.get(obj['kind'],{}):
+        raise ValueError('Choose a motion available for this model.')
+    if type(seconds) not in (int,float) or not 0<=seconds<=43200*4:
+        raise ValueError('Choose a time inside the shot.')
+    return animation_cues.trigger(cues(obj),seconds,state,PERIOD/obj.get('pace',1))
+
+
+def has_cues(room):
+    return any(obj['kind'] in MODELS and obj.get('cues') for obj in room['objects'])
+
+
 def moving(obj):
-    return obj['kind'] in MODELS and action(obj)!='still'
+    return obj['kind'] in MODELS and (action(obj)!='still' or bool(obj.get('cues')))
 
 
 def animated(room):
@@ -45,6 +69,9 @@ def animated(room):
 def validate(obj, number):
     if action(obj) not in ACTIONS[obj['kind']]:
         raise ValueError('Choose a motion available for this model.')
+    rows=obj.get('cues',[])
+    if not isinstance(rows,list) or len(rows)!=len(cues(obj)):
+        raise ValueError(f'Choose up to {MAX_CUES} valid animation cues for this model.')
     if obj.get('season','summer') not in SEASONS:
         raise ValueError('Choose spring, summer, autumn or winter.')
     if type(obj.get('pace',1)) not in (int,float) or obj.get('pace',1) not in SPEEDS:
@@ -61,8 +88,15 @@ def resize(obj, factor):
 
 def mesh(obj, seconds=0., draft=True):
     kind=obj['kind']
-    t=(seconds*obj.get('pace',1)+obj.get('phase',0.))%PERIOD
-    v,f,s,palette=SOURCES[kind].mesh(kind,obj['color'],action(obj),obj.get('season','summer'),t,draft)
+    cue=active(obj,seconds) if obj.get('cues') else None
+    if cue:
+        # A cue starts at pose zero. The underlying action keeps its phase.
+        state=cue['state']
+        t=max(0.,seconds-cue['start'])*obj.get('pace',1)
+    else:
+        state=action(obj)
+        t=seconds*obj.get('pace',1)+obj.get('phase',0.)
+    v,f,s,palette=SOURCES[kind].mesh(kind,obj['color'],state,obj.get('season','summer'),t%PERIOD,draft)
     return (np.ascontiguousarray(v,np.float32),np.ascontiguousarray(f,np.int32),
             np.ascontiguousarray(s,np.int32),palette)
 
@@ -261,4 +295,6 @@ def switch(obj, kind):
     if action(obj) not in ACTIONS[kind]:
         obj['action']=next(iter(ACTIONS[kind]))
     obj['kind']=kind
+    if 'cues' in obj:
+        obj['cues']=cues(obj)
     resize(obj,ratio)

@@ -55,9 +55,25 @@ _envelopes=QThreadPool()
 _envelopes.setMaxThreadCount(2)
 atexit.register(_envelopes.waitForDone)
 
+def preview_key(c):
+    source, lane = c.get('path', ''), c['track'][0]
+    if c.get('room_fires') or c.get('room_span'):
+        # Different trims and fire settings can share one camera plate.
+        room=c['room3d']
+        fires=tuple(repr(room['objects'][pose['object']].get('fire')) for pose in c.get('room_fires',()))
+        offset=c.get('offset',0)
+        if offset and c.get('room_segments'):
+            source=next(part['path'] for part in reversed(c['room_segments']) if part['start']<=offset)
+        source=(source, offset, room.get('fire_offset',0), fires)
+    return source, lane
+
+
 def preview_data(c,job=None):
     if job and job.cancel:return
     path=c['path']
+    if c.get('room_fires') or c.get('room_span'):
+        import room_timeline
+        return room_timeline.thumbnail(c,job)
     if c['track'].startswith('V'):
         scene=scenery.spec_for(c)
         if scene and path==str(scene.path):
@@ -117,6 +133,9 @@ class Timeline(QWidget):
     zoomChanged=Signal(int)
     triggerCue=Signal(str,float)
     editCue=Signal(float)
+    roomCue=Signal(int,object)
+    roomTrigger=Signal(int,str,float)
+    roomFire=Signal(int,bool)
     left=112
     top=27
     def __init__(self):
@@ -167,7 +186,7 @@ class Timeline(QWidget):
         self.sel=index
         self.index_clips()
         self.update_joins()
-        sources={(c['path'],c['track'][0]):c for c in p['clips'] if c['track']!='T1'}
+        sources={preview_key(c):c for c in p['clips'] if c['track']!='T1'}
         for key in self.jobs.keys()-sources.keys():
             self.jobs.pop(key).cancel=True
         for key,c in sources.items():
@@ -301,7 +320,12 @@ class Timeline(QWidget):
     def join_width(self,j):
         return max(min(10,round(j.maximum*self.scale/2)),round(j.half*self.scale),2)
     def cue_bars(self,c):
-        for a,b,row in prop_cues.sections(c):
+        if c.get('room3d'):
+            import room_cues
+            sections = room_cues.sections(c)
+        else:
+            sections = prop_cues.sections(c)
+        for a,b,row in sections:
             x=self.xpos(a)
             if x>=self.width():break
             stop=max(x+3,self.xpos(b))
@@ -309,7 +333,7 @@ class Timeline(QWidget):
     def cue_at(self,index,pt):
         if index<0:return
         clip=self.p['clips'][index]
-        if not clip.get('cues') or not prop_cues.enabled(clip):return
+        if not clip.get('room3d') and not (clip.get('cues') and prop_cues.enabled(clip)):return
         rect=self.rect_for(clip,index)
         if not rect.contains(pt) or pt.y()<rect.bottom()-min(12,rect.height()//2):return
         # The latest cue is drawn on top of any overlapping earlier cues.
@@ -450,6 +474,9 @@ class Timeline(QWidget):
             p.save()
             stripe=0
             timed=c.get('cues') and prop_cues.enabled(c)
+            if c.get('room3d'):
+                import room_life
+                timed=c['room3d'].get('model_motion',True) and room_life.has_cues(c['room3d'])
             if timed:stripe=min(10,r.height()//3)
             if i in self.flights or c.get('burn'):
                 stripe=3 if r.height()>=18 else 2
@@ -464,7 +491,7 @@ class Timeline(QWidget):
             p.setBrush(surface)
             p.drawRoundedRect(r,3,3)
             p.setClipRect(r.adjusted(1,1,-1,-1),Qt.IntersectClip)
-            content=self.cache.get((c.get('path',''),k[0]))
+            content=self.cache.get(preview_key(c))
             x0=max(self.left,r.left())
             if k.startswith('V') and isinstance(content,QImage) and not content.isNull():
                 thumbw=max(44,int((r.height()-2)*1.778))
@@ -502,6 +529,17 @@ class Timeline(QWidget):
                     if stop<x0:continue
                     p.fillRect(x,r.top(),stop-x,r.height(),QColor(bg))
                     p.fillRect(x,r.bottom()-stripe,stop-x,stripe,QColor(fg))
+            if c.get('room_fires'):
+                import room_fire
+                # Leave the camera thumbnails and amber action bars visible.
+                for fire in room_fire.layers(c):
+                    if fire.get('burn'):
+                        for a,b,stage,color in fire_sections(fire):
+                            x=max(x0,self.xpos(a))
+                            stop=min(self.width(),self.xpos(b))
+                            if stop>x:p.fillRect(x,r.bottom()-3,stop-x,3,QColor(color))
+                        stripe=max(stripe,3)
+                        break
             if c.get('burn'):
                 name+='   ·   '+behavior.WOOD[c['burn']['wood']]
                 for a,b,stage,color in fire_sections(c):
@@ -583,8 +621,21 @@ class Timeline(QWidget):
         self.selected.emit(index)
         self.update()
     def video_menu(self,menu,index):
-        if self.p['clips'][index].get('room3d'):
+        clip=self.p['clips'][index]
+        if clip.get('room3d'):
+            import room_cues, room_fire, room_timeline
             menu.addAction('Edit 3D room…',lambda:self.command.emit('room3d'))
+            hearths=list(room_timeline.hearths(clip))
+            fires={f['object']:f for f in room_fire.layers(clip)}
+            for i,obj in hearths:
+                group=menu if len(hearths)==1 else menu.addMenu(f"{i+1} · {obj['name']}".replace('&','&&'))
+                group.addAction('Wood && flame color…',lambda checked=False,n=i:self.roomFire.emit(n,False))
+                group.addAction('Burn schedule…',lambda checked=False,n=i:self.roomFire.emit(n,True))
+                if fires.get(i,{}).get('burn'):
+                    self.fire_menu(group,fires[i])
+            room_cues.menu(menu,clip,self.t,self.roomTrigger.emit,
+                           lambda i:self.roomCue.emit(i,None),self.seek.emit)
+            menu.addSeparator()
         menu.addAction('Extend to X hours…',lambda:self.command.emit('extend_scene'))
         before=self.incoming.get(index)
         after=self.joins.get(index)
@@ -599,6 +650,11 @@ class Timeline(QWidget):
         if self.p['clips'][index].get('transition'):
             menu.addAction('Remove outgoing transition',lambda:self.command.emit('remove_transition'))
         menu.addSeparator()
+    def fire_menu(self,menu,c):
+        jump=menu.addMenu('Jump to fire stage')
+        for a,b,title,_ in fire_sections(c):
+            jump.addAction(f'{title}    {stamp(a,self.fps)}',lambda checked=False,t=a:self.seek.emit(t))
+        jump.setEnabled(bool(jump.actions()))
     def cue_menu(self,menu,c):
         when=self.t
         trigger=menu.addMenu('Trigger at playhead')
@@ -654,9 +710,7 @@ class Timeline(QWidget):
                         menu.addAction('Jump to next visit',lambda:self.seek.emit(t))
                 if c.get('burn'):
                     menu.addAction('Edit burn schedule…',lambda:self.command.emit('burn'))
-                    jump=menu.addMenu('Jump to fire stage')
-                    for a,b,title,_ in fire_sections(c):
-                        jump.addAction(f'{title}    {stamp(a)}',lambda checked=False,t=a:self.seek.emit(t))
+                    self.fire_menu(menu,c)
                 menu.addSeparator()
             for title,cmd in [('Split at playhead','split'),('Duplicate','copy'),('Fill to end','fill'),('Remove','delete')]:
                 menu.addAction(title,lambda checked=False,k=cmd:self.command.emit(k))
@@ -679,7 +733,9 @@ class Timeline(QWidget):
         if index>=0 and event.button()==Qt.LeftButton and self.p['clips'][index].get('room3d'):
             self.drag=None
             self.select_clip(index)
-            self.command.emit('room3d')
+            cue=self.cue_at(index,pt)
+            if cue:self.roomCue.emit(cue['object'],cue['start'])
+            else:self.command.emit('room3d')
             return
         if index>=0 and self.p['clips'][index]['track']=='T1':
             self.drag=None
@@ -702,6 +758,14 @@ class Timeline(QWidget):
                 if join.settings:
                     tip=STYLES[join.settings['kind']]+f"   ·   {join.settings['duration']:.2f} s\n"
                 tip+='Double-click to edit the video transition'
+            elif index>=0 and self.p['clips'][index].get('room3d'):
+                clip=self.p['clips'][index]
+                cue=self.cue_at(index,pt)
+                if cue:
+                    length=cue['duration']/clip.get('speed',1)
+                    tip=f"{cue['title']}   ·   {length:g} s\nDouble-click to edit this cue"
+                else:
+                    tip='Double-click to edit the room. Right-click for shot controls.'
             elif index>=0 and prop_cues.enabled(self.p['clips'][index]):
                 clip=self.p['clips'][index]
                 cue=self.cue_at(index,pt)

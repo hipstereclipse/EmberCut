@@ -264,12 +264,14 @@ def validate(room, files=False):
         number(room['height'], 1.8, 36)
         if room.get('weather','Clear') not in WEATHER or room.get('look','Neutral') not in LOOKS:
             raise ValueError('Unknown weather or camera look.')
+        number(room.get('fire_offset',0.),0,43200*4)
         if type(room.get('fire_loop',False))!=bool:
             raise ValueError('Invalid hearth animation option.')
         if type(room.get('weather_loop',False))!=bool:
             raise ValueError('Invalid weather animation option.')
         if type(room.get('model_motion',True))!=bool:
             raise ValueError('Invalid 3D animation option.')
+        number(room.get('cue_offset',0.),0,43200*4)
         if room.get('yard','auto') not in room_life.GROUND:
             raise ValueError('Unknown outdoor ground.')
         room_sky.validate(room,number,color)
@@ -374,6 +376,11 @@ def validate(room, files=False):
             for key in ('w','d','h'):
                 number(obj[key], .001, 40)
             number(obj['power'], 0, 3)
+            if 'fire' in obj:
+                if kind not in ('fireplace','stove'):
+                    raise ValueError('Choose a hearth for fire settings.')
+                import room_fire_settings
+                room_fire_settings.validate(obj['fire'])
             number(obj['angle'], -360, 360)
             if kind in OPENINGS:
                 if type(obj['wall']) != int or obj['z']+obj['h'] > room['height']+.0001:

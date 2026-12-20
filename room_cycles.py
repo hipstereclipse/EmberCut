@@ -246,7 +246,7 @@ def furniture(item, room, actors):
     group.rotation_euler.z = radians(item['angle'])
     if kind in room_life.MODELS:
         dims=room_models.local_dimensions(item)
-        actor=room_coats.Actor(item,group,link)
+        actor=room_coats.Actor(item,group,link,room.get('cue_offset',0.))
         if room_life.moving(item):
             actors.append(actor)
     elif kind == 'glb':

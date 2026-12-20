@@ -154,6 +154,9 @@ class Plan:
             return c, (0., 0.)
         head, tail = self.audio[index]
         before, after = self.handles(c, self.audio[index], period)
+        if c.get('room_fires'):
+            # Do not wrap the first crackles to the end of a looping room plate.
+            before = 0.
         source = c.get('offset', 0) - before * c.get('speed', 1)
         if source < 0 and period:
             source %= period

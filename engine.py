@@ -242,6 +242,8 @@ class _Graph:
         self.inputs, self.lines, self.mix = [], [], []
         self.inputs_counter = count()
         self.slot = 0
+        # Branches on both sides of a transition share this counter.
+        self.hearth_slots = count(3 * len(project['clips']))
         self.frames = _frames(duration, self.fps)
         self.canvas = self.add(f"color=c=black:s={self.size}:r={self.fps},trim=end_frame={self.frames}")
         self.video = self.canvas
@@ -613,6 +615,19 @@ class _Graph:
         else:
             filters.append(f"scale={rw}:{rh}:flags={self.scale}:force_original_aspect_ratio=decrease:"
                            "force_divisible_by=2:reset_sar=1")
+        if c.get('room_fires'):
+            # Work in the rendered camera frame before padding, zoom, grade,
+            # transitions and overlays. A long burn never repeats with the plate.
+            import room_fire
+            fires = list(room_fire.layers(c))
+            if fires:
+                self.plugin_paths.add(firelight.module())
+                shot = dict(clips=fires, wind=self.project.get('wind'))
+                filters.extend(timing)
+                timing = []
+                for i in range(len(fires)):
+                    filters.append(firelight.configure(self.dir, shot, i, self.start + first/fps, None,
+                                   slot=next(self.hearth_slots), width=rw, playback=self.playback))
         filters.extend([
             "format=yuva444p" if moving else "format=yuva420p",
             f"pad={rw}:{rh}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1"])
@@ -727,7 +742,27 @@ class _Graph:
             filters.append(f"adelay={round(delay*RATE)}S:all=1")
         self.mix.append(self.add(label + ",".join(filters)))
 
-    def clip(self, c, index, *, picture_only=False, sound_only=False, cross=(0., 0.)):
+    def room_intervals(self, clip, index):
+        """Cut only the 3D plate. Camera, hearth, fades and audio span the shot."""
+        parts = clip['room_segments']
+        source = clip.get('offset', 0.)
+        pace = clip.get('speed', 1.)
+        stop = source + clip['duration'] * pace
+        phase = clip.get('phase', 0.)
+        envelope = max(clip.get('phase_length', 0.), phase+clip['duration'])
+        base = dict(clip)
+        base.pop('room_segments')
+        for i, part in enumerate(parts):
+            a = max(source, part['start'])
+            b = min(stop, parts[i+1]['start']) if i+1 < len(parts) else stop
+            if b <= a:
+                continue
+            delta = (a-source)/pace
+            section = dict(base, path=part['path'], start=clip['start']+delta, offset=a,
+                           duration=(b-a)/pace, phase=phase+delta, phase_length=envelope)
+            self.clip(section, index, picture_only=True)
+
+    def clip(self, c, index, *, picture_only=False, sound_only=False, cross=(0., 0.), linked=None):
         begin, duration = _number(c.get("start")), _number(c.get("duration"))
         skip = max(0., self.start - begin)
         delay = max(0., begin - self.start)
@@ -766,6 +801,20 @@ class _Graph:
         volume = _number(c.get("volume"), 1, 0, 2)
         video = track.startswith('V') and not sound_only
         audio = self.audio and not picture_only and not c.get("muted") and volume > 0
+        if audio and c.get('room_fires'):
+            # The room's one stereo stem follows the shot through splits,
+            # volume, EQ, crossfades and source trims, even on a still plate.
+            import room_fire
+            pair = room_fire.sound(c)
+            if pair:
+                bed, fire = pair
+                bed.update(volume=volume, eq=c.get('eq'), fade=fade or min(.04, duration/2),
+                           phase=phase, phase_length=envelope)
+                self.clip(bed, index, sound_only=True, cross=cross, linked=fire)
+            audio = False
+        if video and c.get('room_segments'):
+            self.room_intervals(c, index)
+            return
         if not video and not audio:
             return
         path = Path(c.get("path", "")).expanduser().absolute()
@@ -798,8 +847,8 @@ class _Graph:
                 label = self.add(f"{label}trim=start={_fmt(trim)}")
             self.picture(label, c, image, delay, skip+phase, span, speed, fade, envelope, index)
         if audio and a:
-            linked=None
-            if c.get('bed') and path.parent.resolve()==(behavior.LIB/'recordings').resolve():
+            if (linked is None and c.get('bed') and not self.originals[index].get('room_fires')
+                    and path.parent.resolve()==(behavior.LIB/'recordings').resolve()):
                 origin = self.originals[index].get('start', 0)
                 linked=next((f for f in self.fires if abs(f['start']-origin)<.04
                              and f.get('fire_id')==c.get('fire_id')),None)
@@ -840,7 +889,7 @@ class _Graph:
         period = probe(c['path'])['duration']
         before, after = plan.handles(c, plan.picture[index], period)
         before, after = (before, 0.) if incoming else (0., after)
-        if layers:
+        if layers or c.get('room_fires') or c.get('room_span'):
             # Scheduled props start on a specific frame. Don't play the end
             # of a burn or a one-shot visit under the incoming first frame.
             before = 0.
@@ -1049,6 +1098,12 @@ def source_paths(project):
         sources.add(clip.get('path'))
         if clip.get('room3d'):
             sources.update(o['path'] for o in clip['room3d']['objects'] if o['kind']=='glb')
+            sources.update(part['path'] for part in clip.get('room_segments', ()))
+        if clip.get('room_fires'):
+            import room_fire
+            for fire in room_fire.layers(clip):
+                sources.add(behavior.LIB/'recordings'/'quiet-hearth.flac')
+                sources.update(behavior.texture_path(wood) for wood in firelight.fuels(fire))
         if scenery.spec_for(clip):
             view = scenery.settings(clip).get('view')
             if isinstance(view, str) and Path(view).is_absolute():

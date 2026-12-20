@@ -3,6 +3,7 @@ from PySide6.QtCore import QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QDialog, QListWidget, QListWidgetItem, QSizePolicy, QVBoxLayout
 
+from animation_cues import MAX_CUES, active_row, project_time
 import behavior
 import prop_cues
 from prop_preview import ClipPreview
@@ -16,25 +17,40 @@ def _row(layout):
 
 
 class CueDialog(QDialog):
+    period = prop_cues.CYCLE
+    speed_label = 'Layer speed'
+
+    def prepare(self):
+        """Bind the schedule and preview for this kind of animation."""
+        self.states = behavior.states(self.clip)
+        self.rows = prop_cues.cues(self.clip)
+        self.preview = ClipPreview()
+
+    def base_state(self, t):
+        return behavior.action_at(self.clip, t)['state']
+
+    def audition(self, state, length):
+        step = dict(state=state, cycles=1, effect='rest', amount=40)
+        self.preview.play(dict(self.clip, program=[step], cues=[], start=0, offset=0), duration=length)
+
     def __init__(self, parent, clip, seconds, fps=24, *, selected_start=None):
         super().__init__(parent)
         self.setWindowTitle('Animation cues  ·  Embercut')
         self.clip, self.playhead, self.fps = clip, seconds, int(fps)
         self.begin, self.end = clip['start'], clip['start'] + clip['duration']
         self.speed = clip.get('speed', 1)
-        self.states = behavior.states(clip)
-        self.rows = prop_cues.cues(clip)
+        self.prepare()
         self.current = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(12)
         header = _row(layout)
         header.addWidget(style.label('Animation cues', 'head'))
-        badge = style.label(clip.get('name', clip['prop']), 'badge')
+        badge = style.label(clip.get('name') or clip.get('prop', ''), 'badge')
         badge.setTextFormat(Qt.PlainText)
         header.addWidget(badge)
         header.addStretch()
-        header.addWidget(style.label(f'T1   {style.stamp(self.begin, self.fps)}  –  '
+        header.addWidget(style.label(f'{clip.get("track", "T1")}   {style.stamp(self.begin, self.fps)}  –  '
                                      f'{style.stamp(self.end, self.fps)}', 'time'))
         layout.addWidget(style.label('Cues override the looping sequence. If they overlap, '
                                      'the animation that started last takes priority.', 'muted'))
@@ -64,7 +80,6 @@ class CueDialog(QDialog):
         panel, middle = style.box(margin=12, gap=8, style='panel')
         columns.addWidget(panel, 5)
         middle.addWidget(style.label('Cue preview', 'title'))
-        self.preview = ClipPreview()
         self.finished.connect(self.preview.stop)
         middle.addWidget(self.preview, 1)
 
@@ -91,12 +106,12 @@ class CueDialog(QDialog):
         form.addWidget(self.here)
         bar = _row(form)
         bar.addWidget(style.label('Duration', 'muted'))
-        self.duration = style.spin(1/self.fps, 43200, prop_cues.CYCLE/self.speed, .1, 3, ' s')
+        self.duration = style.spin(1/self.fps, 43200, self.period/self.speed, .1, 3, ' s')
         self.duration.setAccessibleName('Cue duration in seconds')
         self.duration.valueChanged.connect(lambda t: self.change('duration', t*self.speed))
         bar.addWidget(self.duration, 1)
-        self.cycle = style.button(f'One cycle  ·  {prop_cues.CYCLE/self.speed:.3f} s',
-                                  lambda: self.change('duration', prop_cues.CYCLE), 'flat', 'loop')
+        self.cycle = style.button(f'One cycle  ·  {self.period/self.speed:.3f} s',
+                                  lambda: self.change('duration', self.period), 'flat', 'loop')
         form.addWidget(self.cycle)
         form.addWidget(style.line())
         self.hint = style.label('', 'hint')
@@ -114,25 +129,25 @@ class CueDialog(QDialog):
         self.resize(960, 475)
         if self.rows:
             if selected_start is None and self.here.isEnabled():
-                live = prop_cues.active(clip, behavior.time_in(clip, seconds))
+                live = active_row(self.rows, behavior.time_in(clip, seconds))
                 if live:
                     selected_start = live['start']
             current = next((r for r in self.rows if r['start'] == selected_start), None)
             if not current:
-                current = min(self.rows, key=lambda r: abs(prop_cues.project_time(clip, r)-seconds))
+                current = min(self.rows, key=lambda r: abs(project_time(clip, r)-seconds))
             self.show_rows(current)
         else:
             self.insert()
 
     def insert(self):
-        if len(self.rows) >= prop_cues.MAX_CUES:
+        if len(self.rows) >= MAX_CUES:
             return
         t = self.playhead if self.here.isEnabled() else self.begin
         start = behavior.time_in(self.clip, t)
         keys = list(self.states)
         # Default to an alternative to the repeating action. Subsequent cues
         # can follow one another without moving the playhead.
-        state = self.current['state'] if self.current else behavior.action_at(self.clip, t)['state']
+        state = self.current['state'] if self.current else self.base_state(t)
         for item in self.rows:
             if abs(start-item['start']) < 1e-7:
                 start = item['start'] + item['duration']
@@ -144,7 +159,7 @@ class CueDialog(QDialog):
             points = [origin, *(r['start'] for r in self.rows if origin < r['start'] < stop), stop]
             a, b = max(zip(points, points[1:]), key=lambda pair: pair[1]-pair[0])
             start = (a+b)/2
-        row = dict(state=keys[(keys.index(state)+1) % len(keys)], start=start, duration=prop_cues.CYCLE)
+        row = dict(state=keys[(keys.index(state)+1) % len(keys)], start=start, duration=self.period)
         self.rows.append(row)
         self.show_rows(row)
 
@@ -171,7 +186,7 @@ class CueDialog(QDialog):
             for i, row in enumerate(self.rows):
                 if row is selected:
                     index = i
-                start = prop_cues.project_time(self.clip, row)
+                start = project_time(self.clip, row)
                 length = row['duration']/self.speed
                 when = style.stamp(start, self.fps) if start >= self.begin else 'Before trim'
                 if start >= self.end or start + length <= self.begin:
@@ -182,13 +197,13 @@ class CueDialog(QDialog):
                 item.setSizeHint(QSize(175, 47))
                 self.list.addItem(item)
             self.list.setCurrentRow(index)
-        self.add.setEnabled(len(self.rows) < prop_cues.MAX_CUES)
-        self.count.setText(f'{len(self.rows)} / {prop_cues.MAX_CUES} cues')
+        self.add.setEnabled(len(self.rows) < MAX_CUES)
+        self.count.setText(f'{len(self.rows)} / {MAX_CUES} cues')
         conflict = any(b['start']-a['start'] < 1e-7 for a, b in zip(self.rows, self.rows[1:]))
         self.apply.setEnabled(not conflict)
         self.status.setText('Two cues start together. Move or remove one.' if conflict else
                             'Only the looping sequence will play.' if not self.rows else
-                            f'Layer speed  ·  {self.speed:g}×     Moving the clip moves its cues.')
+                            f'{self.speed_label}  ·  {self.speed:g}×     Moving the clip moves its cues.')
         self.choose(index)
 
     def choose(self, index):
@@ -201,7 +216,7 @@ class CueDialog(QDialog):
             self.preview.status.setText('No cues')
             self.hint.setText('')
             return
-        start = prop_cues.project_time(self.clip, row)
+        start = project_time(self.clip, row)
         length = row['duration']/self.speed
         # A split can leave a partially visible cue on either side. Preserve
         # the original starting instant until the user explicitly moves it.
@@ -218,5 +233,4 @@ class CueDialog(QDialog):
         else:
             message = f'Ends at {style.stamp(start+length, self.fps)}. Longer cues loop until they end.'
         self.hint.setText(message)
-        step = dict(state=row['state'], cycles=1, effect='rest', amount=40)
-        self.preview.play(dict(self.clip, program=[step], cues=[], start=0, offset=0), duration=length)
+        self.audition(row['state'], length)

@@ -262,15 +262,22 @@ class RoomBuilder(QDialog):
             row.addWidget(self.duration)
             side.addWidget(opts)
         self.fire=QCheckBox('Animate visible fire with sound')
-        self.fire.setToolTip('Loop six seconds of live flame and a crackling recording in visible, front-facing marble hearths. The camera preview is static.')
+        self.fire.setToolTip('Frame a lit hearth head-on. Select the hearth in Object to choose its wood, flame color and burn schedule.')
         self.fire.toggled.connect(lambda on:self.change(lambda r:r.update(fire_loop=on)))
-        side.addWidget(self.fire)
+        self.fire_row,fire_bar=box(True,gap=2)
+        fire_bar.addWidget(self.fire,1)
+        self.fire_options=tool('Fire','Wood, flame color and burn schedule',self.choose_fire,'ai')
+        fire_bar.addWidget(self.fire_options)
+        side.addWidget(self.fire_row)
         self.animate_models=QCheckBox('Animate 3D models')
         self.animate_models.setToolTip('Render every pose with lighting and shadows. Turn off for a still pose at the chosen start time.')
         self.animate_models.toggled.connect(lambda on:self.change(lambda r:r.update(model_motion=on)))
         side.addWidget(self.animate_models)
         self.info=small_text('')
         self.quality.currentTextChanged.connect(self.quality_hint)
+        self.duration.valueChanged.connect(self.quality_hint)
+        self.scope.currentIndexChanged.connect(self.preview_timing)
+        self.duration.valueChanged.connect(self.preview_timing)
         self.quality_hint()
         side.addWidget(self.info)
         status,row=box(True,(13,5,13,7),9,'status')
@@ -594,6 +601,9 @@ class RoomBuilder(QDialog):
         self.bend_button.setVisible(mode=='plan')
         self.bend_button.setChecked(False)
         self.canvas.mode=mode
+        playable=room_life.animated(self.room) or (mode=='camera' and self.room.get('fire_loop',False))
+        self.motion.setVisible(playable)
+        if not playable:self.motion.setChecked(False)
         self.canvas.corner=None
         self.canvas.fit()
         self.modes[mode].setChecked(True)
@@ -671,14 +681,15 @@ class RoomBuilder(QDialog):
         self.redo_btn.setEnabled(bool(self.forward))
         self.name.setText(self.room['name'])
         moving=room_life.animated(self.room)
-        self.motion.setVisible(moving)
-        if not moving:
+        playable=moving or (self.room.get('fire_loop',False) and self.canvas.mode=='camera')
+        self.motion.setVisible(playable)
+        if not playable:
             self.motion.setChecked(False)
         self.animate_models.setVisible(moving)
         with QSignalBlocker(self.animate_models):
             self.animate_models.setChecked(self.room.get('model_motion',True))
         self.quality_hint()
-        self.fire.setVisible(any(o['kind']=='fireplace' for o in self.room['objects']))
+        self.fire_row.setVisible(any(o['kind'] in ('fireplace','stove') for o in self.room['objects']))
         with QSignalBlocker(self.fire):
             self.fire.setChecked(self.room.get('fire_loop',False))
         with QSignalBlocker(self.cameras):
@@ -1099,6 +1110,15 @@ class RoomBuilder(QDialog):
                 text_field('Object name')
                 stair=kind in room_stairs.MODELS
                 deck=kind in room_balconies.MODELS
+                if kind in ('fireplace','stove'):
+                    import behavior, room_fire_settings
+                    settings=room_fire_settings.settings(obj)
+                    section('Fire')
+                    col.addWidget(small_text(behavior.WOOD[settings['wood']]+'  ·  '+
+                                              behavior.FLAMES[settings['flame_color']][0]))
+                    col.addWidget(button('Wood && flame color…',lambda:self.edit_fire(selected),'ai','Fire'))
+                    col.addWidget(button('Burn schedule…',lambda:self.edit_fire(selected,True),'','Fire'))
+                    col.addWidget(small_text('Frame the full opening head-on. Use Render preview to see the first frame.'))
                 if kind in room_life.MODELS:
                     animal=room_life.animal(kind)
                     section('Outdoor model' if room_life.outside(r,obj) else 'Indoor model')
@@ -1120,6 +1140,10 @@ class RoomBuilder(QDialog):
                     else:
                         choice('Season','season',room_life.SEASONS)
                     choice('Action' if animal else 'Wind','action',room_life.ACTIONS[kind])
+                    cues=len(obj.get('cues',()))
+                    col.addWidget(button('Schedule cues…'+(f'   ·   {cues}' if cues else ''),
+                                         lambda:self.edit_cues(selected),'ai','marker',
+                                         tip='Set timed actions for this model. All cameras share a timeline.'))
                     if room_life.moving(obj):
                         choice('Speed','pace',room_life.SPEEDS)
                         number('Start at','phase',0,6,.1,2,' s')
@@ -1449,6 +1473,69 @@ class RoomBuilder(QDialog):
         if self.change(join):
             self.select(len(self.room['objects'])-1 if kind is not None else selected)
 
+    def preview_timing(self):
+        self.clear_photo()
+        self.canvas.update()
+
+    def preview_offset(self):
+        if self.clip:
+            return self.clip.get('offset',0.)
+        return self.room['active']*self.duration.value() if self.scope.currentIndex() else 0.
+
+    def shot_clock(self):
+        from_parent=getattr(self.parent(),'p',{})
+        if self.clip:
+            clip=dict(self.clip,room3d=self.room)
+            seconds=getattr(self.parent(),'t',clip['start'])
+        else:
+            start=self.parent().picture_end() if hasattr(self.parent(),'picture_end') else 0
+            shots=len(self.room['cameras']) if self.scope.currentIndex() else 1
+            clip=dict(room3d=self.room,start=start,duration=self.duration.value()*shots)
+            seconds=start+self.preview_offset()+self.canvas.elapsed
+        return clip,seconds,from_parent.get('fps',24)
+
+    def choose_fire(self):
+        from PySide6.QtWidgets import QMenu
+        indices=[i for i,o in enumerate(self.room['objects']) if o['kind'] in ('fireplace','stove')]
+        if len(indices)==1:
+            self.edit_fire(indices[0])
+        elif indices:
+            menu=QMenu(self)
+            for i in indices:
+                title=f"{i+1} · {self.room['objects'][i]['name']}".replace('&','&&')
+                menu.addAction(title,lambda checked=False,n=i:self.edit_fire(n))
+            menu.exec(self.fire_options.mapToGlobal(self.fire_options.rect().bottomLeft()))
+            menu.deleteLater()
+
+    def edit_fire(self,index,schedule=False):
+        import room_fire, room_fire_ui
+        clip,seconds,fps=self.shot_clock()
+        obj=self.room['objects'][index]
+        fire=room_fire_ui.edit(self,obj,room_fire.clock(clip),seconds,fps,schedule=schedule)
+        if fire is None:return
+        def update(room):
+            room['objects'][index]['fire']=fire
+            room['fire_loop']=True
+        if self.change(update,False):
+            self.note('Fire updated. Use Render preview to check the opening frame.' if obj['power']
+                      else 'Fire saved. Raise the hearth output above zero to light it.')
+
+    def edit_cues(self,index):
+        import room_cues
+        clip,seconds,fps=self.shot_clock()
+        obj=self.room['objects'][index]
+        rows=room_cues.edit(self,obj,room_cues.clock(clip),seconds,fps)
+        if rows is None or rows==obj.get('cues',[]):return
+        def update(room):
+            item=room['objects'][index]
+            if rows:
+                item['cues']=rows
+                room['model_motion']=True
+            else:
+                item.pop('cues',None)
+        if self.change(update,False):
+            self.note('Cues updated. Play 3D motion to check the timing.')
+
     def sky_dialog(self,garden=False):
         from room_sky_ui import SkyDialog
         dialog=SkyDialog(self,self.room,self.dimensions,self.duration.value(),garden=garden)
@@ -1539,10 +1626,13 @@ class RoomBuilder(QDialog):
         room=deepcopy(self.room)
         active=room['active']
         indices=list(range(len(room['cameras']))) if not preview and self.scope.currentIndex() else [active]
+        offset=self.preview_offset()
+        if preview and offset and room.get('model_motion',True) and room_life.has_cues(room):
+            room['cue_offset']=room.get('cue_offset',0.)+offset
         samples=QUALITY[self.quality.currentText()]
         w,h=self.dimensions
-        duration=self.duration.value()
-        if not preview and len(indices)*duration>43200:
+        duration=room_render.source_duration(self.clip) if self.clip else self.duration.value()
+        if not preview and not self.clip and len(indices)*duration>43200:
             self.note('Shorten the shots to fit within 12 hours.')
             return
         if preview:
@@ -1568,19 +1658,21 @@ class RoomBuilder(QDialog):
                   ('Cycles can take several minutes.' if samples else 'Draft'))
         def work(job):
             if preview:
+                import room_fire
+                plate,poses=room_fire.prepare(room,*self.dimensions)
                 # Keep only four neutral proofs. Camera changes and undo can
                 # reuse them even after the user changes the film stock.
-                key=room_render.fingerprint(room,max(1,w),max(1,h),samples)
+                key=room_render.fingerprint(plate,max(1,w),max(1,h),samples)
                 if key not in self.previews:
                     with tempfile.TemporaryDirectory() as tmp:
-                        path=room_render.frame(dict(room,look='Neutral'),max(1,w),max(1,h),samples,job,tmp)
+                        path=room_render.frame(dict(plate,look='Neutral'),max(1,w),max(1,h),samples,job,tmp)
                         image=QImage(path)
                     if image.isNull():
                         raise RuntimeError('Could not read the rendered preview.')
                     if len(self.previews)>=4:
                         self.previews.pop(next(iter(self.previews)))
                     self.previews[key]=image
-                return self.previews[key]
+                return room_fire.proof(room,poses,self.previews[key],job,offset)
             return room_render.shots(room,indices,(w,h),samples,duration,job)
         self.job=Job(work).start(self.rendered,self.failed,self.progress_update)
 

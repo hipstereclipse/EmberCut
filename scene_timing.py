@@ -58,6 +58,13 @@ def _grow(clip, delta, retime):
         clip['phase_length'] += delta
     if clip.get('burn'):
         _fit_burn(clip)
+    if clip.get('room_fires'):
+        # Fit the remaining fuel on each visible hearth to the extended shot.
+        room = clip['room3d']
+        for pose in clip['room_fires']:
+            burn = room['objects'][pose['object']].get('fire',{}).get('burn')
+            if burn:
+                _fit_burn(dict(clip, burn=burn, offset=clip.get('offset',0)+room.get('fire_offset',0)))
     if clip.get('prop') in firelight.CANDLES:
         snuff = firelight.settings(clip)['snuff']
         if snuff >= 0:

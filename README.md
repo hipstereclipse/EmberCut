@@ -21,6 +21,13 @@ To try the scene above, open **Layered** on the start screen, search for **Snowb
 
 Embercut uses Python, Qt 6, C++ and FFmpeg. Editing, playback and export work offline after setup. You can use the editor without an account or API key.
 
+## New on `main`
+
+- **3D hearths and wood stoves** have editable firewood, flame color and burn schedules. Frame the full firebox and enable **Animate visible fire with sound**. Use a steady fire or time the burn from smolder to cooling coals. [Set up a fire and time a 3D shot](ROOMS.md#set-the-fire-and-time-a-3d-shot).
+- **3D animals and plants** can change actions on cue. Schedule a start and duration in the room builder or choose **Trigger at playhead** on a timeline shot. **All cameras** carries fire and cue timing across cuts. [Schedule and review cues](ROOMS.md#set-the-fire-and-time-a-3d-shot).
+
+The Windows installer and source ZIP linked below are for the `rooms-v2` release. To try these changes from source on Linux, follow the Git clone or update instructions below.
+
 ## What’s new in rooms-v2
 
 - **Scene starters** now include [56 layered arrangements](#direct-the-scene) among 128 scenes. Choose an arrangement to edit the view, props and sound separately.
@@ -72,6 +79,8 @@ The installer checks SHA-256 hashes and skips complete packs. You can add the re
 Choose **Build 3D room** on the start screen, pick a layout such as [Grand foyer](ROOMS.md#add-a-staircase-and-balcony) and select **Create room**. The 85 layouts include four empty floor plans. Use **Draft · placement** to try a shot without any additional software. Windows setup includes the placement renderer. Linux compiles it on first use.
 
 Try **Magnolia Estate** to [edit a staircase or balcony](ROOMS.md#add-a-staircase-and-balcony). In **Furnish → Animals & plants**, add a [3D animal or seasonal tree](ROOMS.md#place-3d-animals-and-plants). Open **Room → Outside** to [animate the sky and weather](ROOMS.md#animate-the-view-outside).
+
+After adding a room shot to the timeline, use its Inspector controls or right-click the shot to edit the fire or motion cues. Double-click an amber cue bar to adjust the action, or use **Jump to fire stage** to check a long burn. [Edit a rendered shot](ROOMS.md#set-the-fire-and-time-a-3d-shot).
 
 For **Cycles** previews and final shots, install Blender 4.2 or later. See the [rendering instructions](ROOMS.md#set-up-rendering) if Embercut cannot find it. The [3D model library](room_catalog.md) searches locally and downloads photos and selected models on demand.
 

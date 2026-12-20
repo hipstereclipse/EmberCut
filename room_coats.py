@@ -166,13 +166,14 @@ class Groom:
 
 
 class Actor:
-    def __init__(self,obj,group,link):
+    def __init__(self,obj,group,link,offset=0.):
         self.obj=obj
-        v,f,slots,palette=life.mesh(obj,draft=False)
+        self.offset=offset
+        v,f,slots,palette=life.mesh(obj,offset,draft=False)
         mesh=self.mesh=bpy.data.meshes.new(obj['name'])
         mesh.from_pydata(v.tolist(),[],f.tolist())
         animal=life.animal(obj['kind'])
-        rest=life.mesh(dict(obj,action='still',phase=0.),draft=False) if animal else None
+        rest=life.mesh(dict(obj,action='still',phase=0.,cues=[]),draft=False) if animal else None
         _attr(mesh,'bind','FLOAT_VECTOR','vector',rest[0] if animal else v)
         if animal:
             source=life.SOURCES[obj['kind']]
@@ -194,7 +195,7 @@ class Actor:
             self.groom=Groom(obj,rest,v,pigment,group,link)
 
     def pose(self,seconds):
-        v=life.mesh(self.obj,seconds,draft=False)[0]
+        v=life.mesh(self.obj,self.offset+seconds,draft=False)[0]
         self.mesh.vertices.foreach_set('co',v.ravel())
         self.mesh.update()
         if self.groom:

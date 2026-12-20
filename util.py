@@ -101,6 +101,25 @@ def validate_project(p):
             if c['track'] not in ('V1','V2'):
                 raise ValueError('A 3D shot needs a video track.')
             room_data.validate(c['room3d'])
+        if 'room_span' in c:
+            if not c.get('room3d') or type(c['room_span']) not in (float,int) or not 0<c['room_span']<=172800:
+                raise ValueError('Invalid 3D motion duration.')
+        if 'room_segments' in c:
+            parts = c['room_segments']
+            if not c.get('room_span') or not isinstance(parts, list) or not parts:
+                raise ValueError('Invalid 3D animation.')
+            last = -1
+            for part in parts:
+                if (not isinstance(part,dict) or not isinstance(part.get('path'),str)
+                        or not Path(part['path']).is_absolute() or type(part.get('start')) not in (int,float)
+                        or not last < part['start'] < c['room_span']):
+                    raise ValueError('Invalid 3D animation interval.')
+                last = part['start']
+            if parts[0]['start'] != 0 or parts[0]['path'] != c['path']:
+                raise ValueError('Invalid opening frame for 3D animation.')
+        if 'room_fires' in c:
+            import room_fire
+            room_fire.validate(c)
         if 'eq' in c:equalizer.apply(c,c['eq'])
         for song in c.get('playlist') or []:
             if isinstance(song,dict) and 'eq' in song:equalizer.apply(song,song['eq'])

@@ -125,6 +125,11 @@ class Studio(QMainWindow):
         self.timeline.command.connect(self.command)
         self.timeline.triggerCue.connect(self.trigger_cue)
         self.timeline.editCue.connect(self.schedule_cues)
+        self.timeline.roomCue.connect(self.room_cue)
+        self.timeline.roomTrigger.connect(self.room_trigger)
+        self.timeline.roomFire.connect(self.room_fire)
+        self.insp.roomCue.connect(self.room_cue)
+        self.insp.roomFire.connect(self.room_fire)
         self.player.position.connect(self.go)
         self.player.stopped.connect(self.ended)
         self.player.error.connect(self.note)
@@ -215,6 +220,18 @@ class Studio(QMainWindow):
             self.commit(p,idx)
         self.note('Click an object, window, mantel or fire to edit it. Press Space to play.')
 
+    def room_fire(self, item, schedule=False):
+        import room_timeline
+        room_timeline.edit(self, item, fire=True, schedule=schedule)
+
+    def room_cue(self, item, selected_start=None):
+        import room_timeline
+        room_timeline.edit(self, item, selected_start=selected_start)
+
+    def room_trigger(self, item, state, seconds):
+        import room_timeline
+        room_timeline.edit(self, item, state=state, seconds=seconds)
+
     def build_room(self, index=None):
         from room_ui import RoomBuilder
         clip = None
@@ -235,16 +252,15 @@ class Studio(QMainWindow):
                 if self.picture_end()+engine.length(scene) > engine.MAX_REPEAT:
                     self.note('These shots would exceed the 12-hour timeline limit.')
                     return
-                self.place_scene(scene, poster=QImage(first['path']))
+                poster = None if first.get('room_fires') else QImage(first['path'])
+                self.place_scene(scene, poster=poster)
             else:
                 if index >= len(self.p['clips']) or self.p['clips'][index] != clip:
                     self.note('The shot changed while rendering. Open it again.')
                     return
                 p = deepcopy(self.p)
-                for field in ('room3d', 'room_samples', 'name', 'path'):
-                    p['clips'][index][field] = first[field]
-                if first['path'] not in p['media']:
-                    p['media'].append(first['path'])
+                import room_timeline
+                room_timeline.replace_shot(p, index, first)
                 self.commit(p, index)
             self.note('3D room ready. Select a shot and choose Edit 3D room to make changes.')
         finally:
@@ -657,6 +673,20 @@ class Studio(QMainWindow):
             if self.previewing or self.t!=self.timeline.t:self.seek(self.t)
             self.previewing=False
             return
+        # Extending, slipping or speeding up a cued shot must never wrap
+        # the last rendered action back to the opening of the camera take.
+        for i,clip in enumerate(new['clips']):
+            if not clip.get('room_span'):
+                continue
+            import room_timeline, room_render
+            if room_render.source_duration(clip) > clip['room_span'] + 1e-6:
+                self.stop()
+                before=self.p
+                result=room_timeline.render(self,clip,engine.dimensions(new,False))
+                if not result or self.p is not before:
+                    self.refresh()
+                    return
+                room_timeline.replace_shot(new,i,result)
         if not keep_transport and not self.player.stream and not self.previewing and self.t==self.timeline.t:
             keep_transport=(self.t<=engine.length(new) and picture_state(self.p)==picture_state(new))
         self.previewing=False
@@ -886,7 +916,7 @@ class Studio(QMainWindow):
                 updated=deepcopy(self.p)
                 clip=updated['clips'][i]
                 clip.update(path=path,name=Path(path).stem,offset=0)
-                for k in ('playlist','room','room3d','room_samples','window','scene','scene_id','starter','animation','mirror'):
+                for k in ('playlist','room','room3d','room_samples','room_fires','room_span','room_segments','window','scene','scene_id','starter','animation','mirror'):
                     clip.pop(k,None)
                 if path not in updated['media']:updated['media'].append(path)
                 self.commit(updated)
