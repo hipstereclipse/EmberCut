@@ -106,7 +106,14 @@ class RoomTimeline(unittest.TestCase):
         self.builder(w.build_room, lambda d: d.scope.setCurrentIndex(1))
         strip = w.timeline
         first, second = (strip.rect_for(c).center() for c in w.p['clips'])
-        opened = self.builder(lambda: QTest.mouseDClick(strip, Qt.LeftButton, pos=second),
+
+        def double_click(point):
+            # QTest leaves the button down after mouseDClick. An unfinished
+            # gesture makes MediaTasks defer subsequent imports indefinitely.
+            QTest.mouseDClick(strip, Qt.LeftButton, pos=point)
+            QTest.mouseRelease(strip, Qt.LeftButton, pos=point)
+
+        opened = self.builder(lambda: double_click(second),
                               lambda d: d.choose_camera(0))
         self.assertEqual(opened['active'], 1)
         self.assertEqual((strip.sel, w.idx), (1, 1))
@@ -128,7 +135,7 @@ class RoomTimeline(unittest.TestCase):
         cut = first
         cut.setX(strip.xpos(w.p['clips'][1]['start']))
         with patch.object(w, 'transition') as transition:
-            QTest.mouseDClick(strip, Qt.LeftButton, pos=cut)
+            double_click(cut)
         transition.assert_called_once()
 
     def test_all_cameras_edit_split_shot_roundtrip_and_export(self):
