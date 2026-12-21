@@ -1,8 +1,8 @@
 """Searchable local assets and circular music sequencing."""
-import math, random, re, unicodedata
+import math, os, random, re, unicodedata
 from functools import lru_cache
 from pathlib import Path
-from PySide6.QtCore import QPoint,QTimer,QUrl,QMimeData,QSettings,QSignalBlocker,Signal
+from PySide6.QtCore import QEvent,QPoint,QTimer,QUrl,QMimeData,QSettings,QSignalBlocker,Signal
 from PySide6.QtGui import QDrag
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import *
@@ -13,8 +13,8 @@ import media_runtime
 import equalizer
 from music_credits import queue_timing
 
-PALETTE={'Effects':('#e4cf97','#383225'),'Fire':('#e4b287','#392e27'),'Wind':('#a7c5dc','#26343e'),
-         'Music':('#c4b7d6','#332e3e'),'Ambience':('#8fc5b3','#243734')}
+PALETTE={'Effects':('#e4cf97','#383225'),'Fire':(ACCENT,'#392e27'),'Wind':(TRACK_COLORS['V'],'#26343e'),
+         'Music':(TRACK_COLORS['T'],'#332e3e'),'Ambience':(TRACK_COLORS['A'],'#243734')}
 
 def description(r):
     parts=[r.get('artist'),r.get('genre'),stamp(r['duration'])]
@@ -104,46 +104,266 @@ class AuditionBar(QWidget):
         cut=3 if d<3600000 else 0
         self.time.setText(stamp(ms/1000)[cut:]+' / '+stamp(d/1000)[cut:])
 
-class Rows(QListWidget):
-    def __init__(self):
+def clock_time(seconds):
+    duration=stamp(seconds)
+    return duration[3:] if seconds<3600 else duration
+
+
+class AssetItem(QListWidgetItem):
+    """Keep the original catalog record in Python, including nested credits."""
+    def __init__(self,asset,listen,place,fave,order,mood):
         super().__init__()
+        self.bind(asset,listen,place,fave,order,mood)
+
+    def bind(self,asset,listen,place,fave,order,mood):
+        self.asset=asset
+        self.listen,self.place,self.fave=listen,place,fave
+        self.order,self.mood=order,mood
+
+    def data(self,role):
+        if role==Qt.UserRole:return self.asset
+        if role==Qt.SizeHintRole:return QSize(172,58)
+        if role==Qt.AccessibleTextRole:return self.asset['name']
+        if role==Qt.ToolTipRole:return description(self.asset)+'\nRight-click for details'
+        return super().data(role)
+
+
+class AssetRow(QWidget):
+    """Only visible rows need buttons. Keep those buttons through a search."""
+    def __init__(self,listing):
+        super().__init__()
+        self.listing=listing
+        self.preview=tool('play','Preview',self.listen)
+        self.preview.setParent(self)
+        self.preview.setFixedSize(33,33)
+        self.preview.enterEvent=lambda e:self.update_icon(True)
+        self.preview.leaveEvent=lambda e:self.update_icon(False)
+        self.star=tool('star','Favorite',self.favorite)
+        self.add=tool('plus','Add',self.place)
+        for btn in (self.star,self.add):
+            btn.setParent(self)
+            btn.setFixedSize(26,26)
+            btn.setIconSize(QSize(15,15))
+        self.asset=None
+
+    def bind(self,item):
+        self.item=item
+        self.asset=asset=item.asset
+        kind=asset['kind']
+        self.tags=music_summary(asset,item.order,item.mood)
+        self.video=kind=='Video'
+        self.color,self.bg=PALETTE.get(kind,(TRACK_COLORS['V' if self.video else 'A'],'#25333f'))
+        self.symbol=kind if kind in PALETTE else 'video' if self.video else 'sound'
+        self.preview.setStyleSheet(f'QPushButton#flat {{background:{self.bg};border-radius:8px;}}'
+                                   'QPushButton#flat:hover {background:#434752;}')
+        self.update_icon(self.preview.underMouse())
+        self.update_star()
+        title=asset['name']
+        self.preview.setToolTip('Add to timeline' if self.video else 'Play or stop preview   Space')
+        self.preview.setAccessibleName(('Add ' if self.video else 'Preview ')+title)
+        self.add.setToolTip('Add the complete track and extend the picture if needed   Enter'
+                            if self.item.fave and kind=='Music' else 'Add '+title+'   Enter')
+        self.add.setAccessibleName('Add '+title)
+        self.position_buttons()
+        self.update()
+
+    def update_icon(self,hover=False):
+        if not self.asset:return
+        active=self.listing.playing==self.asset['path']
+        symbol='audio' if active else 'play' if hover and not self.video else self.symbol
+        self.preview.setIcon(icon(symbol,ACCENT if active else self.color))
+
+    def update_star(self):
+        self.star.setVisible(bool(self.item.fave))
+        if self.item.fave:
+            on=self.asset['path'] in self.item.fave[0]
+            self.star.setIcon(icon('star',ACCENT if on else MUTED,15,solid=on))
+            self.star.setToolTip('Remove from favorites' if on else 'Save to favorites')
+            self.star.setAccessibleName(self.star.toolTip()+' · '+self.asset['name'])
+
+    def listen(self):
+        if self.video:self.place()
+        else:self.item.listen(self.asset['path'])
+
+    def favorite(self):
+        self.item.fave[1](self.asset['path'])
+
+    def place(self):
+        self.item.place(self.asset)
+
+    def position_buttons(self):
+        middle=self.height()//2
+        self.preview.move(4,middle-16)
+        self.star.move(self.width()-27,middle-26)
+        self.add.move(self.width()-27,middle if self.item.fave else middle-13)
+
+    def resizeEvent(self,event):
+        self.position_buttons()
+
+    def paintEvent(self,event):
+        r=self.asset
+        p=QPainter(self)
+        width=self.width()-74
+        text=r['name']
+        font=self.font()
+        font.setWeight(font.Weight.DemiBold)
+        p.setFont(font)
+        fm=p.fontMetrics()
+        if r.get('composer') and fm.horizontalAdvance(text)>width:
+            # Keep movement numbers visible. The artist appears below.
+            text=text.removesuffix(' (Katz)').removesuffix(' (Ishizaka)')
+            text=text.replace('Goldberg Variation ','Goldberg ').replace(' No. ',' ')
+            if fm.horizontalAdvance(text)>width:
+                text=text.replace(' — ',' · ').replace('Symphony ','Sym. ').replace('Quartet ','Qt. ')
+            if fm.horizontalAdvance(text)>width and text.count(' · ')>1:
+                text=text.rsplit(' · ',1)[0]
+        y=(self.height()-(48 if self.tags else 32))//2
+        p.setPen(QColor(ACCENT if self.listing.playing==r['path'] else INK))
+        p.drawText(45,y,width,17,Qt.AlignVCenter,fm.elidedText(text,Qt.ElideRight,width))
+        font.setWeight(font.Weight.Normal)
+        font.setPixelSize(12)
+        p.setFont(font)
+        fm=p.fontMetrics()
+        detail=(r.get('artist') or r['genre']) if self.tags else r['genre']
+        duration='  ·  '+clock_time(r['duration']) if r['duration'] else ''
+        detail=fm.elidedText(detail,Qt.ElideRight,width-fm.horizontalAdvance(duration))
+        p.setPen(QColor(MUTED))
+        p.drawText(45,y+17,width,16,Qt.AlignVCenter,detail+duration)
+        if self.tags:
+            text=self.tags[0]
+            for tag in self.tags[1:]:
+                more=text+' · '+tag
+                if fm.horizontalAdvance(more)>width:break
+                text=more
+            p.setPen(QColor(self.color))
+            p.drawText(45,y+33,width,16,Qt.AlignVCenter,fm.elidedText(text,Qt.ElideRight,width))
+        p.end()
+
+
+class Rows(QListWidget):
+    def __init__(self,search=None):
+        super().__init__()
+        self.search=search or QLineEdit(self)
+        if search is None:self.search.hide()
+        self.search.installEventFilter(self)
+        self.search.setToolTip('Down to browse results, Space to preview, Enter to add')
+        self.setAccessibleName('Search results')
         self.setDragEnabled(True)
-        self.setResizeMode(QListView.Adjust)
+        self.setUniformItemSizes(True)
         self.setSpacing(1)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.details)
-        # Keep every result selectable, but only create controls for nearby rows.
-        self._controls=[]
-        self._mounted=set()
+        self.itemDoubleClicked.connect(self.activate)
+        self._mounted={}
         self._update=QTimer(self)
         self._update.setSingleShot(True)
         self._update.timeout.connect(self._show_rows)
         self.verticalScrollBar().valueChanged.connect(self._schedule)
+        self.playing=''
+        self._source=None
+
+    def matching(self,rows,text):
+        parts=query_terms(text)
+        if not parts:return rows
+        # Stock and import scans replace the list when their metadata changes.
+        if self._source is not rows:
+            self._source=rows
+            self._terms=[search_text(r) for r in rows]
+        return [r for r,terms in zip(rows,self._terms) if all(part in terms for part in parts)]
+
+    def add(self,r,listen,place,fave=None,order='',mood=''):
+        self.addItem(AssetItem(r,listen,place,fave,order,mood))
+        self._schedule()
+
+    def populate(self,rows,listen,place,fave=None,order='',mood=''):
+        if self.count() and not isinstance(self.item(0),AssetItem):
+            self.clear()
+        self.setCurrentRow(-1)
+        n=len(rows)
+        # Inserting into a populated list makes Qt lay out every mounted
+        # control on each insert. Rebuild once when the result set grows.
+        if self.count()<n and self._mounted:self.clear()
+        if self.count()>n:
+            self._mounted={i:w for i,w in self._mounted.items() if i<n}
+            self.model().removeRows(n,self.count()-n)
+        count=self.count()
+        for i,r in enumerate(rows):
+            if i>=count:self.add(r,listen,place,fave,order,mood)
+            else:self.item(i).bind(r,listen,place,fave,order,mood)
+        for i,w in self._mounted.items():w.bind(self.item(i))
+        self.scrollToTop()
+        self._schedule()
+
+    def attach(self,player):
+        self.player=player
+        player.playingChanged.connect(self.update_playing)
+
+    def update_playing(self,active):
+        self.playing=self.player.source().toLocalFile() if active else ''
+        for w in self._mounted.values():
+            w.update_icon(w.preview.underMouse())
+            w.update()
+
+    def eventFilter(self,watched,event):
+        if (watched==self.search and event.type()==QEvent.KeyPress
+                and event.key()==Qt.Key_Down and isinstance(self.item(0),AssetItem)):
+            self.setCurrentRow(0)
+            self.setFocus()
+            return True
+        return super().eventFilter(watched,event)
+
+    def activate(self,item):
+        if isinstance(item,AssetItem):item.place(item.asset)
+
+    def keyPressEvent(self,event):
+        if event.modifiers()==Qt.NoModifier:
+            key=event.key()
+            item=self.currentItem()
+            if key==Qt.Key_Escape:
+                self.search.setFocus()
+                self.search.selectAll()
+                return
+            if key in (Qt.Key_Return,Qt.Key_Enter):
+                if not event.isAutoRepeat():self.activate(item)
+                return
+            if key==Qt.Key_Space and isinstance(item,AssetItem) and item.asset['kind']!='Video':
+                if not event.isAutoRepeat():item.listen(item.asset['path'])
+                return
+            if key in (Qt.Key_Delete,Qt.Key_Backspace):return
+        super().keyPressEvent(event)
+
     def _schedule(self):
-        self._update.start(0)
+        if not self._update.isActive():self._update.start(0)
+
     def resizeEvent(self,event):
         super().resizeEvent(event)
         self._schedule()
+
     def showEvent(self,event):
         super().showEvent(event)
         self._schedule()
+
     def clear(self):
-        self._controls.clear()
         self._mounted.clear()
         super().clear()
+
     def _show_rows(self):
-        if not self.isVisible() or not self._controls:return
+        if not self.isVisible() or not isinstance(self.item(0),AssetItem):return
         # The first pixel can be in the gap between rows.
         first=max(self.indexAt(self.viewport().rect().topLeft()+QPoint(4,y)).row() for y in (2,6))
         first=max(0,first)
-        wanted=set(range(max(0,first-5),min(len(self._controls),first+self.viewport().height()//50+8)))
-        for i in self._mounted-wanted:
+        wanted=set(range(max(0,first-1),min(self.count(),first+self.viewport().height()//58+3)))
+        for i in self._mounted.keys()-wanted:
             self.removeItemWidget(self.item(i))
-        for i in wanted-self._mounted:
-            self._mount(self.item(i),*self._controls[i])
-        self._mounted=wanted
+            del self._mounted[i]
+        for i in wanted-self._mounted.keys():
+            w=AssetRow(self)
+            w.bind(self.item(i))
+            self.setItemWidget(self.item(i),w)
+            self._mounted[i]=w
+
     def details(self,pos):
         item=self.itemAt(pos)
         if not item or not (r:=item.data(Qt.UserRole)):return
@@ -164,93 +384,19 @@ class Rows(QListWidget):
         mime.setUrls([QUrl.fromLocalFile(item.data(Qt.UserRole)['path'])])
         drag.setMimeData(mime)
         drag.exec(Qt.CopyAction)
-    def add(self,r,listen,place,fave=None,order='',mood=''):
-        item=QListWidgetItem()
-        item.setData(Qt.UserRole,r)
-        tags=music_summary(r,order,mood)
-        item.setSizeHint(QSize(172,64 if tags else 51))
-        item.setToolTip(description(r)+'\nRight-click for details')
-        self.addItem(item)
-        self._controls.append((r,listen,place,fave,tags))
-        if not self._update.isActive():self._schedule()
-    def _mount(self,item,r,listen,place,fave,tags):
-        w,b=box(True,(4,1,3,1),5)
-        kind=r['kind']
-        color,bg=PALETTE.get(kind,('#9ebed9','#293540'))
-        h=tool(kind if kind in PALETTE else ('video' if kind=='Video' else 'sound'),
-               'Play or stop preview' if kind!='Video' else 'Add to timeline',
-               (lambda:listen(r['path'])) if kind!='Video' else (lambda:place(r)),color=color)
-        h.setFixedSize(33,33)
-        h.setStyleSheet(f'QPushButton#flat {{background:{bg};border-radius:7px;}} QPushButton#flat:hover {{background:#535663;}}')
-        orig=h.icon()
-        if kind!='Video':
-            h.enterEvent=lambda e:h.setIcon(icon('play',color))
-            h.leaveEvent=lambda e:h.setIcon(orig)
-        b.addWidget(h)
-        group,v=box(gap=0)
-        group.setAttribute(Qt.WA_TransparentForMouseEvents)
-        title=label(r['name']);title.setStyleSheet('font-weight:600;')
-        title.setMinimumWidth(26)
-        title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-        subtitle=r.get('artist',r['genre']) if tags else r['genre']
-        detail=label(subtitle,'hint')
-        detail.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-        v.addWidget(title);v.addWidget(detail)
-        if tags:
-            info=label('','hint')
-            info.setStyleSheet('color:#c4b7d6;')
-            info.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-            v.addWidget(info)
-        b.addWidget(group,1)
-        def resize(e):
-            fm=title.fontMetrics()
-            text=r['name']
-            width=group.width()
-            if r.get('composer') and fm.horizontalAdvance(text)>width:
-                # The artist already appears below. Keep movement numbers in view.
-                text=text.removesuffix(' (Katz)').removesuffix(' (Ishizaka)')
-                text=text.replace('Goldberg Variation ','Goldberg ').replace(' No. ',' ')
-                if fm.horizontalAdvance(text)>width:
-                    text=text.replace(' — ',' · ').replace('Symphony ','Sym. ').replace('Quartet ','Qt. ')
-                if fm.horizontalAdvance(text)>width and text.count(' · ')>1:
-                    text=text.rsplit(' · ',1)[0]
-            title.setText(fm.elidedText(text,Qt.ElideRight,width))
-            time=stamp(r['duration']) if r['duration']>=3600 else stamp(r['duration'])[3:]
-            suffix='  ·  '+time if r['duration'] else ''
-            fm=detail.fontMetrics()
-            msg=fm.elidedText(subtitle,Qt.ElideRight,group.width()-fm.horizontalAdvance(suffix))
-            detail.setText(msg+suffix)
-            if tags:
-                fm=info.fontMetrics()
-                text=tags[0]
-                for tag in tags[1:]:
-                    more=text+' · '+tag
-                    if fm.horizontalAdvance(more)>group.width():break
-                    text=more
-                info.setText(fm.elidedText(text,Qt.ElideRight,group.width()))
-        group.resizeEvent=resize
-        actions=b
-        if tags and fave is not None:
-            tools,actions=box(gap=0)
-            b.addWidget(tools)
-        if fave is not None:
-            star=button('★' if r['path'] in fave[0] else '☆',lambda:fave[1](r['path']),'flat',tip='Toggle favorite')
-            star.setFixedSize(21,27)
-            star.setStyleSheet('font-size:16px;color:'+('#e8c495;' if r['path'] in fave[0] else '#a3a5aa;'))
-            actions.addWidget(star)
-        hint='Add the complete track and extend the picture if needed' if fave and kind=='Music' else 'Add '+r['name']
-        add=tool('plus',hint,lambda:place(r))
-        add.setFixedSize(22,26)
-        actions.addWidget(add)
-        self.setItemWidget(item,w)
+
 
 @lru_cache(maxsize=8192)
 def plain(s):
+    if s.isascii():return s.lower().replace('-','')
     folded=unicodedata.normalize('NFKD',s.casefold())
-    return ''.join(c for c in folded if not unicodedata.combining(c) and c not in '-‑–—')
+    # Scan long credits in the regex engine, folding only non-ASCII characters.
+    def fold_char(match):
+        c=match[0]
+        return '' if c in '-‐‑–—' or unicodedata.combining(c) else c
+    return re.sub(r'-|[^\x00-\x7f]',fold_char,folded)
 
-def matches(row,text):
-    if not text.strip():return True
+def search_text(row):
     terms=[row.get(k,'') for k in ('name','kind','genre','composer','work','artist','notes','album',
                                    'original_title','category','license')]
     terms.extend(row.get('moods',[]))
@@ -259,10 +405,17 @@ def matches(row,text):
     if row.get('composer'):terms.append('classical')
     if row.get('category')=='Lo-fi':terms.append('lofi beats')
     if row.get('kind')=='Fire':terms.append('fireplace crackle wood')
-    if row.get('file'):terms.append(Path(row['file']).parent.name)
-    haystack=plain(' '.join([*terms,Path(row['path']).stem]))
-    query=re.sub(r'\\blo +fi\\b','lofi',plain(text))
-    return all(part in haystack for part in query.split())
+    if row.get('file'):terms.append(os.path.basename(os.path.dirname(row['file'])))
+    return plain(' '.join([*terms,os.path.splitext(os.path.basename(row['path']))[0]]))
+
+def query_terms(text):
+    return re.sub(r'\blo +fi\b','lofi',plain(text)).split()
+
+def matches(row,text):
+    parts=query_terms(text)
+    if not parts:return True
+    terms=search_text(row)
+    return all(part in terms for part in parts)
 
 def category(row):
     return row.get('category') or ('Imported' if row['kind']=='Audio' else row['kind'])
@@ -348,6 +501,7 @@ class Library(QWidget):
         self.setObjectName('panel')
         self.setAttribute(Qt.WA_StyledBackground)
         self.setMinimumWidth(240)
+        self.setAccessibleName('Library')
         self.stock=stock()
         self.index={r['path']:r for r in self.stock}
         self.fav=set(QSettings().value('stars',[],type=list))
@@ -355,16 +509,22 @@ class Library(QWidget):
         self.scene_count=0
         self.scene=scene
         self.mode='Scene' if scene else 'Sounds'
+        self.positions={}
+        self.applying_filters=False
         l=QVBoxLayout(self)
-        l.setContentsMargins(11,10,11,10)
-        l.setSpacing(9)
-        head,b=box(True)
+        l.setContentsMargins(10,9,10,9)
+        l.setSpacing(7)
+        head,b=box(True,(3,0,0,0),3)
         b.addWidget(label('Library','title'))
-        b.addStretch()
         self.total=label('','hint')
-        b.addWidget(self.total)
+        self.total.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        self.total.setAlignment(Qt.AlignRight|Qt.AlignVCenter)
+        b.addWidget(self.total,2)
+        self.reset=button('Reset',self.reset_filters,'flat',tip='Reset search, filters and sort order')
+        self.reset.setStyleSheet(f'padding:3px; font-size:12px; color:{ACCENT};')
+        self.reset.hide()
+        b.addWidget(self.reset)
         b.addWidget(tool('import','Import files   Ctrl+I',self.files.emit))
-        l.addWidget(head)
         tabs,row=box(True,3,2,'rail')
         group=QButtonGroup(self)
         self.buttons={}
@@ -373,10 +533,11 @@ class Library(QWidget):
             button_=button(caption,lambda name=tab:self.showtab(name),'tab',tip=tab)
             button_.setAccessibleName(tab)
             if scene:
-                button_.setStyleSheet('padding:6px 2px;')
+                button_.setStyleSheet('padding:5px 2px;')
                 if tab=='Favorites':
                     button_.setText('')
                     button_.setIcon(icon('star'))
+                    button_.setIconSize(QSize(17,17))
                     button_.toggled.connect(lambda on,btn=button_:btn.setIcon(icon('star',ACCENT if on else GLYPH,solid=on)))
             button_.setCheckable(True)
             button_.setChecked(tab==self.mode)
@@ -385,12 +546,15 @@ class Library(QWidget):
             row.addWidget(button_,(1 if tab=='Favorites' else 3) if scene else (2 if tab!='Favorites' else 3))
             self.buttons[tab]=button_
         l.addWidget(tabs)
+        l.addWidget(head)
+        l.addWidget(line())
         if scene:l.addWidget(scene,1)
         self.browser,l=box(False,gap=8)
         self.layout().addWidget(self.browser,1)
         self.browser.setVisible(not scene)
         self.search=QLineEdit()
-        self.search.setPlaceholderText('Sound, artist, mood or genre')
+        self.search.setPlaceholderText('Sound, artist or mood')
+        self.search.setAccessibleName('Search sounds')
         self.search.addAction(icon('search'),QLineEdit.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
@@ -406,66 +570,107 @@ class Library(QWidget):
         self.options=options
         self.music=MusicFilters(self.stock,self.refresh)
         l.addWidget(self.music)
-        self.rows=Rows()
-        self.rows.itemDoubleClicked.connect(lambda item:self.add.emit(item.data(Qt.UserRole)) if item.data(Qt.UserRole) else None)
+        self.rows=Rows(self.search)
         l.addWidget(self.rows,1)
-        self.action=button('Arrange music',lambda:self.files.emit() if self.mode=='Media' else self.queue.emit(),'','list')
+        self.action=button('Arrange music',lambda:self.files.emit() if self.mode=='Media' else self.queue.emit(),'ai','list')
         l.addWidget(self.action)
         self.refresh()
     def attach(self,player):
+        self.rows.attach(player)
         self.bar=AuditionBar(player,self.stock)
-        self.browser.layout().insertWidget(self.browser.layout().count()-1,self.bar)
+        self.layout().addWidget(self.bar)
+    def apply_filters(self,text='',group=0,order=0,category=0,mood=0):
+        self.applying_filters=True
+        try:
+            self.search.setText(text)
+            self.filter.setCurrentIndex(group)
+            self.sort.setCurrentIndex(order)
+            self.music.category.setCurrentIndex(category)
+            self.music.mood.setCurrentIndex(mood)
+        finally:
+            self.applying_filters=False
+        self.refresh()
+
+    def reset_filters(self):
+        self.apply_filters()
+        self.search.setFocus()
+
     def showtab(self,name):
+        if self.mode!='Scene':
+            filters=(self.search.text(),self.filter.currentIndex(),self.sort.currentIndex(),
+                     self.music.category.currentIndex(),self.music.mood.currentIndex())
+            self.positions[self.mode]=(filters,self.rows.verticalScrollBar().value())
         self.mode=name
         if self.scene:
             self.scene.setVisible(name=='Scene')
             self.browser.setVisible(name!='Scene')
-        self.search.setPlaceholderText('Search imported media' if name=='Media' else 'Sound, artist, mood or genre')
         self.buttons[name].setChecked(True)
-        with QSignalBlocker(self.search), QSignalBlocker(self.filter):
-            self.search.clear()
-            self.filter.setCurrentIndex(0)
+        if name=='Scene':
+            self.refresh()
+            return
+        self.search.setPlaceholderText('Search media' if name=='Media' else 'Sound, artist or mood')
+        self.search.setAccessibleName('Search '+name.lower())
         self.options.setVisible(name!='Media')
         self.action.setText('Import media' if name=='Media' else 'Arrange music')
-        self.action.setIcon(icon('import' if name=='Media' else 'list'))
-        self.refresh()
+        self.action.setIcon(icon('import' if name=='Media' else 'list',ACCENT))
+        self.action.setToolTip('Import files   Ctrl+I' if name=='Media' else 'Arrange songs and scores   Ctrl+Shift+M')
+        filters,offset=self.positions.get(name,((),0))
+        self.apply_filters(*filters)
+        if offset:
+            self.rows.doItemsLayout()
+            self.rows.verticalScrollBar().setValue(offset)
+
     def toggle(self,path):
         self.fav.symmetric_difference_update({path})
         QSettings().setValue('stars',list(self.fav))
-        QTimer.singleShot(0,self.refresh)
+        if self.mode=='Favorites':
+            QTimer.singleShot(0,self,self.refresh)
+        else:
+            for w in self.rows._mounted.values():w.update_star()
     def refresh(self):
+        if self.applying_filters:return
         if self.mode=='Scene':
+            self.reset.hide()
             self.total.setText(f'{self.scene_count} items')
             return
         old=self.rows.verticalScrollBar().value() if self.sender() is None else 0
-        self.rows.clear()
         group=self.filter.currentText()
         music=self.mode!='Media' and group=='Music'
         self.music.setVisible(music)
         rows=self.media if self.mode=='Media' else self.stock
         order='Sort by' if self.mode=='Media' else self.sort.currentText()
         text=self.search.text()
-        rows=[r for r in rows if (self.mode!='Favorites' or r['path'] in self.fav)
+        rows=[r for r in self.rows.matching(rows,text) if (self.mode!='Favorites' or r['path'] in self.fav)
               and (self.mode=='Media' or group=='All sounds' or r['kind']==group)
-              and (not music or self.music.accepts(r)) and matches(r,text)]
-        for r in ordered(rows,order):
-            self.rows.add(r,self.preview.emit,self.add.emit,None if self.mode=='Media' else (self.fav,self.toggle),
-                          order,self.music.mood.currentText() if music else '')
+              and (not music or self.music.accepts(r))]
+        self.rows.populate(ordered(rows,order),self.preview.emit,self.add.emit,
+                           None if self.mode=='Media' else (self.fav,self.toggle),
+                           order,self.music.mood.currentText() if music else '')
+        self.reset.setVisible(bool(text or self.filter.currentIndex() or self.sort.currentIndex()))
         n=len(rows)
         duration=sum(r['duration'] for r in rows)
-        self.total.setText(f'{n}  ·  {stamp(duration)}' if group in ('Fire','Music') and n else f'{n} items')
+        self.total.setText(f'{n}  ·  {stamp(duration)}' if group in ('Fire','Music') and n else f'{n} item' + ('s' if n!=1 else ''))
         if not n:
             message='No matches'
             if self.mode=='Favorites' and not self.fav:message='Star a sound to save it here'
             if self.mode=='Media' and not self.media:message='Reading media…' if getattr(self,'scanning',False) else 'Import files to get started'
             item=QListWidgetItem(message)
-            item.setFlags(Qt.NoItemFlags);self.rows.addItem(item)
+            item.setTextAlignment(Qt.AlignCenter)
+            item.setSizeHint(QSize(160,66))
+            item.setForeground(QColor(MUTED))
+            item.setFlags(Qt.NoItemFlags)
+            self.rows.addItem(item)
         self.rows.verticalScrollBar().setValue(old)
     def setmedia(self,rows,scanning=False):
         if self.media==rows and getattr(self,'scanning',False)==scanning:return
+        # Show newly imported files even after a previous search.
+        changed=rows!=self.media
+        if changed:self.positions.pop('Media',None)
         self.media=rows
         self.scanning=scanning
-        if self.mode=='Media':self.refresh()
+        if self.mode=='Media':
+            if changed and self.search.text():self.apply_filters()
+            else:self.refresh()
 
 def song_level(row):
     """Combine the recording's catalog trim with this queue entry's volume."""
@@ -528,6 +733,83 @@ def mix_queue(rows, fade, previous, job):
     return sequence(rows,fade,job)
 
 
+class QueueRow(QStyledItemDelegate):
+    """Keep the mix and duration columns aligned when titles are long."""
+    def paint(self,painter,option,index):
+        r=index.data(Qt.UserRole)
+        selected=option.state & QStyle.State_Selected
+        hover=option.state & QStyle.State_MouseOver
+        painter.save()
+        area=option.rect.adjusted(0,1,-3,-1)
+        if selected or hover:
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(QColor('#704932') if selected else Qt.NoPen)
+            painter.setBrush(QColor('#402d21' if selected else '#282b32'))
+            painter.drawRoundedRect(area.adjusted(1,1,-1,-1),5,5)
+        text=area.adjusted(9,0,-9,0)
+        font=option.font
+        font.setPixelSize(12)
+        painter.setFont(font)
+        painter.setPen(QColor(ACCENT if selected else MUTED))
+        number=f'{index.row()+1:02}'
+        painter.drawText(text,Qt.AlignLeft|Qt.AlignVCenter,number)
+        text.adjust(max(29,painter.fontMetrics().horizontalAdvance(number)+8),0,0,0)
+        duration=clock_time(r['duration'])
+        painter.drawText(text,Qt.AlignRight|Qt.AlignVCenter,duration)
+        text.adjust(0,0,-max(58,painter.fontMetrics().horizontalAdvance(duration)+13),0)
+        painter.setPen(QColor(TRACK_COLORS['A'] if r['volume']!=1 else MUTED))
+        painter.drawText(text,Qt.AlignRight|Qt.AlignVCenter,f"{r['volume']:.0%}")
+        text.adjust(0,0,-54,0)
+        if r.get('eq'):
+            active=equalizer.active(r)
+            painter.setPen(QColor(ACCENT if active else MUTED))
+            painter.drawText(text,Qt.AlignRight|Qt.AlignVCenter,'EQ' if active else 'EQ off')
+            text.adjust(0,0,-46,0)
+        font.setPixelSize(13)
+        font.setWeight(font.Weight.DemiBold if selected else font.Weight.Medium)
+        painter.setFont(font)
+        painter.setPen(QColor(INK))
+        name=painter.fontMetrics().elidedText(r['name'],Qt.ElideRight,text.width())
+        painter.drawText(text,Qt.AlignVCenter|Qt.AlignLeft,name)
+        painter.restore()
+
+
+class QueueList(QListWidget):
+    previewRequested=Signal()
+    removeRequested=Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setAccessibleName('Music queue')
+        self.setDragDropMode(QAbstractItemView.InternalMove)
+        self.setDefaultDropAction(Qt.MoveAction)
+        self.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setMouseTracking(True)
+        self.setItemDelegate(QueueRow(self))
+        self.itemDoubleClicked.connect(lambda _:self.previewRequested.emit())
+
+    def keyPressEvent(self,event):
+        key=event.key()
+        i=self.currentRow()
+        if i>=0 and event.modifiers()==Qt.ShiftModifier and key in (Qt.Key_Up,Qt.Key_Down):
+            target=i+(-1 if key==Qt.Key_Up else 1)
+            if 0<=target<self.count():
+                root=self.rootIndex()
+                self.model().moveRow(root,i,root,target if target<i else target+1)
+                self.scrollToItem(self.currentItem())
+            return
+        if i>=0 and event.modifiers()==Qt.NoModifier:
+            if key in (Qt.Key_Space,Qt.Key_Return,Qt.Key_Enter):
+                if not event.isAutoRepeat():self.previewRequested.emit()
+                return
+            if key in (Qt.Key_Delete,Qt.Key_Backspace):
+                if not event.isAutoRepeat():self.removeRequested.emit()
+                return
+        super().keyPressEvent(event)
+
+
 class Playlist(QDialog):
     def __init__(self,parent,rows,transport,seconds,existing=None):
         super().__init__(parent)
@@ -548,14 +830,14 @@ class Playlist(QDialog):
         b.addWidget(label('Arrange music','head'))
         b.addStretch()
         self.restore=button('Restore queue',self.restore_queue,'flat','undo',
-                            tip='Restore the queue from before the last score change or clear')
+                            tip='Undo the last score change, shuffle, removal or clear')
         self.restore.hide()
         self.blank=button('Start blank',self.start_blank,'','plus',
                           tip='Clear this draft and pick individual songs')
         b.addWidget(self.restore)
         b.addWidget(self.blank)
         l.addWidget(title)
-        l.addWidget(label('Choose a score or add individual songs. Drag tracks to reorder them and select a track to adjust its volume or EQ.','muted'))
+        l.addWidget(label('Drag songs or use Shift + ↑ / ↓ to reorder. Press Space to preview a selected song or Delete to remove it.','muted'))
         panel,p=box(True,gap=15)
         l.addWidget(panel,1)
         left,v=box(False,10,6,'panel')
@@ -583,6 +865,7 @@ class Playlist(QDialog):
         v.addWidget(self.bar)
         v=source
         self.search=QLineEdit(placeholderText='Search music and imported audio')
+        self.search.setAccessibleName('Search music and imported audio')
         self.search.addAction(icon('search'),QLineEdit.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
@@ -593,36 +876,40 @@ class Playlist(QDialog):
         filters.addWidget(self.music,2)
         filters.addWidget(self.sort,1)
         v.addWidget(options)
+        result_bar,b=box(True)
         self.results=label('','hint')
-        v.addWidget(self.results)
-        self.songs=Rows()
-        self.songs.itemDoubleClicked.connect(lambda item:self.append(item.data(Qt.UserRole)))
+        b.addWidget(self.results,1)
+        self.clear_search=button('Reset filters',self.reset_filters,'flat',tip='Clear song search, filters and sort order')
+        self.clear_search.setFixedHeight(23)
+        self.clear_search.setStyleSheet('padding:1px 4px; font-size:12px;')
+        b.addWidget(self.clear_search)
+        v.addWidget(result_bar)
+        self.songs=Rows(self.search)
+        self.songs.attach(transport.audition)
         v.addWidget(self.songs,1)
         self.refresh()
         right,v=box(False,10,6,'panel')
         p.addWidget(right,10)
         self.right=right
         self.left=left
-        self.queue=QListWidget()
-        self.queue.setDragDropMode(QAbstractItemView.InternalMove)
-        self.queue.setDefaultDropAction(Qt.MoveAction)
-        self.queue.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.queue.setTextElideMode(Qt.ElideMiddle)
-        self.queue.setToolTip('Drag songs into order. Double-click to listen.')
-        self.queue.itemDoubleClicked.connect(self.preview_song)
+        self.queue=QueueList()
+        self.queue.previewRequested.connect(self.preview_song)
+        self.queue.removeRequested.connect(self.remove)
         header,b=box(True)
         self.count=label('Queue','title')
         b.addWidget(self.count);b.addStretch()
         self.credits=button('Credits…',self.show_credits,'flat','copy',tip='Preview and copy YouTube credits for this queue')
         b.addWidget(self.credits)
-        b.addWidget(button('Shuffle',self.shuffle,'flat'))
-        b.addWidget(tool('bin','Remove selected song',self.remove))
+        self.shuffle_button=button('Shuffle',self.shuffle,'flat')
+        self.remove_button=tool('bin','Remove selected song   Delete',self.remove)
+        b.addWidget(self.shuffle_button)
+        b.addWidget(self.remove_button)
         v.addWidget(header)
         v.addWidget(self.queue,1)
         self.empty_queue,empty=box(gap=8)
         empty.addStretch()
         glyph=label('')
-        glyph.setPixmap(icon('Music','#a89bbc',30).pixmap(30,30))
+        glyph.setPixmap(icon('Music',TRACK_COLORS['T'],30).pixmap(30,30))
         empty.addWidget(glyph,0,Qt.AlignHCenter)
         empty.addWidget(label('Your queue is empty','title'),0,Qt.AlignHCenter)
         self.empty_hint=label('','muted')
@@ -634,7 +921,7 @@ class Playlist(QDialog):
         self.show_empty_hint()
         self.volume_row,b=box(True)
         self.volume_row.setEnabled(False)
-        b.addWidget(tool('play','Preview the selected song with its volume and EQ',self.preview_song,color='#c4b7d6'))
+        b.addWidget(tool('play','Preview the selected song with its volume and EQ',self.preview_song,color=TRACK_COLORS['T']))
         b.addWidget(label('Song volume','muted'))
         self.song_volume=QSlider(Qt.Horizontal)
         self.song_volume.setAccessibleName('Selected song volume')
@@ -728,13 +1015,23 @@ class Playlist(QDialog):
         self.tabs.button(1).click()
         self.search.setFocus()
 
+    def reset_filters(self):
+        with QSignalBlocker(self.music.mood), QSignalBlocker(self.sort), QSignalBlocker(self.music.category):
+            self.music.category.setCurrentIndex(0)
+            self.music.available_moods()
+            self.music.mood.setCurrentIndex(0)
+            self.sort.setCurrentIndex(0)
+        if self.search.text():self.search.clear()
+        else:self.refresh()
+        self.search.setFocus()
+
     def refresh(self):
-        self.songs.clear()
+        self.clear_search.setVisible(bool(self.search.text() or self.music.category.currentIndex()
+                                          or self.music.mood.currentIndex() or self.sort.currentIndex()))
         order=self.sort.currentText()
-        text=self.search.text()
-        rows=[r for r in self.rows if self.music.accepts(r) and matches(r,text)]
-        for r in ordered(rows,order):
-            self.songs.add(r,self.player.listen,self.append,order=order,mood=self.music.mood.currentText())
+        rows=[r for r in self.songs.matching(self.rows,self.search.text()) if self.music.accepts(r)]
+        self.songs.populate(ordered(rows,order),self.player.listen,self.append,
+                            order=order,mood=self.music.mood.currentText())
         self.results.setText(f"{len(rows)} {'track' if len(rows)==1 else 'tracks'}  ·  "+
                              stamp(sum(r['duration'] for r in rows)) if rows else 'No matches')
     def write_song(self,item,r):
@@ -743,6 +1040,7 @@ class Playlist(QDialog):
         item.setText(f"{r['name']}     {stamp(r['duration'])}   ·   {r['volume']:.0%}{status}")
         item.setToolTip(item.text()+'\nDouble-click to preview with this volume and EQ.')
     def select_song(self,item):
+        self.remove_button.setEnabled(item is not None)
         self.volume_row.setEnabled(item is not None)
         r=item.data(Qt.UserRole) if item else {}
         active=equalizer.active(r)
@@ -780,7 +1078,7 @@ class Playlist(QDialog):
             if equalizer.active(r):return self.edit_song_eq(autoplay=True)
             self.player.listen(r['path'],entry=item,trim=song_level(r))
     def append(self,r,refresh=True):
-        item=QListWidgetItem(icon('Music','#c4b7d6'),'')
+        item=QListWidgetItem()
         self.write_song(item,dict(r,volume=r.get('volume',1.)))
         item.setSizeHint(QSize(150,38))
         self.queue.addItem(item)
@@ -809,6 +1107,7 @@ class Playlist(QDialog):
         self.queue.setVisible(bool(rows))
         self.empty_queue.setVisible(not rows)
         self.credits.setEnabled(bool(rows))
+        self.shuffle_button.setEnabled(len(rows)>1)
         if not rows:
             self.count.setText('Queue')
             self.summary.setText('The queue repeats to fill the picture.')
@@ -825,15 +1124,18 @@ class Playlist(QDialog):
         self.ok.setEnabled(t>0 and not too_long)
     def remove(self):
         if self.queue.currentRow()>=0:
+            self.remember_queue()
             if self.queue.currentItem() is self.player.audition_entry:self.player.stop()
             self.queue.takeItem(self.queue.currentRow())
         self.summarize()
     def shuffle(self):
-        if self.player.audition_entry is not None:self.player.stop()
+        if self.queue.count()<2:return
+        self.remember_queue()
         rows=self.entries()
+        selected=rows[max(0,self.queue.currentRow())]
         random.shuffle(rows)
-        self.queue.clear()
-        for r in rows:self.append(r)
+        index=next(i for i,r in enumerate(rows) if r is selected)
+        self.set_queue(rows,index,self.fade.value(),self.mix_level.value())
     def reject(self):
         if self.job:self.job.cancel=True;return
         self.player.stop();super().reject()

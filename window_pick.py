@@ -17,21 +17,8 @@ def _mask(key):
 def source_point(project, clip, seconds, x, y):
     """Convert a viewer point to the unmirrored 16:9 background plate."""
     # Undo the camera crop, then the padding applied by engine.picture.
-    zoom = min(3, max(1, clip.get('zoom', 1)))
-    anchor = .5
-    motion = clip.get('motion')
-    if motion in ('Push in', 'Pull out', 'Drift'):
-        phase = clip.get('phase', 0)
-        duration = max(clip['duration']+phase, clip.get('phase_length', 0))
-        frame = 1/project.get('fps', 24)
-        progress = min(1, (seconds-clip['start']+phase)/max(frame, duration-frame))
-        if motion == 'Drift':
-            zoom *= 1.14
-            anchor = progress
-        else:
-            zoom *= 1 + .19*(1-progress if motion == 'Pull out' else progress)
-    x = anchor + (x-anchor)/zoom
-    y = .5 + (y-.5)/zoom
+    from motion import camera_point
+    x, y = camera_point(project, clip, seconds, x, y)
     ratio = project.get('width', 1920)/project.get('height', 1080) * 9/16
     x = .5 + (x-.5)*max(1, ratio)
     y = .5 + (y-.5)*max(1, 1/ratio)
@@ -125,4 +112,14 @@ _MASKS = {
     'musicroom': b'eNrt1iEOwjAUh/EuE5M7AhdZMsmpSDkaEseOgJxYoLJirKQo1Mr6+paQfJ/4q5975hlDRERE9Md1ITaYuNcVd/o418Qdk84ff3PBbnFT2vWl3GubCxrusZ+rNN1T7mpVdxa7RtVdxK5VdXexO2Q5J3Z9lvNiZ7PcXNgtYhdwu7jSd7Pzl7st/EFERERERJm9AQQivw8=',
     'riad': b'eNrt1rERABAQAME3+u9RCUIZmY/Imd34CrgIAAA+VebWb13Nbuh0Op1OpzvIrrkMAACetgBqKg0q',
     'snowbarn': b'eNrt1jEKwjAUh/EXhOItegOvmIig18rmNXoGpw6lz4hOtSXf0FLE/zdkCD/SZsozU0r9cyEx5nkfl2zl78L7Pmzd82ZdzNB97S656fa8c5/C0NmCc3A7h/DtRujq8ON8gG7cybmcnJycnNx27gxdcPhOUxeRG6DrofM7+L8uuN+Ay2W5AJegy2UYO1B3qrj4ctZem7orc1ybmDtW57AIp1ullFJKKaXUz/cEezwxCw==',
+    'comokitchen': b'eNrt1z1uwjAYxnEHKoUJV6rUhSGH6FKpQzhGR47B1KRLuRZSL8LGmpEhwkQRonYlXv+VpGpA7zP/5I/HOAnGaO4yW6QSVxFmnTsCVrgm2/icbar4nG1qNFoTNlxsgdnFVfG9tjmw5ckNTn+cuJHUcyXahrzh3HM7tF25GI9JxSS+q1ktUoF+LVKBNnAlqk8qMO/kdqhmqWjXyR3QcQhuGrq6rwuP7foBU2e7OdfXZX/sSvSzul1X3I/LmTtCt3ksmAu6vuq+UuQ+ms8HMu/arB8K9kZ6hs5Sxx7k4VUaYLx0YJeoi79C+vb8CsdbGfNC3LuZvDH3tGDzLtDzYGnsHrpv5uafGXKz4IJILkUu/Dbp61bQ/b7pJfzPMFKXjdzlA7v/2sdlhVF3/ghATqPRaDQajUajGV1OcCmw0A==',
+    'comobath': b'eNrt0zsOwyAQhGEiCkofwUfx0czROIqPQOkCQZokPCRGI8VSJGf++mvYXYzpc+XVaWDb22XsyiePmK3uQG6pLiK3VpeQ26sr3DPgQ2zrwENc6yL1DLiRrXWJey7aXCnUgx+9C9RYwGBc7yJxBdCtvTup8YEB7r3L3PjmlzU6T4156uzoAjXm6UJYt4wufufW0Z3U2niXqPXyLnPrpV3hzuB656mzut4F6vx+5w7qnO/jIvUt5eTk5ORu6ZRSSimllFJK/VFPT4UJZg==',
+    'alpinekitchen': b'eNrt1zEOgjAAheFqB0aO0KNwFW6iR9MTeAUTBlcTFrcnGhNhoP5DozV5//wlJbS0NATn3Eo9UlFnwnYiLmnq+nlIEScRl0RcIxE3Z+tuoTKuLewidI/JQq6FLlDXQLeBLnTo/e1nqyDnbtDpkH4xv3Z2dvU5ut8vdquM2yb4fCfoLoXdaPeXbijsjl3p85z/172/Ozu7ql2s3L0OJuCeEt0Hp0sGdM4555xzzn2nOyChPow=',
+    'alpinebath': b'eNrt1zEKwjAUxvFIV7VH6EWF9giODt7FDo4ODg4Ogh7BsUPoE6xiq2nyHyIGfN/8472EhubFmH/MHLqihU6EOqFOqJMKujB8uCB8OqmhC8CX88Oekwt0PjhwHjh0coVuFL67MfjhpIHODR3OCV1OLHSOim5nI7s2GZerS8udmZvDetOSuWzD3Az2ncF6RZn2uS/U/dDF/u/Ce6GlbgHvI7g+28StJyfodpEd7buGbgXdErpjZEf7VtDtoTtAt4383Zi7sHmtjjtPVsy1cI5toBudn62ZBFfXOZMFWeeM8e6h5+69K//7I/wo69w1cdck7mziDu0jZ8dFo9FoNBqNRqP5cm6rqNIP',
+    'surkitchen': b'eNrt1jERwCAQAEG62EYqEhDAQEIM/Bc0zOzWJ+BKAeCIkcuetWW7rSW7bSS7X012n57s5uFu6XQ6nU6nu747/Act/peR+KEa/1WPf216YAAA4Eov61Igfw==',
+    'surbath': b'eNrt17ENwyAQheFLRckIjMJaqYxHczZhhJQUKJeks3138SkhjfX+DukTSAghIEIIjYnN+poF2/HyRxfh4ODg4ODg4ODO7jbvTttVOqmrOhZu1h/RwhFdPO4R+eZyie8e1zM3lyvcis/1kU5d9AdXXS4wjXczUTpwVKg09SRKt6hnVrrVKH1w0+7HmQ13lZ/T7HTvvXK54HSvCXdu0l3c3Gq2C986hBBCCCF01BMyobBu',
+    'kyotokitchen': b'eNrt1rEJwkAYhuE/BJLSESK4gK1YZBXXEDFmA0ewcABXsEvpCidiraU2RisLtXjBw/zI95Ly4XI5cpeYKaWUi3rta1+45pOr31jeBuZOIe542E0iu8jzWzCXLYPv+ZVwPOo23t8rOr8tcumRjWfWh47tXxtCN62ZG4eoLh0wl6yh20MX2LqkV3huFPB5i7j7KBtBN4NuDl0Fn6Nyvn/du7Pz+bHzL7/B/40LvO8Buga6HVznVVcudOIseVzwe/Ss/Ddnv3VKKaWUUkopf90BPjBK2g==',
+    'kyotobath': b'eNrt1kEJwDAQAMFzUim1HkkVEK4VkM+FQChh5r0CNgL+4HoHvdjlju7W6XQ63WzXdTrd8d1T/KtW7IqfmEsdAAAA8AHg7QAR',
+    'pariskitchen': b'eNrt2L0NwjAQhmEjEKFAMhtQsgaMQkXLBgkVdCzAMKFBlGxAWhokOgdZHOJPiMZ5kcxPcV/9yM4lJ8e2MZovJcmgkww6Qc4Kgxcn1Al17usuebg2dNZDJx66MLRPF4JJbp8u0BOJuDpz4mvA3fpgzJzk0Dnu6tA1DZ03S+HzFV3D6nAmXr3q1H3MsT4toXMpcws43gy6zZQ5b2EdLebyDnPrPnO7Aq4beWS3hG4P3Ym5dI5cOWLODSfIHdE+wgZf34vLoKPz9qCTBnK+hOMdoPODyP23gm5roq5rtE9/5kT3Eep+99/3bD34y3Pe2+fBKle1sb+ncR2x2hl1gS/not5cFHq9pNFoNBqNRhMnZ5gNsqY=',
+    'parisbath': b'eNrt10EOgjAQBdAhGNnJAYxyEz0aHI2jcIQuuyAdi2CiUPCHVkvI/AWweCGdtgwp0Tg5m5SZFZG92mdD7gyOqEBcZe+AayhlwClKGHDU19A7nnFF5+6I032p35x51fDF1Zgjun26aoZlBnIJYy4HXbHW1TtxzU6c2rjTO3FtJGc27njrrork6kiuieRUJKcDu/ZPrh05E9ixpxvX4d74Hq4O7JrATgV22sflU+fcWBnozlPn3FiX9Y7Bep3uCroTOL5Y7gi6LPD6wq5c7bSPy3/vlI+bnMvm3HA6w9zzQ8YclYv96n2lMZeAjlBXLvXnH7ruH5gAzr4RdP3kVIDrBgk52+gwRweSSCQSiUQikUj88gASG1qW',
 }

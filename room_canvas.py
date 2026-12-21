@@ -11,6 +11,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 import room_data as data
 import room_arrange
+import room_rugs
 import room_balconies
 import room_pillows as pillows
 import room_curves as curves
@@ -88,6 +89,9 @@ class Canvas(QWidget):
         self.focus_row=False
         self.level=0
         self.bend=False
+        self.outline_mode = False
+        self.outline_point = None
+        self.outline_error = None
         self.ready=False
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMouseTracking(True)
@@ -315,7 +319,8 @@ class Canvas(QWidget):
                 self.plan(p,room)
             if self.mode!='camera':
                 if self.focus is None:
-                    self.cameras(p,room)
+                    if not self.editing_rug(room):
+                        self.cameras(p,room)
                 elif not self.inspecting() and (self.pending or not pillows.seating(room['objects'][self.focus])):
                     base=room['objects'][self.focus]
                     w,d,center=base['w']/2,base['d']/2,0
@@ -334,9 +339,158 @@ class Canvas(QWidget):
                 p.setPen(QPen(QColor('#e1ddd7'),1.4))
                 p.drawLine(QPointF(18,h-19),QPointF(18+m*units,h-19))
                 p.drawText(QPointF(18,h-26),f'{units:g} m')
+            # Follow the pointer even if the motion render is a frame behind.
+            self.draw_rug_selection(p,editor.room if self.outline_mode else room)
             if self.pending and hasattr(self,'hover'):
                 p.setPen(QPen(QColor(ACCENT),2))
                 p.drawEllipse(self.hover,7,7)
+
+    def editing_rug(self, room):
+        i = self.editor.selected
+        return (not self.pending and not self.bend and 0<=i<len(room['objects']) and
+                room['objects'][i]['kind']=='rug' and self.editor.panel=='Object')
+
+    def outline_handles(self, obj):
+        """Project edge midpoints in world space, including perspective cameras."""
+        z = obj['z']+obj['h']
+        points = room_rugs.outline(obj)
+        handles = {('point',i):self.point(*pt,z) for i,pt in enumerate(points)}
+        if len(points)<room_rugs.MAX_POINTS:
+            for i,((x,y),(u,v)) in enumerate(zip(points,points[1:]+points[:1])):
+                at = self.point((x+u)/2,(y+v)/2,z)
+                if all(math.hypot(*(at-pt).toTuple())>17 for pt in handles.values()):
+                    handles['add',i] = at
+        return handles
+
+    def rug_handles(self, room):
+        if not self.editing_rug(room):
+            return {}
+        obj = room['objects'][self.editor.selected]
+        if self.outline_mode:
+            return self.outline_handles(obj)
+        w,d,z = obj['w']/2,obj['d']/2,obj['z']+obj['h']
+        def point(u,v):
+            return self.point(*surfaces.world(obj,u*w,v*d),z)
+        handles = {h:point(*h) for h in ((-1,-1),(1,-1),(1,1),(-1,1))}
+        center = point(0,0)
+        for side in ((0,1),(0,-1),(1,0),(-1,0)):
+            at = point(*side)
+            if all((at-q).manhattanLength()>26 for q in handles.values()):
+                handles[side] = at
+            if 'rotate' not in handles and side in handles:
+                delta = at-center
+                length = math.hypot(delta.x(),delta.y())
+                if length<1:
+                    continue
+                turn = at + delta*(30/length)
+                if (10<turn.x()<self.view.w-10 and 10<turn.y()<self.view.h-10 and
+                        self.view.floor(*turn.toTuple(),z) is not None):
+                    handles['rotate'] = turn
+                    self.rug_stem = at
+        return handles
+
+    def draw_rug_selection(self,p,room):
+        handles = self.rug_handles(room)
+        if not handles:
+            return
+        p.save()
+        p.setClipRect(0,0,self.view.w,self.view.h)
+        obj = room['objects'][self.editor.selected]
+        if self.outline_mode or 'rug_outline' in obj:
+            z = obj['z']+obj['h']
+            shape = QPolygonF([self.point(*xy,z) for xy in room_rugs.outline(obj)])
+            ink = QColor('#17191d')
+            p.setBrush(QColor(232,196,149,24) if self.outline_mode else Qt.NoBrush)
+            p.setPen(QPen(QColor(15,17,20,176),4))
+            p.drawPolygon(shape)
+            p.setPen(QPen(QColor(ACCENT),2))
+            p.setBrush(Qt.NoBrush)
+            p.drawPolygon(shape)
+            if self.outline_mode:
+                for (action,i),at in handles.items():
+                    if action=='add':
+                        p.setPen(QPen(QColor(ACCENT),1.5))
+                        p.setBrush(ink)
+                        p.drawEllipse(at,7.5,7.5)
+                        p.drawLine(at-QPointF(4,0),at+QPointF(4,0))
+                        p.drawLine(at-QPointF(0,4),at+QPointF(0,4))
+                    else:
+                        picked = self.outline_point==i
+                        p.setPen(QPen(ink,2))
+                        p.setBrush(QColor('#fff6e5' if picked else ACCENT))
+                        p.drawEllipse(at,6.5,6.5)
+                        if picked:
+                            p.setBrush(ink)
+                            p.drawEllipse(at,2.6,2.6)
+                p.restore()
+                return
+        p.setPen(QPen(QColor(ACCENT),1.4,Qt.DashLine))
+        p.setBrush(Qt.NoBrush)
+        p.drawPolygon(QPolygonF(list(handles.values())[:4]))
+        p.setPen(QPen(QColor(ACCENT),1.8))
+        p.setBrush(QColor('#181b21'))
+        for key,at in handles.items():
+            if key=='rotate':
+                p.drawLine(self.rug_stem,at)
+                p.drawEllipse(at,8,8)
+                p.drawArc(QRectF(at.x()-4,at.y()-4,8,8),12*16,267*16)
+            else:
+                size = 5 if all(key) else 4
+                p.drawRoundedRect(QRectF(at.x()-size,at.y()-size,2*size,2*size),2,2)
+        p.restore()
+
+    def rug_handle_at(self,pos):
+        choices = self.rug_handles(self.editor.room if self.outline_mode else self._shown.room)
+        nearest,distance = None,10.
+        for key,pt in choices.items():
+            d = math.hypot(pt.x()-pos.x(),pt.y()-pos.y())
+            if d<=distance:
+                nearest,distance = key,d
+        return nearest
+
+    def outline_press(self, pos, event):
+        """Edit the rug through furniture without moving it or the shot camera."""
+        e = self.editor
+        if not (0<=pos.x()<self.view.w and 0<=pos.y()<self.view.h):
+            return True
+        idx = e.selected
+        obj = e.room['objects'][idx]
+        self.rug_plane = obj['z']+obj['h']
+        self.origin = self.view.floor(*pos.toTuple(),self.rug_plane)
+        handle = self.rug_handle_at(pos)
+        if event.button()==Qt.RightButton and handle and handle[0]=='point':
+            e.remove_rug_point(handle[1])
+            return True
+        if event.button()!=Qt.LeftButton or event.modifiers() & Qt.ShiftModifier:
+            return False
+        self.outline_point = self.outline_error = None
+        self.update()
+        if self.origin is None:
+            return True
+        points = room_rugs.outline(obj)
+        self.before = deepcopy(e.room)
+        if handle:
+            action,index = handle
+            if action=='add':
+                x,y = points[index]
+                u,v = points[(index+1)%len(points)]
+                index += 1
+                points.insert(index,((x+u)/2,(y+v)/2))
+            # Commit a straight midpoint on release, or pull out a new
+            # corner with one gesture. A rejected drag adds no hidden vertex.
+            self.insert_pending = action=='add'
+            self.outline_point = None if self.insert_pending else index
+            self.outline_start = points
+            self.drag = ('rug_point',index)
+            self.setCursor(Qt.ClosedHandCursor)
+        elif data.contains(points,*self.origin):
+            self.drag = ('rug',(idx,None))
+            self.setCursor(Qt.ClosedHandCursor)
+        elif self.mode=='orbit':
+            self.drag = ('orbit',(self.yaw,self.pitch))
+        elif self.mode=='plan':
+            self.drag = ('pan',self.pan)
+        return True
 
     def plan(self,p,room):
         poly = room['outline']
@@ -422,10 +576,13 @@ class Canvas(QWidget):
                     if (abs(q.x()*math.cos(a)-q.y()*math.sin(a))<=obj['w']/2 and
                             abs(q.x()*math.sin(a)+q.y()*math.cos(a))*self.view.scale<=8):
                         return i
+        return max(-1,self.pixel_id(x,y))
+
+    def pixel_id(self,x,y):
         # Map the widget pixel centre into the displayed frame. Never blend
         # neighbouring IDs or resize an entire image just to read one pixel.
         h,w = self._ids.shape
-        return max(-1,int(self._ids[int((y+.5)*h/self.view.h),int((x+.5)*w/self.view.w)]))
+        return int(self._ids[int((y+.5)*h/self.view.h),int((x+.5)*w/self.view.w)])
 
     def snap(self, xy):
         if self.editor.snap.isChecked() and self.focus is None:
@@ -433,6 +590,16 @@ class Canvas(QWidget):
         return tuple(round(v,3) for v in xy)
 
     def mouseDoubleClickEvent(self,event):
+        if self.outline_mode:
+            return
+        if (self.mode=='camera' and event.button()==Qt.LeftButton and not self.photo
+                and self.view and self._ids is not None):
+            pos=event.position()-self.offset
+            x,y=int(pos.x()),int(pos.y())
+            if 0<=pos.x()<self.view.w and 0<=pos.y()<self.view.h and self.pixel_id(x,y)==-1:
+                self.drag=None
+                self.editor.sky_dialog()
+            return
         if self.mode!='plan' or self.pending or not self.view or self.bend:
             return
         xy = self.view.floor(*event.position().toTuple())
@@ -456,6 +623,8 @@ class Canvas(QWidget):
         pos = event.position()-self.offset
         self.start = pos
         self.drag = None
+        if self.outline_mode and self.editing_rug(e.room) and self.outline_press(pos,event):
+            return
         if event.button()!=Qt.LeftButton or event.modifiers() & Qt.ShiftModifier:
             if self.pending:
                 e.cancel_place()
@@ -463,6 +632,19 @@ class Canvas(QWidget):
                 self.drag = ('pan',self.pan)
             return
         self.corner = None
+        handle = self.rug_handle_at(pos)
+        idx = e.selected if handle else self.hit(pos)
+        if (not self.pending and not self.bend and idx>=0 and
+                idx<len(e.room['objects']) and e.room['objects'][idx]['kind']=='rug' and (handle or self.mode=='camera')):
+            obj = e.room['objects'][idx]
+            self.rug_plane = obj['z']+obj['h']
+            self.origin = self.view.floor(*pos.toTuple(),self.rug_plane)
+            if self.origin is not None:
+                self.before = deepcopy(e.room)
+                if not handle:
+                    e.select(idx)
+                self.drag = ('rug',(idx,handle))
+                return
         if self.mode=='camera':
             self.before=deepcopy(e.room)
             self.drag=('look',None)
@@ -507,7 +689,8 @@ class Canvas(QWidget):
                     self.drag=('corner',i)
                     e.select(-1,'Room')
                     return
-        for i,c in enumerate(e.room['cameras'] if self.focus is None else []):
+        cameras = self.focus is None and not self.editing_rug(self._shown.room)
+        for i,c in enumerate(e.room['cameras'] if cameras else []):
             for prefix in ('','t'):
                 if prefix and i!=e.room['active']:
                     continue
@@ -535,7 +718,19 @@ class Canvas(QWidget):
             self.update()
             return
         if not self.drag:
-            self.setCursor(Qt.PointingHandCursor if self.hit(pos)>=0 else Qt.ArrowCursor)
+            handle = self.rug_handle_at(pos)
+            if self.outline_mode and self.editing_rug(self.editor.room):
+                obj = self.editor.room['objects'][self.editor.selected]
+                xy = self.view.floor(*pos.toTuple(),obj['z']+obj['h'])
+                if handle:
+                    self.setCursor(Qt.PointingHandCursor if handle[0]=='add' else Qt.OpenHandCursor)
+                else:
+                    inside = xy and data.contains(room_rugs.outline(obj),*xy)
+                    self.setCursor(Qt.SizeAllCursor if inside else Qt.ArrowCursor)
+            elif handle:
+                self.setCursor(Qt.OpenHandCursor if handle=='rotate' else Qt.SizeAllCursor)
+            else:
+                self.setCursor(Qt.PointingHandCursor if self.hit(pos)>=0 else Qt.ArrowCursor)
             return
         op,value = self.drag
         delta = pos-self.start
@@ -558,7 +753,9 @@ class Canvas(QWidget):
                 return
         else:
             r = deepcopy(self.before)
-            xy = self.view.floor(*pos.toTuple(),self.plane())
+            xy = self.view.floor(*pos.toTuple(),self.rug_plane if op in ('rug','rug_point') else self.plane())
+            if xy is None:
+                return
             dx,dy = xy[0]-self.origin[0],xy[1]-self.origin[1]
             try:
                 if op=='curve':
@@ -572,6 +769,21 @@ class Canvas(QWidget):
                     poly = r['outline']
                     poly[value] = list(self.snap(xy))
                     data.change_outline(r,poly,True)
+                elif op=='rug_point':
+                    points = self.outline_start.copy()
+                    x,y = points[value]
+                    points[value] = self.snap((x+dx,y+dy))
+                    self.editor.set_rug_outline(r,points)
+                elif op=='rug':
+                    idx,handle=value
+                    obj=r['objects'][idx]
+                    if handle:
+                        room_rugs.transform(obj,handle,self.origin,xy,self.editor.snap.isChecked())
+                    else:
+                        obj['x'],obj['y']=self.snap((obj['x']+dx,obj['y']+dy))
+                    note = room_rugs.constrain_drag(r,obj,self.before['objects'][idx])
+                    if note:
+                        self.editor.note(note)
                 elif op=='camera':
                     r['active']=self.editor.room['active']
                     c = r['cameras'][r['active']]
@@ -580,10 +792,25 @@ class Canvas(QWidget):
                 else:
                     obj = r['objects'][value]
                     data.place(r,obj,*self.snap((obj['x']+dx,obj['y']+dy)))
+                    if obj['kind']=='rug':
+                        note = room_rugs.constrain_drag(r,obj,self.before['objects'][value])
+                        if note:
+                            self.editor.note(note)
                 room_arrange.fit_runs(r,self.before)
                 surfaces.follow(r,self.before)
+                room_rugs.settle(r,self.before)
                 self.editor.room=data.validate(r)
+                if op=='rug_point':
+                    self.insert_pending = False
+                    # set_outline reverses clockwise input. Keep the active
+                    # point under the pointer even when flipping a triangle.
+                    self.outline_point = value if data.area(points)>0 else len(points)-1-value
+                    if self.outline_error:
+                        self.outline_error = None
+                        self.editor.hint()
             except ValueError as ex:
+                if op=='rug_point':
+                    self.outline_error = str(ex)
                 self.editor.note(str(ex))
                 return
         self._navigate()
@@ -596,9 +823,20 @@ class Canvas(QWidget):
             self.update()
 
     def mouseReleaseEvent(self,event):
-        if self.drag and self.drag[0] in ('corner','object','camera','curve','look'):
+        if self.drag and self.drag[0]=='rug_point' and self.insert_pending:
+            self.unsetCursor()
+            if not self.outline_error:
+                if self.editor.change(lambda r:self.editor.set_rug_outline(r,self.outline_start)):
+                    self.outline_point = self.drag[1]
+            self.drag=None
+            return
+        if self.drag and self.drag[0] in ('corner','object','camera','curve','look','rug','rug_point'):
             self.editor.record(self.before)
             self.editor.refresh()
+            if self.outline_mode:
+                self.unsetCursor()
+                if self.outline_error:
+                    self.editor.note(self.outline_error)
         self.drag=None
 
     def wheelEvent(self,event):

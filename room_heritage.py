@@ -347,9 +347,203 @@ def _small_table(m, kind, color, w, d, h):
                 m.box(s*x,0,h-.138,.064,2*y-.082,.009,color,bevel=.004)
 
 
+def _tambour(m, wood, w, d, h):
+    """A marble disc on a ribbed drum, recessed behind a brass toe kick."""
+    profile(m,'round_top',0,0,h-.017,w,d,.034,'#e1d7c8',surface='marble')
+    m.drum(0,0,.021,.788,.788,.042,BRONZE,'metal')
+    m.drum(0,0,.045,.861,.861,.012,GOLD,'metal')
+    m.drum(0,0,.194,.88,.88,.291,WALNUT)
+    m.drum(0,0,h-.040,.916,.916,.014,GOLD,'metal')
+    for i in range(64):
+        a = i*tau/64
+        m.drum(.44*cos(a),.44*sin(a),.194,.04,.04,.292,wood,bevel=.003)
+    if m.detail:
+        for z in (.052,.336):
+            m.drum(0,0,z,.924,.924,.008,wood,bevel=.003)
+
+
+def _sled(m, wood, w, d, h):
+    """Breadboard ends, folded black steel and an open rack for magazines."""
+    _planks(m,w,d,h,wood,4)
+    for sign in (-1,1):
+        x = sign*.482
+        for z in (.016,h-.066):
+            m.box(x,0,z,.081,.555,.032,IRON,'metal')
+        for side in (-1,1):
+            y = side*.262
+            m.box(x,y,.17,.081,.031,.306,IRON,'metal')
+            if m.detail:
+                for z in (.069,.303):
+                    m.drum(x,side*.279,z,.014,.014,.006,BRONZE,'metal',rot=(90,0,0))
+        m.box(x,0,.095,.045,.512,.028,IRON,'metal')
+    for j in range(-4,5):
+        m.box(0,.053*j,.119,1.014,.041,.022,wood,bevel=.004)
+
+
+def _tulip(m, color, w, d, h):
+    """A glazed trumpet foot transitions into a slim neck below a travertine top."""
+    profile(m,'oval_top',0,0,h-.015,w,d,.03,'#e7d6b9',surface='stone')
+    m.drum(0,0,.006,.328,.328,.012,GOLD,'metal')
+    section = ((.011,.342),(.024,.334),(.034,.286),(.05,.205),(.074,.136),
+               (.106,.091),(.155,.06),(.22,.046),(.34,.043),(.408,.054),
+               (.446,.081),(.472,.144),(.493,.245))
+    for (z,a),(top,b) in zip(section,section[1:]):
+        m.drum(0,0,(z+top)/2,a,a,top-z,color,'ceramic',taper=b/a,bevel=0)
+    m.drum(0,0,.499,.265,.265,.014,GOLD,'metal')
+    if m.detail:
+        for z,r in ((.018,.344),(.477,.181),(.489,.236)):
+            m.drum(0,0,z,r,r,.005,BRONZE,'metal')
+
+
+def _cane_table(m, wood, w, d, h):
+    """Tapered legs with brass shoes and a framed cane drawer."""
+    m.box(0,0,h-.014,w,d,.028,wood,bevel=.009)
+    m.box(0,.003,.451,.521,.391,.178,wood,bevel=.009)
+    m.box(0,-.195,.45,.449,.015,.134,'#553423')
+    for sign in (-1,1):
+        m.box(sign*.224,-.204,.45,.022,.018,.15,wood)
+        m.box(0,-.204,.45+sign*.067,.44,.018,.022,wood)
+        for side in (-1,1):
+            x,y = sign*.214, side*.159
+            profile(m,'taper_leg',x,y,.194,.057,.057,.342,wood)
+            m.box(x,y,.013,.031,.031,.026,BRONZE,'metal')
+    # The warp and the weft sit slightly proud of the dark panel.
+    for i in range(-17,18):
+        m.box(.012*i,-.203,.45,.005,.003,.116,'#ce9d63','fabric',.001)
+    for i in range(-4,5):
+        m.box(0,-.205,.45+i*.012,.424,.003,.005,'#dbb576','fabric',.001)
+    if m.detail:
+        for x in range(-15,16):
+            for sign in (-1,1):
+                m.box(.011*x,-.207,.45,.002,.002,.13,'#bc8952','fabric',.0005,
+                      rot=(0,sign*31,0))
+    m.drum(0,-.21,.45,.018,.018,.013,BRONZE,'metal',rot=(90,0,0))
+    m.drum(0,-.217,.45,.032,.032,.009,GOLD,'metal',rot=(90,0,0))
+
+
+def _round_dining(m, wood, w, d, h):
+    """Four sabre feet, a turned centre column and a flush inlaid rim."""
+    profile(m,'oval_top',0,0,h-.0268,w,d,.052,wood)
+    m.drum(0,0,h-.067,w-.19,d-.19,.031,wood,taper=1.04,bevel=.006)
+    m.drum(0,0,h-.088,w-.196,d-.196,.014,BRONZE,'metal')
+    for i in range(4):
+        angle = 45+90*i
+        x,y = .49*cos(angle*tau/360),.49*sin(angle*tau/360)
+        profile(m,'saber_foot',x/2,y/2,.14,.49,.142,.25,wood,angle)
+        m.drum(.887*x,.887*y,.009,.083,.091,.018,BRONZE,'metal',rot=(0,0,angle))
+    m.drum(0,0,.202,.252,.252,.119,wood,bevel=.018)
+    profile(m,'baluster',0,0,.43,.278,.278,.371,wood)
+    m.drum(0,0,.644,.265,.265,.089,wood,taper=1.88,bevel=.012)
+    for z,r in ((.237,.259),(.595,.263)):
+        m.drum(0,0,z,r,r,.009,GOLD,'metal')
+    # Never put inlay above the usable plane.
+    m.drum(0,0,h-.001,w-.083,d-.083,.0015,BRONZE,'metal',bevel=.0001)
+    m.drum(0,0,h-.0005,w-.099,d-.099,.001,wood,bevel=.0001)
+    if m.detail:
+        for i in range(64):
+            a = tau*i/64
+            m.drum(.624*cos(a),.624*sin(a),h-.00042,.004,.004,.0008,IVORY,'ceramic',bevel=.0001)
+
+
+def _cross_dining(m, stone, w, d, h):
+    """Paired X frames with a bronze axle below the veined slab."""
+    m.box(0,0,h-.024,w,d,.048,stone,'marble',.008)
+    m.box(0,0,h-.055,w-.16,d-.12,.016,BRONZE,'metal',.004)
+    for side in (-1,1):
+        y = .285*side
+        for sign in (-1,1):
+            m.box(0,y+sign*.037,.352,.115,.074,1.455,IRON,'metal',.005,
+                  rot=(0,sign*67,0))
+            m.box(sign*.666,y,.026,.219,.158,.052,BRONZE,'metal',.008)
+            m.box(sign*.666,y,.68,.219,.158,.044,IRON,'metal',.006)
+        m.drum(0,side*.368,.352,.081,.081,.028,GOLD,'metal',rot=(90,0,0))
+        if m.detail:
+            m.drum(0,side*.383,.352,.046,.046,.009,IRON,'metal',rot=(90,0,0))
+            m.box(0,side*.39,.352,.018,.006,.018,BRONZE,'metal',rot=(0,45,0))
+    m.drum(0,0,.352,.056,.056,.736,BRONZE,'metal',rot=(90,0,0))
+
+
+def _nordic_desk(m, wood, w, d, h):
+    """Danish ash desk, its upper slab floats above an open cubby and two drawers."""
+    m.box(0,0,h-.015,w,d,.03,wood,bevel=.009)
+    m.box(0,0,.692,w-.124,d-.14,.021,WALNUT)
+    for sign in (-1,1):
+        x = .619*sign
+        for side in (-1,1):
+            y = side*.237
+            m.drum(x,y,.713,.034,.034,.025,BRONZE,'metal')
+            foot = x+sign*.062,y+side*.057
+            m.rod((*foot,.021),(x,y,.694),.031,wood,taper=1.95)
+            m.drum(*foot,.013,.033,.033,.026,BRONZE,'metal')
+        m.box(x,0,.644,.061,.515,.088,wood)
+        m.box(-.363+sign*.201,0,.628,.019,.516,.129,wood)
+    m.box(-.363,0,.562,.421,.516,.022,wood)
+    m.box(-.363,.249,.625,.393,.016,.11,WALNUT)
+    m.box(.373,0,.558,.401,.516,.267,wood,bevel=.009)
+    for z in (.492,.62):
+        m.box(.373,-.262,z,.37,.021,.119,'#ded4ba','paint',.004)
+        m.box(.373,-.279,z+.031,.144,.019,.014,WALNUT)
+        if m.detail:
+            for side in (-1,1):
+                m.drum(.373+side*.056,-.288,z+.031,.007,.007,.004,GOLD,'metal',rot=(90,0,0))
+
+
+def _campaign(m, wood, w, d, h):
+    """Folding X-legs, brass bindings and a leather writing pad."""
+    m.box(0,0,h-.0188,w,d,.036,wood,bevel=.007)
+    _writing_pad(m,w-.122,d-.103,h)
+    m.box(0,.009,.659,w-.084,d-.117,.134,wood,bevel=.006)
+    for sign in (-1,1):
+        x = sign*.535
+        _drawers(m,sign*.301,-.303,.657,.58,.12,wood)
+        m.drum(x,0,.304,.072,.072,.148,GOLD,'metal',rot=(0,90,0))
+        for side in (-1,1):
+            m.box(x+side*.025,0,.304,.05,.051,.695,wood,bevel=.005,rot=(side*34,0,0))
+            m.box(x+side*.025,side*.194,.015,.051,.065,.03,BRONZE,'metal',.004)
+            m.box(sign*.601,.009+side*.31,.658,.049,.029,.123,BRONZE,'metal')
+            if m.detail:
+                for z in (.62,.696):
+                    m.drum(sign*.602,.009+side*.326,z,.009,.009,.004,GOLD,'metal',rot=(90,0,0))
+        if m.detail:
+            m.drum(sign*.61,0,.304,.043,.043,.012,BRONZE,'metal',rot=(0,90,0))
+    m.drum(0,0,.304,.024,.024,1.09,BRONZE,'metal',rot=(0,90,0))
+
+
+def _brass_console(m, stone, w, d, h):
+    """Slim marble inset shelves in a tubular frame with rounded arcades."""
+    for z in (.147,h):
+        m.box(0,0,z-.014,w,d,.028,stone,'marble',.006)
+        m.box(0,0,z-.033,w-.032,d-.032,.013,GOLD,'metal')
+    for face in (-1,1):
+        y = face*.145
+        for x in (-.64,0,.64):
+            m.drum(x,y,.4,.032,.032,.8,BRONZE,'metal')
+            m.drum(x,y,.012,.047,.047,.024,GOLD,'metal')
+            if m.detail:
+                for z in (.17,.51,.782):
+                    m.drum(x,y,z,.043,.043,.014,GOLD,'metal',bevel=.004)
+        steps = 32 if m.detail else 12
+        for x in (-.32,.32):
+            point = (x+.32,y,.496)
+            for i in range(1,steps+1):
+                a = tau*i/(2*steps)
+                next_point = (x+.32*cos(a),y,.496+.312*sin(a))
+                m.rod(point,next_point,.022,GOLD,'metal')
+                point = next_point
+
+
+_JOINERY = {
+    'tambourcoffee': _tambour, 'sledcoffee': _sled, 'tulipside': _tulip,
+    'caneside': _cane_table, 'rounddining': _round_dining, 'crossdining': _cross_dining,
+    'scandidesk': _nordic_desk, 'campaign': _campaign, 'brassconsole': _brass_console,
+}
+
+
 def _furniture(m, kind, color):
     _, _, w, d, h, _ = MODELS[kind]
-    if kind in ('trestle','refectory'):
+    if kind in _JOINERY:
+        _JOINERY[kind](m, color, w, d, h)
+    elif kind in ('trestle','refectory'):
         _hall_table(m,kind,color,w,d,h)
     elif kind=='baroque':
         _console(m,color,w,d,h)
@@ -362,6 +556,15 @@ def _furniture(m, kind, color):
 
 
 _TABLES = {
+    'tambourcoffee': ('Tambour coffee table', 1.04, 1.04, .38, '#97613d'),
+    'sledcoffee': ('Sled coffee table', 1.24, .67, .393, '#b47e4c'),
+    'tulipside': ('Ceramic tulip table', .49, .49, .535, '#477575'),
+    'caneside': ('Cane end table', .56, .45, .554, '#b98853'),
+    'rounddining': ('Round pedestal table', 1.34, 1.34, .76, '#8d5834'),
+    'crossdining': ('Marble dining table', 2.24, .97, .76, '#d4d0c8'),
+    'scandidesk': ('Nordic writing desk', 1.48, .69, .754, '#c39767'),
+    'campaign': ('Campaign desk', 1.32, .72, .76, '#6c3828'),
+    'brassconsole': ('Arcade console', 1.43, .386, .84, '#37534b'),
     'trestle': ('Cross trestle', 2.16, .96, .79, '#9e623c'),
     'refectory': ('Refectory table', 2.76, 1.06, .79, '#7e492c'),
     'baroque': ('Gilt console', 1.65, .51, .86, '#743b23'),
@@ -410,6 +613,13 @@ def _clock(m, color):
                 m.oval(sign*.18,-.17,z,.027,.017,.027,GOLD,'metal')
             m.box(sign*.206,-.175,.261,.006,.004,.199,BRONZE,'metal')
             m.box(0,-.175,.261+sign*.097,.414,.004,.006,BRONZE,'metal')
+    # Matching chased medallions at the plinth, dial corners and bob.
+    _ring(m,'laurel',0,-.176,.261,.383,.018,.123,BRONZE)
+    _ring(m,'patera',0,-.182,.261,.074,.019,.074,GOLD)
+    _ring(m,'patera',0,-.084,.669,.109,.019,.109,GOLD)
+    for x in (-.181,.181):
+        for z in (1.549,1.937):
+            _ring(m,'patera',x,-.176,z,.055,.014,.055,GOLD)
     m.drum(0,0,2.163,.052,.052,.072,BRONZE,'metal')
     m.oval(0,0,2.205,.067,.067,.07,GOLD,'metal')
     m.drum(0,-.057,1.043,.017,.017,.909,GOLD,'metal')

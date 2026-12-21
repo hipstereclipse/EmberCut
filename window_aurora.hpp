@@ -7,14 +7,75 @@
 // Project the folds of two luminous curtains onto one grid across all panes.
 // Where a fold doubles back the line of sight crosses the sheet several times.
 namespace northern {
+// A built aurora. Up to four colours run left to right along the foreground
+// curtain and four along the background curtain. The crown tints the high
+// rays. Flow moves the colours along the sheets a whole number of times per
+// loop. Encoded as 30 floats: the foreground count and 4 RGB triples, the
+// background count and 4 triples, the crown RGB and flow. RGB is 0 to 1.
+struct Palette {
+    static constexpr int values=30, stops=4;
+    int front=0, back=0, flow=0;
+    float color[2*stops][3]{}, crown[3]{};
+
+    static bool decode(const float* v, Palette& out) {
+        if(!v) return false;
+        for(int i=0;i<values;++i) if(!std::isfinite(v[i])) return false;
+        Palette p;
+        p.front=int(v[0]); p.back=int(v[13]); p.flow=int(v[29]);
+        if(p.front<1 || p.front>stops || p.back<1 || p.back>stops || p.flow<0 || p.flow>3)
+            return false;
+        // Normalise each hue. Brightness has its own control. Black stays
+        // dark, so a black crown or stop means no light there.
+        auto load=[](const float* rgb, float* dst) {
+            float peak=std::max({rgb[0],rgb[1],rgb[2]});
+            for(int c=0;c<3;++c)
+                dst[c]=peak>.04f ? std::clamp(rgb[c],0.f,1.f)/std::min(1.f,peak) : 0.f;
+        };
+        for(int i=0;i<stops;++i) {
+            load(v+1+3*i,p.color[i]);
+            load(v+14+3*i,p.color[stops+i]);
+        }
+        load(v+26,p.crown);
+        out=p;
+        return true;
+    }
+};
+
 class Aurora {
     static constexpr int width=512, height=128;
     static constexpr float tau=6.28318530718f;
-    struct Light { float low=0, high=0; };
+    // r, g and b accumulate the coloured emission of the lower rim.
+    struct Light { float low=0, high=0, r=0, g=0, b=0; };
     struct Color { float r,g,b; };
     Color base, tips;
+    Palette built;
+    bool uniform=true, layered=false;
     std::vector<Light> rays;
     float power;
+
+    // The colour at position s along one sheet, at loop time t.
+    Color hue(float s, float t, bool far) const {
+        int n=far?built.back:built.front;
+        const float (*stop)[3]=built.color+(far?Palette::stops:0);
+        auto at=[&](int i) { return Color{stop[i][0],stop[i][1],stop[i][2]}; };
+        if(n==1) return at(0);
+        float p;
+        int i,j;
+        if(!built.flow) {
+            p=std::clamp(s,0.f,1.f)*(n-1);
+            i=std::min(int(p),n-2); j=i+1;
+            p-=i;
+        } else {
+            // Cyclic, so the colours wrap around as they travel.
+            p=s*(n-1)-built.flow*n*t;
+            p-=n*std::floor(p/n);
+            i=std::min(int(p),n-1); j=(i+1)%n;
+            p-=i;
+        }
+        float f=smooth(p);
+        Color a=at(i), b=at(j);
+        return {a.r+(b.r-a.r)*f, a.g+(b.g-a.g)*f, a.b+(b.b-a.b)*f};
+    }
 
     static float smooth(float x) {
         x=std::clamp(x,0.f,1.f);
@@ -38,10 +99,12 @@ class Aurora {
                  +.012f*wave(3.6f*u+t)+.006f*wave(11.8f*u-t);
             float scale=.098f+.021f*wave(1.87f*u+t)+.015f*wave(6.7f*u-t+k);
             float strands=1+.17f*wave(47*u+t)+.12f*wave(103*u-2*t)+.07f*wave(193*u+t);
-            float flux=(far?.25f:1.f)*strands*(.8f+.26f*wave(1.4f*s+t+k)
+            // A built palette lifts the background so its colours read.
+            float flux=(far?(layered?.4f:.25f):1.f)*strands*(.8f+.26f*wave(1.4f*s+t+k)
                        +.17f*wave(3.76f*u-2*t)+.08f*wave(12*u+t))/3;
             int j=int(column);
             float right=column-j, left=1-right;
+            Color tone=uniform ? base : hue(s,t,far);
             for(int y=0;y<height;++y) {
                 float z=(edge-.54f*y/(height-1))/scale;
                 if(z<-.64f) break;
@@ -51,12 +114,26 @@ class Aurora {
                 auto *p=&rays[y*width+j];
                 p[0].low+=low*left; p[1].low+=low*right;
                 p[0].high+=high*left; p[1].high+=high*right;
+                if(!uniform) {
+                    float a=low*left, b=low*right;
+                    p[0].r+=a*tone.r; p[0].g+=a*tone.g; p[0].b+=a*tone.b;
+                    p[1].r+=b*tone.r; p[1].g+=b*tone.g; p[1].b+=b*tone.b;
+                }
             }
         }
     }
 public:
-    Aurora(int palette, float strength, int seed, float phase) : power(strength) {
-        if(palette==1) { base={.29f,1.f,.56f}; tips={.51f,.22f,.82f}; }
+    Aurora(int palette, float strength, int seed, float phase, const float* colors=nullptr)
+        : power(strength) {
+        if(palette>0 && Palette::decode(colors,built)) {
+            base={built.color[0][0],built.color[0][1],built.color[0][2]};
+            tips={built.crown[0],built.crown[1],built.crown[2]};
+            layered=true;
+            // One colour on both sheets takes the original, faster path.
+            uniform=built.front==1 && built.back==1;
+            for(int c=0;c<3;++c) uniform=uniform && built.color[0][c]==built.color[Palette::stops][c];
+        }
+        else if(palette==1) { base={.29f,1.f,.56f}; tips={.51f,.22f,.82f}; }
         else if(palette==2) { base={.77f,.31f,1.f}; tips={.99f,.19f,.52f}; }
         else if(palette==3) { base={.13f,.76f,1.f}; tips={.24f,.24f,.95f}; }
         else return;
@@ -75,6 +152,11 @@ public:
                 for(int x=first+dir;x>=0 && x<width;x+=dir) {
                     row[x].low+=.68f*(row[x-dir].low-row[x].low);
                     row[x].high+=.74f*(row[x-dir].high-row[x].high);
+                    if(!uniform) {
+                        row[x].r+=.68f*(row[x-dir].r-row[x].r);
+                        row[x].g+=.68f*(row[x-dir].g-row[x].g);
+                        row[x].b+=.68f*(row[x-dir].b-row[x].b);
+                    }
                 }
             }
         }
@@ -83,8 +165,9 @@ public:
             float u=s+.012f*wave(3*s+t)+.013f*wave(1.73f*s-2*t);
             float flux=1+.09f*wave(61*u+t)+.065f*wave(129*u-2*t)+.06f*wave(28*u+3*t);
             for(int y=0;y<height;++y) {
-                rays[y*width+x].low*=flux;
-                rays[y*width+x].high*=flux;
+                auto& p=rays[y*width+x];
+                p.low*=flux; p.high*=flux;
+                p.r*=flux; p.g*=flux; p.b*=flux;
             }
         }
     }
@@ -124,6 +207,7 @@ public:
             float sky=1-.95f*smooth((rough[i]-.045f)*3.8f);
             auto& p=rays[i];
             p.low*=sky; p.high*=sky;
+            p.r*=sky; p.g*=sky; p.b*=sky;
         }
         power*=1-.40f*daylight;
     }
@@ -146,15 +230,20 @@ public:
         float sky=(.16f+.84f*smooth((blue-5)*.035f))*(1-.86f*smooth((r-blue+3)*.033f));
         float gain=power*sky*smooth((.54f-v)*7);
         float low=sample(&Light::low), high=sample(&Light::high);
+        Color tint=base;
+        if(!uniform && low>1e-6f) {
+            // Brightness scaling is shared, so the ratio is the mean colour.
+            tint={sample(&Light::r)/low, sample(&Light::g)/low, sample(&Light::b)/low};
+        }
         low=gain*low/(.77f+.97f*low);
         high=.54f*gain*high/(1.f+.92f*high);
         auto channel=[&](float c,float tint,float upper) {
             float light=low*tint+high*upper;
             return std::clamp(c+(255-c)*light-c*(low+high)*.34f*(1-tint),0.f,255.f)+.5f;
         };
-        pixel.r=channel(r,base.r,tips.r);
-        pixel.g=channel(g,base.g,tips.g);
-        pixel.b=channel(blue,base.b,tips.b);
+        pixel.r=channel(r,tint.r,tips.r);
+        pixel.g=channel(g,tint.g,tips.g);
+        pixel.b=channel(blue,tint.b,tips.b);
     }
 };
 } // namespace northern

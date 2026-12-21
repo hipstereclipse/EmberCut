@@ -6,6 +6,7 @@ Only built-in identifiers and bounded numeric values enter a filter score.
 import ctypes
 from functools import lru_cache
 import json
+from math import isfinite
 from pathlib import Path
 
 ART = Path(__file__).resolve().parent / 'atelier'
@@ -38,6 +39,26 @@ PROFILES = {
 
 def enabled(c):
     return c.get('layer', 'prop') == 'prop' and c.get('prop') in ITEMS
+
+
+def has_steam(c):
+    return enabled(c) and ITEMS[c['prop']]['kind'] == 'steam'
+
+
+def new_drink(key):
+    """Only new cups get a lighter plume. Saved clips retain their original steam."""
+    if ITEMS.get(key, {}).get('name', '').endswith(('tea & saucer', 'coffee mug')):
+        return {'steam_strength': .35}
+    return {}
+
+
+def _level(c, key, default, maximum):
+    value = c.get(key)
+    return value if type(value) in (int, float) and 0 <= value <= maximum and isfinite(value) else default
+
+
+def steam_settings(c):
+    return _level(c, 'steam_strength', 1., 1.5), _level(c, 'steam_seconds', 0., 43200.)
 
 
 def asset(key):
@@ -90,12 +111,10 @@ def _score(c, clock, pace):
     # Contact shadow is calculated once from the plate. Never add a
     # floor shadow to a hanging light or wall piece.
     ground = on_floor(item)
-    from math import isfinite
-    def level(key, default, maximum):
-        value = c.get(key)
-        return value if type(value) in (int, float) and 0 <= value <= maximum and isfinite(value) else default
     header = (clock, pace, x, y, radius, seed, len(rows), len(events), item['kind'],
-              level('exposure', .9, 1.5), level('contact', .7, 1.) if ground else 0)
+              _level(c, 'exposure', .9, 1.5), _level(c, 'contact', .7, 1.) if ground else 0)
+    if item['kind'] == 'steam':
+        header += steam_settings(c)
     lines = [' '.join(map(str, header))]
     lines.extend(f"{r['cycles'] * 6} {r['state']}" for r in rows)
     lines.extend(f"{e['start']} {e['duration']} {e['state']}" for e in events)

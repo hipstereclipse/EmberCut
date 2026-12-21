@@ -16,6 +16,7 @@ from PySide6.QtGui import QImage, QImageReader
 from PySide6.QtCore import QSize, Qt
 from room_data import editable, outdoor_motion, outdoor_plate, validate
 import room_sky
+import rug_catalog
 from util import DATA, ROOT, baseproject
 
 
@@ -41,11 +42,20 @@ def fingerprint(room, width, height, samples):
     h = hashlib.sha256(json.dumps([setup, width, height, samples], sort_keys=True,
                                   allow_nan=False).encode())
     files=['room_models.py', 'room_shelving.py', 'room_heritage.py', 'room_data.py', 'room_curves.py']
-    files+=['room_mesh.py', 'room_armor.py', 'room_furnishings.py', 'room_table_mesh.py']
+    files+=['room_sofas.py', 'room_mantels.py', 'room_mesh.py', 'room_armor.py', 'room_furnishings.py', 'room_table_mesh.py']
+    if any(o['kind']=='fireplace' for o in room['objects']):
+        files+=['room_mantel_masonry.py', 'room_mantel_moderne.py', 'room_mantel_tile.py',
+                'room_mantel_relief.py','room_mantel_home.py','room_mantel_ranch.py',
+                'room_mantel_shelves.py','room_mantel_linings.py']
     files+=['room_detail.py', 'room_seasonal.py', 'room_shelf_mesh.py', 'room_tabletop.py', 'room_wall.py']
     files+=['room_stairs.py','room_balconies.py','room_rails.py','room_chandelier.py']
     files+=['room_pillows.py', 'room_throws.py', 'room_throw_fit.py', 'room_tree.py', 'room_holidays.py']
+    files+=['room_carving.py','room_evergreen.py','room_keepsakes.py','room_halloween.py']
     files+=['room_shading.py','room_cycles.py'] if samples else ['room_view.py','room_outside.py','room_prints.py']
+    if any(o['kind']=='rug' for o in room['objects']):
+        files.append('room_rugs.py')
+        if samples:
+            files.append('room_rug_fibres.py')
     if any(o['kind'] in room_life.MODELS for o in room['objects']):
         files+=['animation_cues.py','room_life.py','room_mammals.py','room_birds.py','room_botanical.py','room_butterflies.py',
                 'room_coats.py','room_fur.py','room_render.py','room_weather_loop.py']
@@ -62,6 +72,14 @@ def fingerprint(room, width, height, samples):
     for file in files:
         h.update((ROOT/file).read_bytes())
     files = {Path(o['path']) for o in room['objects'] if o['kind']=='glb'}
+    if any(o['kind']=='fireplace' for o in room['objects']):
+        import room_mantels
+        scans = {name for o in room['objects'] if o['kind']=='fireplace' for name in room_mantels.textures(o)}
+        if samples and 'rock_01' in scans:
+            scans.add('rock_01_disp')
+        files.update(room_mantels.MAP_DIR/(name+'.jpg') for name in scans)
+    files.update(rug_catalog.texture_path(o['rug_pattern']) for o in room['objects']
+                 if o['kind']=='rug' and o.get('rug_pattern') in rug_catalog.DESIGNS)
     files.add(ROOT/'scenes'/(room['outside']+'.png'))
     if room.get('garden'):
         import nature
@@ -86,7 +104,7 @@ def _cycles(room, path, width, height, samples, args):
         src, png = Path(temp)/'scene.json', Path(temp)/'shot.png'
         if outdoor_plate(room):
             from room_outside import panorama
-            panorama(room,Path(temp)/'outside.png')
+            panorama(room,Path(temp)/'outside.png',(width,height))
         src.write_text(json.dumps(room, allow_nan=False), encoding='utf8')
         command = [executable, '--background', '-noaudio', '--factory-startup', '--disable-autoexec',
                    '--threads', str(max(1, (os.cpu_count() or 4)-2)), '--python-exit-code', '1',
@@ -175,6 +193,59 @@ def _finish(path,room):
     return finish(path,room)
 
 
+def preview_settings(dimensions, samples):
+    """Keep a more detailed material check available on Fine and Studio."""
+    if not samples:
+        limit, passes = 800, 0
+    elif samples <= 12:
+        limit, passes = 640, 3
+    else:
+        limit, passes = 800, 8
+    scale = min(1., limit / max(dimensions))
+    w, h = (max(1, round(n * scale)) for n in dimensions)
+    return w, h, passes
+
+
+# Neutral, composited images only. A new builder can reuse a recently closed
+# one's proofs, but these reduced images never become timeline source media.
+_previews = {}
+
+
+def preview(room, dimensions, samples, job):
+    """Show an existing shot when possible, otherwise render a small still."""
+    validate(room, files=True)
+    if job.cancel:
+        raise RuntimeError('Render canceled.')
+    w, h, passes = preview_settings(dimensions, samples)
+    neutral = dict(room, look='Neutral')
+    key = fingerprint(room, w, h, passes)
+    if samples:
+        # Reopening a finished shot should not start Blender just to inspect
+        # it. Use the ungraded source and fill transparent windows first.
+        full = fingerprint(room, *dimensions, samples)
+        plate = DATA / 'Rooms' / f'Room-{full}.png'
+        if QImageReader(str(plate)).size() == QSize(*dimensions):
+            reader = QImageReader(_finish(plate, neutral))
+            reader.setScaledSize(QSize(w, h))
+            image = reader.read()
+            if not image.isNull():
+                return image
+    if key in _previews:
+        return _previews[key]
+    if passes:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = QImage(frame(neutral, w, h, passes, job, tmp))
+    else:
+        from room_view import draw, Projection
+        image, _ = draw(neutral, Projection(neutral, 'camera', w, h), 'camera')
+    if image.isNull():
+        raise RuntimeError('Could not read the rendered preview.')
+    if len(_previews) >= 4:
+        _previews.pop(next(iter(_previews)))
+    _previews[key] = image
+    return image
+
+
 def motion_frames(room, duration):
     """Return the encoded frame count and number of distinct Cycles poses."""
     from room_weather_loop import FPS
@@ -199,7 +270,7 @@ def render_motion(room,width,height,samples,job,directory,duration,progress):
     count,unique=motion_frames(room,duration)
     key=fingerprint(room,width,height,samples)
     grade=room.get('look','Neutral')
-    opts=(count,grade,room_look.STOCKS.get(grade),room.get('grade',.75),room.get('weather_loop'))
+    opts=(count,grade,room_look.STOCKS.get(grade),room.get('grade',.75),room.get('weather_loop',True))
     digest=hashlib.sha256(repr(opts).encode()).hexdigest()[:16]
     target=directory/f'Room-{key}-motion-{digest}.mp4'
     if target.is_file() and _valid(target,width,height,count):
@@ -306,7 +377,9 @@ def shots(room, indices, dimensions, samples, duration, job, directory=None):
     # Import models, build meshes and set up the ray tracer once for all uncached angles.
     plates=[]
     animated=room.get('model_motion',True) and room_life.animated(room)
-    if samples and len(indices)>1 and not animated and not room.get('fire_loop'):
+    # A reframed camera needs its own panorama for reflections.
+    if (samples and len(indices)>1 and not animated and not room.get('fire_loop')
+            and not any(room_sky.framed(room['cameras'][i]) for i in indices)):
         directory=_prepare(room,*dimensions,job,directory)
         missing={}
         for index in indices:

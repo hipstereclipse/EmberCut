@@ -152,7 +152,7 @@ def _folder():
     if media_runtime.WINDOWS:
         return media_runtime.BIN
     files = ['firelight.cpp', 'frame.hpp', 'smoke.hpp', 'flame.hpp', 'hearth.hpp', 'blaze.hpp',
-             'atelier.hpp', 'kinetics.hpp', 'flight.hpp', 'meteor.hpp', 'sky_lantern.hpp', 'saucer.hpp']
+             'atelier.hpp', 'kinetics.hpp', 'flight.hpp', 'motion.hpp', 'meteor.hpp', 'sky_lantern.hpp', 'saucer.hpp']
     digest = hashlib.sha256(b''.join((ROOT/name).read_bytes() for name in files)).hexdigest()[:16]
     cache = Path(os.environ.get('XDG_CACHE_HOME') or (Path.home()/'.cache'))
     return cache.absolute()/'Embercut'/('firelight-'+digest)
@@ -322,11 +322,20 @@ def _placement(c):
     span = number(c.get('duration'))
     length = max(phase+span, number(c.get('phase_length')))
     rows = behavior.program(c)
+    keys = []
+    if c.get('keyframes'):
+        if __package__:
+            from . import motion
+        else:
+            import motion
+        keys = list(motion.native_keys(c))
     result = _line(number(c.get('x'), .5, 0, 1), number(c.get('y'), .5, 0, 1),
                    number(c.get('w'), .25, 0, 32), math.radians(number(c.get('rotation'), 0, -1e6, 1e6) % 360),
                    number(c.get('opacity'), 1, 0, 1), number(c.get('start')), span, phase, length,
                    number(c.get('fade'), 0, 0, length/2), number(c.get('offset'), 0, 0, 1e7),
-                   number(c.get('speed'), 1, .5, 2), len(rows))
+                   number(c.get('speed'), 1, .5, 2), -len(rows) if keys else len(rows))
+    if keys:
+        result += _line(len(keys)) + ''.join(keys)
     end = 0
     for row in rows:
         end += 6*row['cycles']
@@ -419,7 +428,8 @@ def configure(directory, project, index, start, live, *, slot=None, width=1920, 
             target.write_bytes(_texture(wood, size))
     fixed = _scene(c, start, live, size if woods else 0, style, playback)
     for other in clips if enabled(c) else ():
-        if (other is c or other.get('hidden') or other.get('layer') != 'prop'
+        # A prop on a drawn path has no fixed silhouette to cast.
+        if (other is c or other.get('hidden') or other.get('layer') != 'prop' or other.get('motion_path')
                 or other['start'] >= c['start']+c['duration']
                 or other['start']+other['duration'] <= c['start']):
             continue

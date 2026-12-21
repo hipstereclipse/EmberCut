@@ -285,3 +285,4 @@ def discover(channel, topics: list[str], days: int, region: str, stop,
                 midpoint=_timestamp(middle), search_calls=calls["search"],
                 video_calls=calls["videos"], retries=calls["retries"], candidates=len(ids),
                 min_hours=low, max_hours=high, methodology=METHODOLOGY)
+

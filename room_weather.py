@@ -54,42 +54,98 @@ def _leaf(p, variant):
             p.drawLine(QPointF(0,z),QPointF(s*x,y))
 
 
-def _blossom(p, variant):
-    """A silk-like petal with a notched tip, or an intact five-petalled flower."""
-    flower = variant>=8
-    petal = QPainterPath(QPointF(0,.76))
-    petal.cubicTo(-.28,.34,-.82,-.35,-.35,-.74)
-    petal.quadTo(-.19,-.86,-.02,-.58)
-    petal.quadTo(.10,-.93,.34,-.78)
-    petal.cubicTo(.79,-.5,.43,.39,0,.76)
-    grad = QLinearGradient(-.3,-.73,.12,.69)
-    pink = QColor(('#ffb9d8','#f9c7d9','#ef80ab','#ffacc4','#ffeff3')[variant%5])
-    grad.setColorAt(0,QColor('#fff6fb'))
-    grad.setColorAt(.42,pink)
-    grad.setColorAt(1,QColor('#bd365f'))
-    for i in range(5 if flower else 1):
+# Somei-yoshino, Oshima and Kanzan petals: a blush at the claw fading to an
+# almost white, translucent tip. The underside is paler and a little cooler.
+# The renderer lights the field with full daylight, so keep a clear pink.
+_PETALS = (('#dc6a8e','#ee9ab4','#f8c6d5'), ('#e47f9f','#f3afc3','#fbd4df'),
+           ('#cc4f7b','#e3829f','#f4b6c9'), ('#d9668b','#ec94b0','#f8c3d3'),
+           ('#eb97ae','#f6bfcd','#fde3ea'))
+
+
+def _petal_path():
+    """An obovate petal, longer than wide, with a shallow notch at the tip."""
+    path = QPainterPath(QPointF(0,.84))
+    path.cubicTo(-.11,.63,-.50,.31,-.56,-.17)
+    path.cubicTo(-.61,-.55,-.37,-.81,-.15,-.81)
+    path.quadTo(-.05,-.81,0,-.67)
+    path.quadTo(.05,-.81,.15,-.81)
+    path.cubicTo(.37,-.81,.61,-.55,.56,-.17)
+    path.cubicTo(.50,.31,.11,.63,0,.84)
+    return path
+
+
+def _petal(p, palette, back):
+    blush, mid, tip = map(QColor,palette)
+    petal = _petal_path()
+    body = QRadialGradient(0,.86,1.72)
+    if back:
+        blush = blush.lighter(112)
+        blush.setAlpha(205)
+    for pos,shade,alpha in ((0,blush,255),(.30,mid,248),(.66,tip,236),(1,tip,214)):
+        shade = QColor(shade)
+        shade.setAlpha(min(shade.alpha(),alpha))
+        body.setColorAt(pos,shade)
+    p.fillPath(petal,body)
+    p.save()
+    p.setClipPath(petal)
+    # A cupped petal: one flank catches light, the other falls into shade.
+    cup = QLinearGradient(-.6,0,.6,0)
+    cup.setColorAt(0,QColor(255,246,250,70 if back else 44))
+    cup.setColorAt(.42,QColor(255,255,255,0))
+    cup.setColorAt(.62,QColor(170,70,105,0))
+    cup.setColorAt(1,QColor(150,58,96,52 if back else 38))
+    p.fillRect(QRectF(-1,-1,2,2),cup)
+    # Thin, translucent margins and fine veins fanning from the claw.
+    p.setPen(QPen(QColor(255,232,240,56),.06))
+    p.setBrush(Qt.NoBrush)
+    p.drawPath(petal)
+    vein = QColor(blush).darker(108)
+    vein.setAlpha(42 if back else 58)
+    p.setPen(QPen(vein,.012,Qt.SolidLine,Qt.RoundCap))
+    for x in (-.40,-.25,-.11,0,.11,.25,.40):
+        path = QPainterPath(QPointF(0,.78))
+        path.quadTo(x*.45,.10,x,-.66+.18*abs(x))
+        p.drawPath(path)
+    p.restore()
+
+
+def _blossom(p, variant, back=False):
+    """A free petal, or an intact five-petalled flower with its stamens."""
+    palette = _PETALS[variant%5]
+    if variant<8:
+        _petal(p,palette,back)
+        return
+    for i in range(5):
         p.save()
-        if flower:
-            p.rotate(72*i)
-            p.scale(.74,.55)
-            p.translate(0,-.72)
-        p.fillPath(petal,grad)
-        p.setPen(QPen(QColor(255,248,253,143),.026))
-        p.drawLine(QPointF(-.29,-.41),QPointF(-.04,.46))
+        p.rotate(72*i)
+        p.translate(0,-.46)
+        p.scale(.52,.52)
+        _petal(p,palette,back)
         p.restore()
-    if flower:
-        for i in range(10):
-            p.rotate(36)
-            pt=QPointF(0,.15+.062*(i%2))
-            p.setPen(QPen(QColor('#fff0bd'),.022))
-            p.drawLine(QPointF(),pt)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor('#ffcf51'))
-            p.drawEllipse(pt,.038,.038)
+    eye = QRadialGradient(0,0,.26)
+    eye.setColorAt(0,QColor('#c43c62' if variant==9 else '#e2788f'))
+    eye.setColorAt(.6,QColor(226,120,150,120))
+    eye.setColorAt(1,QColor(255,220,230,0))
+    p.setPen(Qt.NoPen)
+    p.setBrush(eye)
+    p.drawEllipse(QPointF(),.26,.26)
+    if back:
+        p.setBrush(QColor('#8fa05a'))
+        p.drawEllipse(QPointF(),.07,.07)
+        return
+    for i in range(18):
+        p.rotate(20)
+        length = .19+.07*((i*7)%3)/2
+        tip = QPointF(0,length)
+        p.setPen(QPen(QColor(255,244,236,210),.014))
+        p.drawLine(QPointF(),tip)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor('#f2c14e' if i%2 else '#e8a93a'))
+        p.drawEllipse(tip,.024,.024)
 
 
-@lru_cache(maxsize=32)
-def _sprite(kind, variant):
+@lru_cache(maxsize=48)
+def _sprite(kind, variant, back=False):
     image = _image(128)
     with QPainter(image) as p:
         p.setRenderHint(QPainter.Antialiasing)
@@ -102,9 +158,13 @@ def _sprite(kind, variant):
                 glow.setColorAt(pos,QColor(*rgba))
             p.fillRect(QRectF(-1,-1,2,2),glow)
         elif kind=='Cherry blossoms':
-            _blossom(p,variant)
+            _blossom(p,variant,back)
         else:
             _leaf(p,variant)
+            if back:
+                # The underside of a leaf is paler and more matte.
+                p.setCompositionMode(QPainter.CompositionMode_SourceAtop)
+                p.fillRect(QRectF(-1,-1,2,2),QColor(236,224,196,82))
     # Mip levels keep small, tumbling silhouettes from sparkling on and off.
     return tuple(image.scaled(size,size,Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
                  for size in (8,16,32,64,128))
@@ -119,6 +179,20 @@ def _particles(kind):
                         'Cherry blossoms':1710}[kind]))
 
 
+def _orientation(roll, pitch, yaw):
+    """Project a rotated flat sprite orthographically.
+
+    Roll turns the petal about its long axis, pitch about its width, and yaw
+    within the picture. Returns the 2D linear map and whether the front faces us.
+    """
+    ca,sa,cb,sb = cos(roll),sin(roll),cos(pitch),sin(pitch)
+    # Never let a petal vanish completely when seen exactly edge-on.
+    ca = ca if abs(ca)>.1 else (.1 if ca>=0 else -.1)
+    a,b,c,d = ca,0.,sa*sb,cb
+    cy,sy = cos(yaw),sin(yaw)
+    return (cy*a-sy*c, cy*b-sy*d, sy*a+cy*c, sy*b+cy*d), ca*cb>0
+
+
 def _drift(p, kind, amount, phase, size):
     insects = kind=='Fireflies'
     gale = kind=='Hurricane'
@@ -128,50 +202,72 @@ def _drift(p, kind, amount, phase, size):
             continue
         alpha = min(1.,(amount-density)*12)
         a = tau*(seed+phase*(1+i%3))
+        back = False
         if insects:
             x = u+.024*sin(a)+.011*sin(tau*(phase+v))
             y = .26+.56*v+.024*cos(a)+.008*cos(a*2)
             bright = (.5+.5*cos(a))**3
             alpha *= .12+.88*bright
             radius = (.006+near*.02)*(.87+.32*bright)
-            yaw,fold = 0,1
+            matrix = (1.,0.,0.,1.)
+        elif gale:
+            x = u+(2+i%3)*phase+.053*sin(a)
+            y = v+phase+.044*sin(tau*(u+phase*2))
+            radius = .0017+.009*near
+            yaw = (68+30*cos(a))*tau/360
+            fold = .23+.29*abs(sin(a))
+            alpha *= .73
+            cy,sy = cos(yaw),sin(yaw)
+            matrix = (cy*fold,-sy,sy*fold,cy)
         else:
-            # Each particle makes an integer number of trips. Both the travel
-            # and the flutter match when the six-second loop starts over.
-            if gale:
-                x = u+(2+i%3)*phase+.053*sin(a)
-                y = v+phase+.044*sin(tau*(u+phase*2))
-                radius = .0017+.009*near
-                yaw = 68+30*cos(a)
-                fold = .23+.29*abs(sin(a))
-                alpha *= .73
+            # Each particle makes an integer number of trips, swings and
+            # turns, so every motion matches when the six-second loop restarts.
+            travel = phase*(1+int(near>.89))
+            fall = (v+travel)%1
+            gust = tau*(fall+u+.1*sin(a))
+            swings = 3+int(seed*4)
+            swing = tau*(swings*phase+7*seed)
+            reach = (.0035+.011*near)*(.6+.8*((seed*13)%1))
+            # A falling-leaf pendulum: the petal slides from side to side,
+            # banking into each pass and briefly rising at the end of a swing.
+            y = fall+.012*sin(a)+.009*cos(gust)+.42*reach*cos(2*swing)
+            x = (u+(.22+.16*near)*fall+.033*sin(gust)+.012*cos(a)
+                 +reach*sin(swing))
+            # Hide the return at the poles, where azimuth is ambiguous.
+            alpha *= min(1.,fall*18,(1-fall)*18)*(.54+.46*near**.5)
+            radius = (.0021+.014*near if pink else .0027+.020*near)*(.78+.46*seed)
+            if pink and variant>=8:
+                if i%3:
+                    variant %= 8
+                else:
+                    radius *= 1.62
+            turn = 1 if i%2 else -1
+            if (seed*29)%1<(.38 if pink else .55):
+                # Autorotating tumblers spin end over end about the long axis.
+                roll = tau*(turn*(2+i%3)*phase+seed)
+                pitch = .45*sin(swing+3*seed)
+                yaw = tau*(seed+turn*phase)+.4*sin(gust)
             else:
-                travel = phase*(1+int(near>.89))
-                fall = (v+travel)%1
-                gust = tau*(fall+u+.1*sin(a))
-                y = fall+.012*sin(a)+.009*cos(gust)
-                x = u+(.22+.16*near)*fall+.033*sin(gust)+.012*cos(a)
-                # Hide the return at the poles, where azimuth is ambiguous.
-                alpha *= min(1.,fall*18,(1-fall)*18)*(.54+.46*near**.5)
-                radius = (.0021+.014*near if pink else .0027+.020*near)*(.78+.46*seed)
-                if pink and variant>=8:
-                    if i%3:
-                        variant %= 8
-                    else:
-                        radius *= 1.62
-                yaw = 360*(seed+phase*(1 if i%2 else -1))+38*sin(gust)
-                fold = .22+.78*abs(sin(a+.9*gust))
+                roll = 1.05*cos(swing)+.25*sin(gust)
+                pitch = .55*sin(2*swing+seed*5)+.35
+                yaw = tau*seed+.5*sin(swing)+.3*sin(gust)
+            matrix,front = _orientation(roll,pitch,yaw)
+            back = not front
         radius *= size
         x,y = (x%1)*size,(y%1)*size
         level = min(4,max(0,round(2*radius).bit_length()-3))
-        particle = _sprite(kind,0 if insects else variant)[level]
+        if not insects and not gale and near>.95:
+            # Petals closest to the lens fall outside the depth of field.
+            level = max(0,level-2)
+            alpha *= .82
+        particle = _sprite(kind,0 if insects else variant,back)[level]
         p.setOpacity(alpha)
+        m11,m21,m12,m22 = matrix
+        target = QRectF(-radius,-radius,2*radius,2*radius)
         for left in _wrap(x,radius,size):
-            p.save()
-            p.translate(left,y)
-            p.rotate(yaw)
-            p.drawImage(QRectF(-radius*fold,-radius,2*radius*fold,2*radius),particle)
-            p.restore()
+            p.setTransform(QTransform(m11,m12,m21,m22,left,y))
+            p.drawImage(target,particle)
+    p.resetTransform()
 
 
 def _wrap(x, radius, size):
@@ -335,7 +431,7 @@ def _paint(kind,amount,size,phase):
         if storm:
             _squall(p,kind=='Hurricane',amount,phase,size)
         else:
-            tint,veil = {'Cherry blossoms':('#ffd1dc',.075),'Falling leaves':('#ffaf52',.061),
+            tint,veil = {'Cherry blossoms':('#fff1f4',.025),'Falling leaves':('#ffaf52',.061),
                          'Fireflies':('#0c213d',.63)}[kind]
             color = QColor(tint)
             color.setAlphaF(amount*veil)

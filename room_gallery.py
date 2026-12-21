@@ -1,9 +1,12 @@
 """A camera gallery for starting a room or trying new finishes on the current one."""
 from copy import deepcopy
 from functools import lru_cache
+import hashlib
+import json
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSettings, QSize, Qt, Slot
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QDialog, QLineEdit, QListView, QListWidget,
                                QListWidgetItem, QStyle, QStyledItemDelegate,
                                QVBoxLayout)
@@ -26,9 +29,19 @@ def preview(room):
     return room_look.grade(image, room) if mode == 'camera' else image
 
 
+def layout_id(room):
+    """Ignore stale factory thumbnails if a layout or its opening shot changes."""
+    return hashlib.sha256(json.dumps(room, sort_keys=True).encode()).hexdigest()
+
+
 @lru_cache(maxsize=len(starters.STARTERS))
 def poster(key):
-    return preview(starters.make(key))
+    room = starters.make(key)
+    path = Path(__file__).parent/'scenes'/'posters'/'rooms'/(key+'.jpg')
+    image = QImage(str(path))
+    if not image.isNull() and image.text('layout') == layout_id(room):
+        return image
+    return preview(room)
 
 
 class _Cards(QListWidget):
@@ -122,7 +135,8 @@ class RoomGallery(QDialog):
                             for key,reason in looks.ranked(current)}
             row.addWidget(label('Closest matches first   ·   Your layout and cameras stay in place','hint'))
         else:
-            featured = ('inkfire','florist','beacon','moons','yuletide','vinyl','whiteout','lesson',
+            featured = ('sunburst','yuletide','tidal','duvet','inkfire','matinee','florist','beacon',
+                        'prairie','moons','riviera','vinyl','whiteout','marais','lesson',
                         'estate','wedding','observatory','gambit','larch','library','palace','silver',
                         'halloween','coast','archive','thanksgiving','breakfast','diwali','skyline','easter','storybook')
             order = {k:i for i,k in enumerate(featured)}
@@ -177,7 +191,14 @@ class RoomGallery(QDialog):
                 words.extend((style,looks.STYLES[style].name,looks.STYLES[style].description))
             if not self.styling:
                 room = starters.make(key)
-                words.extend((room.get('weather','Clear'),data.VIEWS[room['outside']]))
+                words.extend((room.get('weather','Clear'),data.VIEWS[room['outside']],room.get('sky','')))
+                words.extend(c['name'] for c in room['cameras'])
+                if data.outdoor_motion(room):
+                    words.append('animated outdoors')
+                if room.get('fire_loop'):
+                    words.append('animated fire crackle')
+                if room_life.has_cues(room):
+                    words.append('animation cues')
                 if room.get('garden'):
                     import nature
                     words.extend(('plants wildlife outdoors',))
@@ -190,6 +211,18 @@ class RoomGallery(QDialog):
                 for obj in room['objects']:
                     words.extend((obj['name'],obj['kind'],room_life.tags(obj['kind']),obj.get('season','')))
                     words.extend(obj[k] for k in data.DECOR.get(obj['kind'],{}) if k in obj)
+                    words.extend((obj.get('textile',''), obj.get('finish','')))
+                    if fire := obj.get('fire'):
+                        words.extend((fire.get('wood',''), fire.get('flame_color',''), 'mantel'))
+                        if fire.get('burn'):
+                            words.append('burn schedule coals')
+                    if obj.get('rug_outline'):
+                        words.append('shaped rug cut outline')
+                    if obj['kind']=='rug':
+                        from rug_catalog import DESIGNS
+                        words.append(DESIGNS.get(obj.get('rug_pattern'), ''))
+                    for cue in room_life.cues(obj):
+                        words.append(room_life.ACTIONS[obj['kind']][cue['state']])
                 if any(o.get('throw','None') != 'None' for o in room['objects']):
                     words.extend(('throw','blanket','couch'))
             self.terms[key] = plain(' '.join(words)).replace("'","")
@@ -352,7 +385,10 @@ class RoomGallery(QDialog):
             self.room.update(active=self.camera.currentIndex(),weather=self.weather.currentText())
             if style := self.style_choice.currentData():
                 looks.apply(self.room,style)
-            self.details.setText(f"{len(self.room['objects'])} objects   ·   {data.VIEWS[self.room['outside']]}")
+            shots = len(self.room['cameras'])
+            camera_label = '1 camera' if shots == 1 else f'{shots} cameras'
+            self.details.setText(f"{len(self.room['objects'])} objects   ·   {camera_label}   ·   "
+                                 f"{data.VIEWS[self.room['outside']]}")
         self.photo.setText('Preparing view…')
         if self.key in self.images and (self.styling or self.room==self.base):
             self.show_image(self.images[self.key])

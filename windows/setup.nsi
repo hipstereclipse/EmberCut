@@ -17,7 +17,7 @@ InstallDir "$LOCALAPPDATA\Programs\Embercut"
 !define MUI_ICON "Embercut.ico"
 !define MUI_UNICON "Embercut.ico"
 !define MUI_WELCOMEPAGE_TITLE "Install Embercut for Windows"
-!define MUI_WELCOMEPAGE_TEXT "Edit video, animate scenes and mix soundtracks on this PC.$\r$\n$\r$\nSetup installs Embercut for your account and downloads the runtime and studio media (about 4.6 GB). Allow 8 GB free, or 12 GB with extra music.$\r$\n$\r$\nClose any running copy of Embercut before continuing."
+!define MUI_WELCOMEPAGE_TEXT "Edit video, animate scenes and mix soundtracks on this PC.$\r$\n$\r$\nSetup installs Embercut for your account and downloads the runtime and studio media (about 6.2 GB). Allow 10 GB free, or 14 GB with extra music.$\r$\n$\r$\nClose any running copy of Embercut before continuing."
 !define MUI_COMPONENTSPAGE_TEXT_TOP "Choose the library and shortcuts you want. Setup checks existing media before downloading missing packs."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Embercut.exe"
 !insertmacro MUI_PAGE_WELCOME
@@ -42,7 +42,7 @@ Function .onInit
   !endif
 FunctionEnd
 
-Section "Editor and studio media (4.6 GB download)" SEC_CORE
+Section "Editor and studio media (6.2 GB download)" SEC_CORE
   SectionIn RO
   SetOutPath "$INSTDIR"
   File "build\Embercut.exe"

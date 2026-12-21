@@ -19,6 +19,16 @@ import props
 import style
 
 
+def steam_duration(seconds=0):
+    timer = style.spin(0, 43200, seconds, 1, 2, ' s')
+    timer.setAccessibleName('Steam duration')
+    timer.setSpecialValueText('Continuous')
+    timer.setButtonSymbols(timer.ButtonSymbols.UpDownArrows)
+    timer.setToolTip('Steam fades over the last quarter of this many source seconds. '
+                     'Set zero for continuous steam. Trimming or splitting keeps the elapsed time.')
+    return timer
+
+
 def wood_picker():
     picker = style.combo([])
     picker.setAccessibleName('Wood')
@@ -528,10 +538,13 @@ class PropChooser(QDialog):
         self.hint.setText('Animation loops silently.' if animated else 'Still prop. Add motion in Animation sequence.')
         if prop['id'] in flight.MOTIONS:
             self.hint.setText('After adding, use Flight & timing to set a path and schedule visits.')
-        clip = dict(prop=prop['id'], path=prop['path'], program=props.default_actions(prop['id']))
+        clip = dict(prop=prop['id'], path=prop['path'], program=props.default_actions(prop['id']),
+                    **atelier.new_drink(prop['id']))
         if self.selected_state:
             clip['program'][0]['state'] = self.selected_state
             self.hint.setText('Add with this animation. Schedule changes on the timeline.')
+            if atelier.has_steam(clip) and self.selected_state != 'still':
+                self.hint.setText('After placing, set Steam and Steam duration in Layers or the Inspector.')
         if living:
             clip['season'] = self.selected_season
             self.hint.setText('Use Animation sequence to combine moves after placing the object.')

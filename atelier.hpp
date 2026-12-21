@@ -80,7 +80,10 @@ struct Plate {
             for(int j=top(y-rise);j<top(y);j++) {
                 float t=(y-j)/std::max(1.f,rise);
                 float f=2.5f*tau*t-phase*(jet?6:3)+a;
-                float curl=std::sin(f*.5f+.52f*std::sin(f+phase))+.36f*std::cos(f+a);
+                // Half of three turns would flip the curl at the loop seam.
+                // The broad bend makes one turn, or three for the faster jet.
+                float bend=.5f*(f+(jet?0.f:phase));
+                float curl=std::sin(bend+.52f*std::sin(f+phase))+.36f*std::cos(f+a);
                 float center=base+r*t*(.57f*curl+(jet?-.93f:.26f));
                 float width=std::max(1.5f,r*(.14f+.56f*t)*(.92f+.22f*std::sin(f)));
                 float strength=gain*(jet?.58f:boil?.31f:.36f)*smooth(t*10)*(1-t)*(.82f+.18f*std::sin(f));
@@ -280,6 +283,8 @@ struct Animation {
     std::vector<Event> loop,cues;
     std::string kind;
     float exposure=1,contact=0;
+    float steamStrength=1;
+    double steamSeconds=0;
     std::vector<uint8_t> shade;
     int floor=0;
 
@@ -331,6 +336,8 @@ struct Animation {
         int n,m;
         if (!(in>>clock>>speed>>u>>v>>r>>seed>>n>>m>>kind>>exposure>>contact) || n<1 || n>12 || m<0 || m>256 ||
             speed<.5 || speed>2 || u<0 || u>1 || v<0 || v>1 || r<=0 || r>4) return false;
+        if(kind=="steam" && (!(in>>steamStrength>>steamSeconds) ||
+            !(steamStrength>=0 && steamStrength<=1.5f && steamSeconds>=0 && steamSeconds<=43200))) return false;
         loop.resize(n);cues.resize(m);period=0;
         for(auto& e:loop) {
             double duration;
@@ -346,7 +353,10 @@ struct Animation {
     }
 
     void draw(Pixel *pixels,int w,int h,double elapsed) {
-        double t=std::max(0.,clock+elapsed*speed);
+        // A cue can restart an animation, but a cooling cup keeps its source
+        // age through cue changes, six-second loops, trims and timeline cuts.
+        const double age=std::max(0.,clock+elapsed*speed);
+        double t=age;
         const Event *chosen=nullptr;
         for(auto it=cues.rbegin();it!=cues.rend();++it)
             if(t+1e-7>=it->start && t+1e-7<it->end) { chosen=&*it; t=std::max(0.,t-it->start); break; }
@@ -380,7 +390,11 @@ struct Animation {
         }
         if(s=="tick" || s=="sweep" || s=="fast" || s=="rewind")p.clock(s,t);
         else if(s=="flame" || s=="draft" || s=="snuff")p.candle(s=="draft",s=="snuff");
-        else if(s=="steam" || s=="whistle" || s=="simmer")p.steam(1,s=="whistle",s=="simmer");
+        else if(s=="steam" || s=="whistle" || s=="simmer") {
+            float gain=steamStrength;
+            if(steamSeconds>0)gain*=smooth(4*(1-age/steamSeconds));
+            if(gain>0)p.steam(gain,s=="whistle",s=="simmer");
+        }
         else if(s=="fire" || s=="window" || s=="dapple" || s=="prism" || s=="sheen")p.shine(s);
         else if(s=="pollen" || s=="firefly" || s=="sparkle")p.particles(s);
         else if(s=="ripple" || s=="rain" || s=="jet")p.fountain(s);

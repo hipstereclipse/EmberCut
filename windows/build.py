@@ -33,6 +33,7 @@ def native(ffmpeg):
                          '-lshell32', '-luser32'],
         'compose.exe': ['library/window/compose.cpp', '-I.', '-municode', '-ffast-math', '-fopenmp'],
         'embercut_light.dll': ['firelight.cpp', *dll, '-fopenmp'],
+        'embercut_glimmer.dll': ['glimmer.cpp', *dll],
         'embercut_room.dll': ['room_view.cpp', *dll],
         'embercut_scenery.dll': ['scenery.cpp', *dll],
         'embercut_transition.dll': ['transition_fx.cpp', *dll, '-fopenmp'],
@@ -48,7 +49,7 @@ def native(ffmpeg):
 
 def source_files():
     """Files shared by the Linux checkout and both Windows installers."""
-    patterns = ('*.py', 'plugin_examples/*.py', 'PLUGINS.md',
+    patterns = ('*.py', 'plugin_examples/*.py', 'PLUGINS.md', 'STUDIO.md',
                 '*.svg', 'room_catalog_data.csv.gz', 'room_stars.csv.gz', 'room_catalog.md', 'ROOMS.md',
                 'atelier/catalog.json', 'atelier/**/*.png', 'room_previews/*.png',
                 'botany/*.png', 'wildlife/*.png', 'window/mattes/*.png',
@@ -57,8 +58,11 @@ def source_files():
                 'WinterHearth/*.jpg', 'WinterHearth/README.md', 'library/index.json', 'library/score_tracks.json',
                 'library/LICENSE.txt', 'library/README.md', 'library/props/credits.md',
                 'library/originals.json', 'docs/guide.md', 'GEMINI.md', 'YOUTUBE.md')
-    return sorted(p.relative_to(ROOT).as_posix() for pattern in patterns for p in ROOT.glob(pattern)
-                  if not p.name.startswith('test_') and not p.is_symlink())
+    # Mantel renders, rugs and floors arrive with the interiors media pack.
+    packed = ('scenes/mantels/', 'scenes/rugs/', 'scenes/floors/')
+    return sorted({p.relative_to(ROOT).as_posix() for pattern in patterns for p in ROOT.glob(pattern)
+                   if not p.name.startswith('test_') and not p.is_symlink()
+                   and not p.relative_to(ROOT).as_posix().startswith(packed)})
 
 
 def check_install(folder):

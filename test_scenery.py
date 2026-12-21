@@ -24,7 +24,7 @@ class CatalogTests(unittest.TestCase):
     def test_every_preset_has_an_original_and_poster(self):
         self.assertEqual(len(scenery.BY_KEY), len(scenery.SCENES))
         self.assertEqual(len(scenery.BY_NAME), len(scenery.SCENES))
-        self.assertEqual({s.index for s in scenery.SCENES}, set(range(1, 67)))
+        self.assertEqual({s.index for s in scenery.SCENES}, set(range(1, 77)))
         self.assertEqual(scenery.HEARTHS.keys(), scenery.MANTELS.keys())
         for scene in scenery.SCENES:
             with self.subTest(scene=scene.key):

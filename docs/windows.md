@@ -13,7 +13,7 @@ The installers are unsigned. Open PowerShell in the download folder or extracted
 | Standalone installer | `Get-FileHash .\Embercut-Setup-x64.exe -Algorithm SHA256` |
 | Installer inside the extracted ZIP | `Get-FileHash .\Install-Embercut.exe -Algorithm SHA256` |
 
-Setup checks the sizes and SHA-256 hashes of downloads before unpacking them. It uses about 365 MB of runtime downloads, including Qt, NumPy, Requests and FFmpeg, plus 4.19 GB for the [three standard packs](setup.md#media-packs). The extra music option adds another 3.57 GB. Allow 8 GB free during standard installation or 12 GB with the full library. Allow additional space for projects and exports.
+Setup checks the sizes and SHA-256 hashes of downloads before unpacking them. It uses about 365 MB of runtime downloads, including Qt, NumPy, Requests and FFmpeg, plus 5.77 GB for the [four standard packs](setup.md#media-packs). The extra music option adds another 3.57 GB. Allow 10 GB free during standard installation or 14 GB with the full library. Allow additional space for projects and exports.
 
 Select **Finish** to launch the editor. You can also use the Start menu, desktop shortcut or `%LOCALAPPDATA%\Programs\Embercut\Embercut.exe`. Press **Ctrl+O** to open an example in the installation's **WinterHearth** folder. Press **Ctrl+Shift+S** to save a copy under Documents. Keep personal projects and source media outside the installation folder.
 

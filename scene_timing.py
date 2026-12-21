@@ -91,7 +91,7 @@ def _continues(clip, scene, end, owners):
     stop = start + clip['duration']
     if stop < end - _EPS:
         return False
-    if clip.get('scene_id') and clip['scene_id'] not in owners:
+    if (clip.get('outside_scene') or clip.get('scene_id')) and (clip.get('outside_scene') or clip.get('scene_id')) not in owners:
         return False
     if clip['track'].startswith('A'):
         return clip.get('bed') or clip.get('playlist') or start <= scene['start'] + _EPS

@@ -35,11 +35,17 @@ def _current(source, small):
 def _prepare(project):
     """Resolve only the proxies used by this private playback snapshot."""
     project.pop('_prop_proxies', None)
+    from media_tools import preview_for
+    from PySide6.QtCore import QSettings
+    proxies=QSettings().value('automaticProxies',True,type=bool)
     props = []
     for c in project['clips']:
         source = c.get('path')
         if source in _ROOMS and _current(Path(source), _ROOMS[source]):
             c['path'] = str(_ROOMS[source])
+        elif proxies and source and c.get('track','').startswith('V') and not any(c.get(k) for k in ('scene','room','room3d','window')):
+            small=preview_for(source)
+            if small:c['path']=small
         if c.get('layer') == 'prop' and not c.get('hidden'):
             props.append(c)
     # Include action files selected by the behavior graph. A burn sequence
@@ -81,7 +87,7 @@ def _snapshot(project):
             # Gain edits on a video track do not affect the picture either.
             c = {k: v for k, v in c.items() if k not in ('volume', 'muted', 'eq')}
         clips.append(c)
-    picture = {k: project[k] for k in ('width', 'height', 'fps', 'wind', 'color_grade') if k in project}
+    picture = {k: project[k] for k in ('width', 'height', 'fps', 'wind', 'color_grade', 'adjustments', 'atmosphere') if k in project}
     return copy.deepcopy(dict(picture, clips=clips))
 
 
@@ -165,6 +171,7 @@ class Transport(QObject):
     error=Signal(str)
     busyChanged=Signal(bool)
     draftReady=Signal(int,QImage)
+    peaks=Signal(float,float)
     def __init__(self,screen,*,silent=False,realtime=False):
         super().__init__(screen)
         self.screen=screen
@@ -222,6 +229,13 @@ class Transport(QObject):
     def stop(self):
         self._reset()
         self._busy(False)
+    def measure(self,data):
+        if len(data)<4 or self.silent:return
+        import numpy as np
+        sample=np.frombuffer(data,dtype='<i2',count=len(data)//4*2).reshape(-1,2)
+        left,right=np.max(np.abs(sample.astype(np.int32)),axis=0)/32768.
+        self.peaks.emit(float(left),float(right))
+
     def _reset(self):
         self.audition_entry=None
         self.request=None
@@ -335,9 +349,12 @@ class Transport(QObject):
                 data=s.read_audio(self.sink.bytesFree())
                 if data:
                     wrote=max(0,self.device.write(data))
+                    self.measure(data[:wrote])
                     if wrote<len(data):s.pending[:0]=data[wrote:]
             elif s.mixer:
-                self.played+=len(s.read_audio(int(elapsed*48000)*4-self.played))
+                data=s.read_audio(int(elapsed*48000)*4-self.played)
+                self.measure(data)
+                self.played+=len(data)
             else:s.pcm.clear()
         except Exception as exc:
             self.stop()

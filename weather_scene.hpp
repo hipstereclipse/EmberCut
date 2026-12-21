@@ -58,9 +58,10 @@ public:
         }
     }
 
-    void northernLights(Pixel* dst,float t,int palette,float strength) const {
+    void northernLights(Pixel* dst,float t,int palette,float strength,
+                        const float* colors=nullptr) const {
         if(!box.width) return;
-        northern::Aurora sky(palette,strength,variation,t);
+        northern::Aurora sky(palette,strength,variation,t,colors);
         if(!sky.active()) return;
         sky.mask(dst+box.top*w+box.left,w,box.width,box.height);
         for(int y=0;y<box.height;++y) {

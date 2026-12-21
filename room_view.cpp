@@ -308,11 +308,23 @@ float windowReflection(const Light& window,V d,V r,float blur) {
 V lighting(const View& s,const Triangle& tri,V p,V n,V eye,const SunMap& sunMap,
            const Light* lights,int lightCount,float ao,bool motion) {
     int mat=int(tri.material);
-    bool metal=mat==11 || mat==14, wood=mat>=4 && mat<=6;
-    bool board=mat>=40 && mat<=44, fabric=mat==7 || mat==8 || mat==10 || mat==47;
+    bool metal=mat==11 || mat==14 || mat==63 || mat==76;
+    bool wood=(mat>=4 && mat<=6) || (mat>=70 && mat<=72) || (mat>=77 && mat<=79);
+    bool board=mat>=40 && mat<=44, fabric=mat==7 || mat==8 || mat==10 || mat==47 || (mat>=58 && mat<=60);
     const bool corneal=mat==54 || mat==55 || mat==57;
     float gloss=corneal?.78f:mat==56?.24f:metal?.98f:mat==12?.66f:mat==13?.32f:mat==9?.36f:mat==33?.32f:
                 mat==15?.19f:mat==16?.14f:wood?.23f:board?.24f:mat==19?.17f:0;
+    if(mat==47 && int((tri.material-47)*4)==2) gloss=.18f; // silk rug
+    if(mat==59) gloss=.33f; // satin
+    if(mat==61) gloss=.49f; // enamel over wood
+    if(mat==62 || mat==64) gloss=.26f;
+    // Rubbed bronze, fired glazes and honed stone reflect broad, soft
+    // highlights. Soot-darkened firebrick absorbs most of the fire's glare.
+    if(mat==76) gloss=.52f;
+    if(mat==75) gloss=.29f;
+    if(mat==73) gloss=.49f;
+    if(mat==68 || mat==67 || mat==74) gloss=.085f;
+    if(wood && mat>=70) gloss=.14f;
     float facing=saturate(n.dot(eye));
     V refl=n*(2*facing)-eye;
     float sheen=square(1-facing);
@@ -364,7 +376,7 @@ V lighting(const View& s,const Triangle& tri,V p,V n,V eye,const SunMap& sunMap,
                 float spot=src.height*src.height+(corneal?.0015f:metal?.011f:mat==12?.022f:.047f)*dist2;
                 float shine=spot/(spot+r2);
                 float rim=(mat==48?.026f:gloss)*shine*shine*power*(metal?1.45f:4.5f);
-                float glow=(fire?.104f:.022f)*level*incidence;
+                float glow=(fire?(mat==69?.021f:.104f):.022f)*level*incidence;
                 spec=spec+src.tint*(rim+glow);
                 if(fire && (wood || board || mat==9))
                     spec=spec+V{1,.36f,.1f}*(.18f*level*incidence);
@@ -375,6 +387,13 @@ V lighting(const View& s,const Triangle& tri,V p,V n,V eye,const SunMap& sunMap,
             }
         }
     }
+    if(mat==63) {
+        // Clear reflections over silvering, with a soft horizon at the equator.
+        float view=saturate(refl.dot((eye+V{-.38f,0,.41f}).unit()));
+        float glint=std::pow(view,145.f);
+        spec=spec+V{1,.96f,.88f}*((1.47f*glint+.17f*sheen+.17f*window)*s.ambient);
+    }
+    if(mat==59) spec=spec+V{1,.89f,.72f}*((.19f*sheen+.05f*up)*s.ambient);
     if(mat==16) spec=spec+V{.85f,.95f,1}*(.014f*s.ambient);
     if(mat>=32 && mat<=35) light=light*1.26f;
     if(mat==50) light=light+V{.78f,.65f,.59f}*s.ambient;
@@ -382,8 +401,11 @@ V lighting(const View& s,const Triangle& tri,V p,V n,V eye,const SunMap& sunMap,
         light=light+V{5.88f,5.66f,5.48f}*(tri.glow*(.78f+.22f*facing));
     V albedo=tri.rgb;
     if(mat==21 && tri.glow>0) {
-        V flame=V{440,78+albedo.y*1.93f,35+albedo.y*1.35f};
-        return flame*(std::sqrt(tri.glow)*s.exposure);
+        float curl=room_surface::noise(p.x*48+p.y*13,p.z*16);
+        float ribbon=room_surface::noise(p.x*118+3*curl,p.z*23+p.y*47);
+        float heat=saturate((albedo.y-30)*.005f+.62f*curl+.33f*ribbon);
+        V flame{238+210*heat,76+256*heat,17+213*heat*heat};
+        return flame*(std::sqrt(tri.glow)*s.exposure*(.79f+.21f*facing));
     }
     if(metal) {
         float horizon=saturate(1-std::abs(refl.z-.14f)*4);
@@ -428,7 +450,53 @@ V lighting(const View& s,const Triangle& tri,V p,V n,V eye,const SunMap& sunMap,
     return color*(ao*s.exposure);
 }
 
-float texture(V pos,const Frame& frame,int material,float pixel) {
+// Use room-local coordinates, keeping the physical grain size and axis
+// stable as the user moves the hearth. Match the albedo in room_shading.
+float mantelTexture(float x,float y,float z,int material,float pixel,const PrintSet* prints) {
+    using room_surface::noise;
+    const bool walnut=material>=77;
+    const bool wood=walnut || (material>=70 && material<=72);
+    const bool marble=material==75;
+    const int slot=walnut?3:wood?2:marble?1:0;
+    const PrintImage* map=prints?prints->mantel[slot]:nullptr;
+    float scan=0;
+    if(map && material!=73 && material!=76) {
+        const bool across=material==70 || material==77;
+        float u=wood ? (across?z:x)+y : x+.77f*y;
+        float v=wood ? (across?x:z) : z-.63f*y;
+        float scale=wood?1.8f:marble?1.4f:.96f;
+        auto mirror=[&](float t) {return std::abs(std::remainder(t/scale,2.f));};
+        auto color=map->filtered(mirror(u+.53f),mirror(v+.32f),square(pixel*map->w/scale));
+        float average=walnut?112.f:wood?128.f:marble?206.f:106.f;
+        scan=std::clamp(color.dot({.25f,.56f,.19f})/average-1.f,-.66f,.66f);
+    }
+    if(wood) {
+        float fibre=material==70 || material==77?z+y:x+y;
+        float pore=noise(26*(x+z),fibre*455);
+        return .99f+(walnut?1.43f:1.08f)*scan+.132f*pore/(1+pixel*281);
+    }
+    float u=x+.59f*y, v=z+.27f*y;
+    float cloud=noise(u*5,v*6)+.34f*noise(u*19,v*16);
+    float grain=noise(u*193+v*39,v*196-u*29)/(1+pixel*128);
+    float dust=noise(u*473,v*457)/(1+pixel*337);
+    if(material==69 || material==66) {
+        float rough=noise(27*u+4*cloud,42*v+cloud)/(1+pixel*27);
+        float fleck=std::max(0.f,-.19f-grain);
+        return .99f+.146f*cloud+(material==66?.18f:.1f)*rough+.164f*grain+.185f*dust
+               -.22f*fleck+(material==66?.67f:.39f)*scan;
+    }
+    if(material==67) return .997f+.08f*cloud+.12f*grain+.15f*dust+.21f*scan;
+    if(material==73) return 1+.123f*cloud+.14f*grain+.096f*dust;
+    if(material==76) return .98f+.085f*cloud+.09f*grain+.135f*dust;
+    if(marble) return 1+.025f*grain+.91f*scan;
+    float bed=z+.024f*cloud+.002f*grain;
+    float layers=noise(u*3,bed*70)+.54f*noise(u*19,bed*174)/(1+pixel*86);
+    float pits=std::max(0.f,-.24f-noise(u*110,v*156));
+    return 1+.26f*scan+(material==68?.21f:.27f)*layers+.114f*cloud+.14f*dust
+           -(material==68?1.15f:.39f)*pits/(1+pixel*131);
+}
+
+float texture(V pos,const Frame& frame,int material,float pixel,const PrintSet* prints) {
     V q=pos-frame.origin;
     float x=q.x*frame.c+q.y*frame.s, y=q.y*frame.c-q.x*frame.s, z=q.z;
     // The ring field follows each board. Band-limit the latewood and pores
@@ -443,17 +511,55 @@ float texture(V pos,const Frame& frame,int material,float pixel) {
         return .971f+strength*(.051f*std::sin(grain)+.033f*std::sin(grain*2.2f))+
                .053f*std::sin(grain*.22f+u)/(1+square(65*pixel));
     }
+    using room_surface::noise;
+    if(material>=66 && material<=79)
+        return mantelTexture(x*frame.inverse.x,y*frame.inverse.y,z*frame.inverse.z,material,pixel,prints);
+    if(material>=58 && material<=65) {
+        x*=frame.inverse.x;
+        y*=frame.inverse.y;
+        z*=frame.inverse.z;
+        float u=x+.61f*y,v=z+.38f*y;
+        float grain=noise(u*424,v*424)/(1+pixel*340);
+        float nap=noise(u*42,v*37)/(1+pixel*45);
+        if(material==58) {
+            float leg=std::abs(std::sin((u+.0009f*nap)*523.599f));
+            float course=std::cos((z+.0009f*nap)*1365.91f-4.1f*leg);
+            float stitch=std::sin(3.14159f*leg)*(.67f+.33f*course);
+            return 1+.13f*grain+.1f*nap+.45f*(stitch-.33f)/(1+square(357*pixel));
+        }
+        if(material==62) {
+            float a=noise((x+.37f*y)*81+z*7,(y-.51f*x)*77-z*9);
+            float cork=std::max(0.f,noise(u*150,z*150)-.29f);
+            return .99f+.17f*nap+.34f*a/(1+pixel*75)-.77f*cork/(1+pixel*150)+.21f*grain;
+        }
+        if(material==61) return .985f+.12f*noise(u*197,z*16)/(1+pixel*170)+.046f*nap;
+        if(material==60) return .99f+.31f*grain+.15f*nap;
+        if(material==59) return 1+.15f*noise(u*38,v*730)/(1+pixel*435)+.08f*nap;
+        return 1+.062f*nap+(material==65?.26f:.077f)*grain;
+    }
     float freq=material==10 ? 470.f:1000.f;
     unsigned seed=uint32_t(int(x*freq))*73856093u ^ uint32_t(int(y*freq))*19349663u ^
                   uint32_t(int(z*freq))*83492791u;
     seed^=seed>>16; seed*=0x7feb352du; seed^=seed>>15;
     float amplitude=material==10?.087f:material==7 || material==17?.052f:.028f;
     float result=1+amplitude*((seed&255)/127.5f-1)/(1+pixel*140);
+    if(material==7 || material==8 || material==10) {
+        float u=x+.42f*y,v=z+.74f*y;
+        float tufts=noise(u*129,v*138)/(1+pixel*140);
+        float slub=noise(u*16,v*97)/(1+pixel*85);
+        result+=.082f*slub+(material==10?.38f:.135f)*tufts;
+        if(material==7 && pixel<.004f)
+            result+=.091f*std::cos(u*2631)*std::sin(v*2318)/(1+square(643*pixel));
+    }
+    if(material==15) {
+        result+=.25f*noise(25*x+12*y,22*z-y*9)+.13f*noise(87*x-y*37,93*z+43*y)/(1+pixel*94);
+    }
     if(material==13) {
         float a=x+y*.39f-z*.64f;
-        float f=a*8+.68f*std::sin(9*z+5*y+2*x)+.17f*std::sin(32*x-15*z+13*y);
+        float stone=noise(7*x+5*y,7*z)+.35f*noise(31*x-9*y,23*z)+.07f*noise(95*x,94*z+33*y);
+        float f=a*8+.68f*std::sin(9*z+5*y+2*x)+1.22f*stone;
         float vein=std::sin(f+.12f*std::sin(5*f+13*z));
-        result*=1-.13f/(1+85*vein*vein)+.033f*std::sin(1.4f*f);
+        result*=1-.18f/(1+171*vein*vein)+.033f*std::sin(1.4f*f)+.093f*stone;
     }
     if(material==18) result+=.064f*std::sin(31*z+std::sin(3*x))+.054f*std::sin(112*z+5*x);
     return result;
@@ -504,17 +610,23 @@ struct Prepared {
     Shadows floor;
     SunMap sun;
     Contacts contacts;
+    room_surface::RugCuts cuts;
     std::vector<Batch> batches;
     bool glass=false, mirror=false;
     Prepared(const View& s,int count,const Triangle* triangles,int frameCount,const Frame* frames,const int* ends):
         floor(s,count,triangles),sun(s,count,triangles),
         contacts(footprints(count,triangles,frameCount,frames)) {
+        cuts.resize(frameCount);
         batches.reserve(count/32+1);
         for(int first=0,item=0; first<count; ) {
             while(first>=ends[item]) ++item;
             int last=first;
             V lo=triangles[first].vertex[0], hi=lo;
             while(last<ends[item] && last-first<32) {
+                const auto& tri=triangles[last];
+                if(int(tri.material)==47 && (int((tri.material-47)*128)&2) &&
+                   tri.id>=0 && tri.id<frameCount)
+                    room_surface::addCut(tri,frames[int(tri.id)],cuts[int(tri.id)]);
                 if(triangles[last].material==24) glass=true;
                 if(triangles[last].material==14) mirror=true;
                 for(auto v:triangles[last++].vertex) {
@@ -747,6 +859,7 @@ struct Scene {
     const Shadows& floor;
     const SunMap& sun;
     const Contacts& contacts;
+    const room_surface::RugCuts& cuts;
     const PrintSet* prints;
     bool motion;
 
@@ -843,7 +956,7 @@ struct Scene {
                 if(p.surface<=47) factor*=floor.factor(pos.x,pos.y);
                 if(p.surface==48 || p.surface==49) factor*=.84f+.16f*saturate(pos.z*1.7f);
                 float footprint=p.surface<=47?step/std::max(.2f,std::abs(eye.z)):step;
-                tri.rgb=architecturalColor(tri,frames,pos,footprint,motion);
+                tri.rgb=architecturalColor(tri,frames,pos,footprint,motion,prints,cuts,n);
             } else if(p.surface==36) {
                 tri.rgb=binding_color(tri,pos,step,motion);
                 tri.material=9;
@@ -852,7 +965,18 @@ struct Scene {
             } else if(p.surface>=1 && p.surface<=3) {
                 factor*=floor.factor(pos.x,pos.y)*finish(pos.x,pos.y,p.surface,step);
             } else if(p.surface>=4 && p.id>=0 && p.id<frameCount) {
-                if(!motion) factor*=texture(pos,frames[p.id],p.surface,step);
+                if(!motion) factor*=texture(pos,frames[p.id],p.surface,step,prints);
+                if(tri.material==7.5f) {
+                    // Darken the underside of each cord and catch light on
+                    // twisted yarn. Rotate the twist with the rug.
+                    const Frame& frame=frames[p.id];
+                    V q=pos-frame.origin;
+                    float u=q.x*frame.c+q.y*frame.s, v=q.y*frame.c-q.x*frame.s;
+                    float ply=std::sin(1700*u+1020*v+820*q.z);
+                    factor*=.76f+.17f*saturate(n.z)+.08f*saturate(q.z*216)
+                            +.15f*room_surface::noise(33*u,341*v)/(1+step*228)
+                            +.065f*ply/(1+square(643*step));
+                }
             } else if(p.id==-2 && (s.perspective || s.front.z>-.999f)) {
                 // Plaster receives less bounced light at the skirting.
                 factor*=.84f+.16f*saturate(pos.z*1.7f);
@@ -886,7 +1010,7 @@ extern "C" int room_draw_interactive(int w,int h,const View* view,int count,cons
     raster(s,w,h,*data,triangles,frameCount,frames,pix.data(),workers,shown,glass.data());
     if(canceled()) return -1;
     Scene scene{w,h,triangles,frameCount,frames,lights,lightCount,
-                data->floor,data->sun,data->contacts,prints,motion!=0};
+                data->floor,data->sun,data->contacts,data->cuts,prints,motion!=0};
 
     // One planar reflection pass for the largest visible mirror. The first
     // pass remains the authority on picking, occlusion and the bevel outline.
@@ -1076,8 +1200,15 @@ V skyWeather(V color,V d,int kind,float amount,float pixel) {
 }
 }
 
-extern "C" void room_sky_v3(int w,int h,uint32_t* image,const int32_t* ids,const Sky* sky,
-                            int sw,int sh,const uint32_t* source,const uint32_t* garden) {
+// In camera space the desired ray is (x - dx, y - dy, zoom).
+// Scaling the correction by forward depth extends it to the full sphere
+// for glossy reflections, without moving the weather or the garden plate.
+struct SkyFrame { V front, correction; float zoom; };
+static_assert(sizeof(SkyFrame)==7*sizeof(float));
+
+extern "C" void room_sky_v4(int w,int h,uint32_t* image,const int32_t* ids,const Sky* sky,
+                            int sw,int sh,const uint32_t* source,const uint32_t* garden,
+                            const SkyFrame* frame) {
     if(w<1 || h<1 || w>16384 || h>16384 || sw<1 || sh<1 || sw>16384 || sh>16384) return;
     auto settings=sky->settings;
     V front{settings[0],settings[1],settings[2]};
@@ -1106,7 +1237,8 @@ extern "C" void room_sky_v3(int w,int h,uint32_t* image,const int32_t* ids,const
                     float a=((x+.5f)/w-.5f)*6.2831853f, b=(.5f-(y+.5f)/h)*3.1415927f;
                     d={std::cos(a)*std::cos(b),std::sin(a)*std::cos(b),std::sin(b)};
                 }
-                V color=skySample(source,sw,sh,d,sky->sky,pixel);
+                V background=frame ? (d+frame->correction*d.dot(frame->front)).unit() : d;
+                V color=skySample(source,sw,sh,background,sky->sky,frame ? pixel/frame->zoom : pixel);
                 // Garden is a premultiplied ARGB32 plate. Convert its coverage
                 // to linear light before applying mist, particles and exposure.
                 if(garden && (garden[i]>>24)) {
@@ -1130,6 +1262,11 @@ extern "C" void room_sky_v3(int w,int h,uint32_t* image,const int32_t* ids,const
             }
         }
     });
+}
+
+extern "C" void room_sky_v3(int w,int h,uint32_t* image,const int32_t* ids,const Sky* sky,
+                            int sw,int sh,const uint32_t* source,const uint32_t* garden) {
+    room_sky_v4(w,h,image,ids,sky,sw,sh,source,garden,nullptr);
 }
 
 extern "C" void room_sky_v2(int w,int h,uint32_t* image,const int32_t* ids,const Sky* sky,
@@ -1161,5 +1298,6 @@ extern "C" void room_grade(int w,int h,uint32_t* image,const float* stock) {
 }
 
 // Presence advertises support for three packed corner colors in a triangle.
+extern "C" int room_mantels() {return 1;}
 extern "C" int room_optics() {return 1;}
 extern "C" int room_coats() {return 1;}

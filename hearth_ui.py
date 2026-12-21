@@ -49,7 +49,7 @@ def set_fuel(clip, seconds, key):
 
 
 @lru_cache(maxsize=30)
-def thumbnail(path, fuel):
+def thumbnail(path, fuel, room=None, mirror=False):
     # A photo wood's source file is a texture atlas, not a finished stack.
     if fuel in getattr(behavior,'PHOTO_WOODS',{}):
         import firelight
@@ -59,10 +59,17 @@ def thumbnail(path, fuel):
     reader = QImageReader(str(path))
     size = reader.size()
     if size.isValid():
-        reader.setScaledSize(size.scaled(248, 248, Qt.KeepAspectRatio))
+        reader.setScaledSize(size.scaled(768 if room else 248, 768 if room else 248, Qt.KeepAspectRatio))
     image = reader.read()
     if image.isNull():
         return image
+    if room:
+        from mantel import BOUNDS
+        left, top, right, bottom = BOUNDS[room]
+        w, h = image.width()/640, image.height()/360
+        image = image.copy(round(left*w), round(top*h), round((right-left)*w), round((bottom-top)*h))
+        if mirror:
+            image = image.mirrored(True, False)
     if fuel:
         w, h = image.width(), image.height()
         image = image.copy(int(w*.19), int(h*.39), int(w*.62), int(h*.5))
@@ -162,6 +169,10 @@ class HearthDialog(QDialog):
         self.status = style.label('Preparing room…', 'hint')
         self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         row.addWidget(self.status, 1)
+        self.position = style.button('Fire position && edges…', self.edit_position, 'ai', 'expand',
+                                     tip='Move the logs and fire without moving the mantel. Draw the effect boundary.')
+        self.position.setEnabled(False)
+        row.addWidget(self.position)
         col.addWidget(controls)
         self.decor = self.color = None
         extra, row = style.box(True)
@@ -207,13 +218,19 @@ class HearthDialog(QDialog):
                          and c['start'] <= self.seconds < c['start']+c['duration']), None)
 
     def load_icons(self):
+        import scenery
         paths = {}
+        room = self.room and self.room['scene']
+        mirror = bool(room and self.room.get('mirror'))
+        fitted = room and scenery._matches_pose(self.fire, scenery.placement(self.room, self.fire['prop']))
+        closeups = set()
         for key, item in self.props.items():
-            if key == 'inset' and self.room:
-                import scenery
-                path = scenery.ART/'posters'/(self.room['scene']+'.jpg')
-            else:
-                path = item['preview']
+            path = item['preview']
+            if room and key == 'inset':
+                path = scenery.ART/'posters'/(room+'.jpg')
+            elif fitted and (variant := scenery.variant(room, key)):
+                path = variant
+                closeups.add(key)
             paths[key] = path
         original = self.original['clips'][self.original_index]['prop']
         for wood in behavior.WOOD:
@@ -226,7 +243,9 @@ class HearthDialog(QDialog):
             else:
                 paths[wood] = behavior.ART/(wood+'.png')
         def render(job):
-            return {k:thumbnail(p, k if k in behavior.WOOD else '') for k,p in paths.items() if not job.cancel}
+            return {k: (thumbnail(p, '', room, mirror) if k in closeups else
+                        thumbnail(p, k if k in behavior.WOOD else ''))
+                    for k, p in paths.items() if not job.cancel}
         self.loader = style.Job(render).start(self.icons_ready, lambda _:None)
 
     def icons_ready(self, images):
@@ -247,7 +266,9 @@ class HearthDialog(QDialog):
         if self.fire.get('burn') or not hasattr(self, 'icons'):
             return
         prop = self.fire['prop']
-        key = getattr(behavior, 'MANTELS', {}).get(prop, 'tavern' if prop == 'inset' else prop)
+        key = behavior.fire_state(self.fire, 'default')
+        if key == 'default':
+            key = behavior.INSET_WOOD if self.fire.get('fire_fit') else prop
         if key in self.icons:
             self.fuels.item(0).setIcon(self.icons[key])
 
@@ -258,7 +279,7 @@ class HearthDialog(QDialog):
         if not self.fire.get('burn'):
             pairing = getattr(behavior, 'MANTELS', {}).get(prop)
             label = 'Auto · '+pairing.title() if pairing else behavior.WOOD['default']
-            if prop == 'inset':
+            if prop == 'inset' or (not pairing and self.fire.get('fire_fit')):
                 label = 'Auto · Iron grate'
             self.fuels.item(0).setText(label)
             self.fuels.item(0).setToolTip('Follow the fire paired with the selected mantel')
@@ -300,6 +321,27 @@ class HearthDialog(QDialog):
         settings['flame_color'] = list(behavior.FLAMES)[row]
         self.refresh()
 
+    def edit_position(self):
+        import fire_fit_ui
+        self.stop()
+        self.stop_refining()
+        # Leave a clean grate under the draggable insert, including the
+        # correct masonry for both photographic swaps and standalone props.
+        layers = list(self.project['clips'])
+        empty = dict(self.fire, wood='empty', burn={}, smoke='none', firelight={},
+                     program=[dict(row, state='empty') for row in behavior.program(self.fire)])
+        empty.pop('fire_fit', None)
+        layers[self.index] = empty
+        wind = self.project.get('wind')
+        image = paint_layers(self.backdrop, layers, self.seconds, wind, self.room, prepared=True)
+        fit = fire_fit_ui.edit(self, self.fire, image, self.seconds, wind)
+        if fit is not None:
+            if fit:
+                self.fire['fire_fit'] = fit
+            else:
+                self.fire.pop('fire_fit', None)
+        self.refresh()
+
     def change_decor(self, row):
         import scenery
         clips = self.project['clips']
@@ -309,14 +351,24 @@ class HearthDialog(QDialog):
 
     def load_background(self, parent):
         # Render the clean room once. Comparing fuels then only redraws T1.
+        import motion
+        p = self.project
+        camera = next((i for i, children in motion.camera_members(p['clips']).items()
+                       if self.index in children), None)
         if hasattr(parent, 'monitor') and not parent.monitor.frame.isNull():
             self.viewer.draw(parent.monitor.frame)
-        if (hasattr(parent, 'canvas') and self.seconds == parent.seconds and not parent.job
+        if (camera is None and hasattr(parent, 'canvas') and self.seconds == parent.seconds and not parent.job
                 and not parent.frame_timer.isActive() and not parent.canvas.frame.isNull()):
             self.ready(parent.canvas.frame)
             return
-        p = self.project
-        base = util.mixed(dict(p, clips=[c for c in p['clips'] if c['track'].startswith('V')]))
+        base = util.mixed(p)
+        if camera is not None:
+            # Room-owned inserts are rendered before the camera crop.
+            shot = base['clips'][camera]
+            shot.pop('framing', None)
+            shot.update(zoom=1, motion='None', keyframes={k:v for k,v in shot.get('keyframes',{}).items()
+                                                        if k not in ('zoom','focus_x','focus_y')})
+        base['clips'] = [c for c in base['clips'] if c['track'].startswith('V')]
         width,height = engine.dimensions(p)
         if engine.length(base) <= self.seconds:
             image = QImage(width, height, QImage.Format_RGB32)
@@ -334,6 +386,7 @@ class HearthDialog(QDialog):
     def ready(self, image):
         if not self.closed:
             self.backdrop = image
+            self.position.setEnabled(not image.isNull())
             self.render()
 
     def update_playing(self):
@@ -359,10 +412,10 @@ class HearthDialog(QDialog):
         self.status.setText('Updating preview…')
         if self.job:
             return
-        layers = [deepcopy(c) for c in self.project['clips'] if c.get('track')=='T1']
+        layers = deepcopy(self.project['clips'])
         wind = self.project.get('wind')
         self.rendering = self.generation
-        self.job = style.Job(lambda _: paint_layers(self.backdrop, layers, self.seconds, wind, self.room))
+        self.job = style.Job(lambda _: paint_layers(self.backdrop, layers, self.seconds, wind, self.room, prepared=True))
         self.job.start(self.painted, self.failed)
 
     def painted(self, image):
@@ -391,6 +444,7 @@ class HearthDialog(QDialog):
         layers = [deepcopy(c) for c in self.project['clips'] if c.get('track') == 'T1']
         wind, seconds, rate = self.project.get('wind'), self.seconds, self.project['fps']
         self.refining_version = self.generation
+        room = deepcopy(self.room)
 
         def render(job):
             # Reuse the clean backdrop instead of decoding the movie or
@@ -406,6 +460,10 @@ class HearthDialog(QDialog):
                         if not text_raster(c, 800).save(c['path']):
                             return QImage()
                 picture = dict(track='V1', start=0, duration=seconds+1, path=base)
+                if room:
+                    picture.update(_mantel_scene=room['scene'], scene_id=room['scene_id'],
+                                   mirror=room.get('mirror', False), zoom=room.get('zoom', 1),
+                                   motion=room.get('motion'))
                 draft = dict(width=frame.width(), height=frame.height(), fps=rate,
                              clips=[picture]+layers, wind=wind)
                 path = str(Path(root)/'frame.jpg')

@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 
@@ -34,6 +35,75 @@ class SceneWindowTests(unittest.TestCase):
             path.write_text('not an image')
             with self.assertRaises(ValueError):
                 window_view.exterior(str(path), 120, 140)
+
+    def test_framing_defaults_limits_and_original(self):
+        raw = dict(view='tarn', view_zoom=19, view_x=float('nan'), view_y=-12)
+        settings = scenery.settings(dict(scene='loft', animation=raw))
+        self.assertEqual((settings['view_zoom'], settings['view_y']), (4, -1))
+        self.assertNotIn('view_x', settings)
+        legacy = scenery.settings(dict(scene='loft', animation=dict(view='tarn')))
+        self.assertEqual(legacy, scenery.settings(dict(scene='loft', animation=dict(
+            view='tarn', view_zoom=1, view_x=0, view_y=0))))
+        for scene, view in [('loft','original'), ('tarn','fjord')]:
+            data = scenery.settings(dict(scene=scene, animation=dict(raw, view=view)))
+            self.assertNotIn('view_zoom', data)
+            self.assertEqual(data['view'], 'original')
+
+    def test_pan_can_recover_cropped_photo_edges_without_oversizing(self):
+        scene = scenery.BY_KEY['adobe']
+        with tempfile.TemporaryDirectory() as root:
+            path = str(Path(root)/'portrait.png')
+            portrait = QImage(100, 500, QImage.Format_RGB32)
+            portrait.fill(Qt.black)
+            with QPainter(portrait) as p:
+                p.fillRect(0, 0, 100, 100, Qt.red)
+                p.fillRect(75, 400, 25, 100, Qt.blue)
+            self.assertTrue(portrait.save(path))
+            dx, dy = scenery_native.view_travel(scene.index, path, 480, 270, 1)
+            self.assertEqual(dx, 0)
+            self.assertGreater(dy, 100)
+            preview = scenery_native.Preview(self.image(scene), scene.index, 73, path)
+            first = preview.frame(0, 0, 0, 0)
+            top = preview.frame(0, 0, 0, 0, framing=dict(view_y=1))
+            crop = dict(view_zoom=4, view_x=-1, view_y=-1)
+            bottom = preview.frame(0, 0, 0, 0, framing=crop)
+            self.assertEqual(first, preview.frame(0, 0, 0, 0))
+            for x,y in ((300,70), (360,110), (410,150)):
+                self.assertLess(first.pixelColor(x,y).red(), 30)
+                self.assertGreater(top.pixelColor(x,y).red(), 200)
+                self.assertGreater(bottom.pixelColor(x,y).blue(), 200)
+            clip = scene.clip()
+            clip['animation'].update(view=path, weather=0, **crop)
+            output = Path(root)/'crop.png'
+            engine.still(dict(width=480, height=270, fps=24, clips=[clip]), 0, output)
+            self.assertGreater(QImage(str(output)).pixelColor(360,110).blue(), 200)
+
+    def test_animated_framing_in_preview_and_export(self):
+        scene = scenery.BY_KEY['loft']
+        source = self.image(scene)
+        preview = scenery_native.Preview(source, scene.index, 73, 'fjord')
+        crop = dict(view_zoom=2.2, view_x=-.83, view_y=.73)
+        normal = preview.frame(2, 0, 0, 0)
+        framed = preview.frame(2, 0, 0, 0, framing=crop)
+        self.assertEqual(framed, preview.frame(18, 0, 0, 0, framing=crop))
+        self.assertNotEqual(framed, preview.frame(4, 0, 0, 0, framing=crop))
+        self.assertEqual(normal, preview.frame(2, 0, 0, 0))
+        effects = preview.frame(2, 0, 0, 0, 1, .8, 2, .7, framing=crop)
+        self.assertNotEqual(framed, effects)
+        for rect in ((0, 0, 270, 270), (413, 0, 10, 150), (400, 160, 80, 110)):
+            self.assertEqual(source.copy(*rect), effects.copy(*rect))
+        def rgb(image):
+            image = image.convertToFormat(QImage.Format_RGBA8888)
+            return np.frombuffer(image.constBits(), np.uint8).reshape(270,480,4)[:,:,:3].astype(np.int16)
+        with tempfile.TemporaryDirectory() as root:
+            clip = scene.clip()
+            clip['animation'].update(view='fjord', weather=0, **crop)
+            output = Path(root)/'frame.png'
+            engine.still(dict(width=480, height=270, fps=24, clips=[clip]), 2, output)
+            rendered = rgb(QImage(str(output)))
+            changed = np.abs(rgb(normal)-rgb(framed)).mean(axis=2)>15
+            self.assertGreater(changed.sum(), 10000)
+            self.assertLess(np.abs(rendered-rgb(framed))[changed].mean(), 6)
 
     def test_wind_and_storm_are_behind_the_glass(self):
         scene = scenery.BY_KEY['chalet']

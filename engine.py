@@ -23,10 +23,17 @@ import struct
 import subprocess
 import tempfile
 import zlib
+if __package__:
+    from . import fire_fit, motion as automation
+else:
+    import fire_fit
+    import motion as automation
 try:
-    from . import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx, atelier, nature, nature_video
+    from . import media_runtime, rug, mantel, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx, atelier, nature, nature_video, props
+    from . import glimmer
 except ImportError:
-    import media_runtime, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx, atelier, nature, nature_video
+    import media_runtime, rug, mantel, behavior, firelight, fire_audio, equalizer, scenery, scenery_native, flight, transitions, transition_fx, atelier, nature, nature_video, props
+    import glimmer
 
 RATE = 48_000
 STEM_FRAMES = RATE // 100  # One 10 ms stereo block per placement for live EQ.
@@ -240,6 +247,7 @@ class _Graph:
         self.size = f"{self.w}x{self.h}"
         self.scale = "bilinear" if preview else "lanczos"
         self.inputs, self.lines, self.mix = [], [], []
+        self.fitted = set()
         self.inputs_counter = count()
         self.slot = 0
         # Branches on both sides of a transition share this counter.
@@ -262,6 +270,15 @@ class _Graph:
                             *options, '-i', str(path)])
         return number
 
+    def alpha_curve(self, points, origin):
+        if not firelight._supported():
+            return automation.alpha(points, origin)
+        self.plugin_paths.add(firelight.module())
+        slot = next(self.hearth_slots)
+        keys = automation.native_keys(dict(keyframes=dict(opacity=points)))
+        (self.dir/f'opacity-{slot}.scene').write_text(f'{origin} {len(points)}\n' + ''.join(keys))
+        return ['format=rgba', f'frei0r=filter_name={firelight.MODULE}:filter_params=p{slot}']
+
     def caption(self, c, delay, skip, span, fade, duration):
         # A relative file and expansion=none keep literal punctuation, % and
         # Unicode out of FFmpeg's filter-expression parser.
@@ -276,6 +293,14 @@ class _Graph:
              "Bottom": "h*0.91-text_h"}.get(c.get("position"), "h*0.91-text_h")
         t = f"(t-{_fmt(delay)}+{_fmt(skip)})"
         alpha = f"clip(min({t},{_fmt(duration)}-{t})/{_fmt(fade)},0,1)" if fade else "1"
+        keys = c.get('keyframes', {})
+        x = "(w-text_w)/2"
+        if keys.get('x'):
+            x = f"w*({automation.expression(keys['x'], t)})-text_w/2"
+        if keys.get('y'):
+            y = f"h*({automation.expression(keys['y'], t)})-text_h/2"
+        if keys.get('opacity'):
+            alpha += f"*({automation.expression(keys['opacity'], t)})"
         font = 'Sans Bold'
         for candidate in ('/usr/share/fonts/noto/NotoSans-Bold.ttf',
                           '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'):
@@ -295,13 +320,13 @@ class _Graph:
                 raise RuntimeError('Install Segoe UI or Arial to render captions.')
         self.video = self.add(
             f"{self.video}drawtext={face}:textfile={filename}:expansion=none"
-            f":fontsize={size}:fontcolor=0x{color[1:]}:x=(w-text_w)/2:y={y}"
+            f":fontsize={size}:fontcolor=0x{color[1:]}:x='{x}':y='{y}'"
             f":borderw={max(1, round(size*.036))}:bordercolor=black@0.76"
             f":shadowx=1:shadowy={max(1, size//25)}:shadowcolor=black@0.55"
             f":line_spacing={size//5}:text_align=C:fix_bounds=1:alpha='{alpha}'"
             f":enable='gte(t,{_fmt(delay)})*lt(t,{_fmt(delay+span)})'")
 
-    def overlay(self, c, delay, skip, span, fade, duration, cue):
+    def overlay(self, c, delay, skip, span, fade, duration, cue, panel=None):
         """Composite a raster title, an image, or a looping transparent prop."""
         fps = self.fps
         first = math.ceil(delay * fps - 1e-7)
@@ -314,9 +339,33 @@ class _Graph:
         # the prop's source phase and the fade envelope aligned when seeking.
         elapsed = max(0., skip + first / fps - delay)
         phase = elapsed + _number(c.get("phase"))
+        keys = c.get('keyframes', {})
+        key_clock = f"(t+{_fmt(phase-first/fps)})"
         filters, options = [], []
         pace = _number(c.get('speed'),1,.5,2)
         clock = _number(c.get('offset'))+elapsed*pace
+        route=c.get('animal_path')
+        drawn=None if route else c.get('motion_path')
+        spatial_clock=key_clock
+        rotation_clock=key_clock
+        if drawn:
+            import motion_path
+            motion_path.validate(c)
+            aspect=self.w/self.h
+            keys={**keys,**motion_path.curves(c,aspect)}
+            spatial_clock=motion_path.clock(drawn,key_clock)
+            if drawn['facing']=='Follow the curve':
+                rotation_clock=spatial_clock
+        if route:
+            import animal_routes
+            animal_routes.validate(c)
+            aspect=self.w/self.h
+            keys={**keys,**animal_routes.curves(c,aspect)}
+            spatial_clock=animal_routes.clock(route,key_clock)
+            pace=animal_routes.speed(c,aspect)
+            walk=max(0.,phase-route['start'])
+            if route['finish'] in ('Hold','Fade away'):walk=min(walk,route['duration'])
+            clock=walk*pace
         if cue.get('period'):
             phase_start=(clock+1e-6)%cue['period']
             phase_end=phase_start+(end-first-1)*pace/fps
@@ -335,8 +384,17 @@ class _Graph:
                                        lambda: _check(self.cancelled))
         if not path.is_absolute():
             raise ValueError("Choose a local overlay file with an absolute path.")
-        meta, stream, _ = _info(path)
-        iw, ih = meta["width"], meta["height"]
+        if panel is not None:
+            # One pre-matted, uncompressed RGBA frame per selected room. FFmpeg
+            # scales it only once, then loops it for the life of the layer.
+            iw, ih = panel.width(), panel.height()
+            path = self.dir/f'mantel-{len(self.lines)}.rgba'
+            path.write_bytes(panel.constBits())
+            options += ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', f'{iw}x{ih}']
+            meta, stream = dict(image=True), dict(index=0)
+        else:
+            meta, stream, _ = _info(path)
+            iw, ih = meta["width"], meta["height"]
         if not stream or min(iw, ih) < 1:
             raise ValueError(f"{path.name} has no picture for this overlay.")
 
@@ -348,10 +406,10 @@ class _Graph:
             stride,remainder=divmod(count-1,143)
             if not stride or remainder:
                 raise ValueError(f"Invalid burn sequence in {path.name}.")
-            keys=((0,0),(17*stride,a),(50*stride,b),(137*stride,d),(143*stride,e))
+            burn_keys=((0,0),(17*stride,a),(50*stride,b),(137*stride,d),(143*stride,e))
             index=0
             times='0'
-            for (l,start),(r,finish) in zip(keys,keys[1:]):
+            for (l,start),(r,finish) in zip(burn_keys,burn_keys[1:]):
                 step=(finish-start)/(r-l)
                 if clock>=start:index=r if not step else min(r,l+int((clock-start)/step+1e-7))
                 times+=f'+clip(K-{l},0,{r-l})*{_fmt(step)}'
@@ -404,23 +462,28 @@ class _Graph:
         # Width is relative to the visible canvas before rotation. Keep the
         # original aspect ratio and center, including partially offscreen art.
         angle = _number(c.get("rotation"), 0, -math.inf) % 360
+        if keys.get('rotation'):
+            angle = 0
         x = _number(c.get("x"), .5, 0, 1) * self.w
         y = _number(c.get("y"), .5, 0, 1) * self.h
         width = fraction * self.w
         if width > 32768:
             raise ValueError("Reduce the overlay width.")
         w = max(1, round(width))
-        h = max(1, round(width * ih / iw))
+        h = self.h if panel is not None else max(1, round(width * ih / iw))
         perspective, pw, ph = _perspective(c, w, h)
         ow, oh = pw, ph
-        if angle in (90, 270):
+        if keys.get('rotation'):
+            ow = oh = math.ceil(math.hypot(pw, ph)) + 4
+        elif angle in (90, 270):
             ow, oh = ph, pw
         elif angle not in (0, 180):
             rad = math.radians(angle)
             cos, sin = abs(math.cos(rad)), abs(math.sin(rad))
             ow = math.ceil(pw * cos + ph * sin) + 4
             oh = math.ceil(pw * sin + ph * cos) + 4
-        if max(ow, oh) > 32768 or ow * oh > max(64 * 1024**2, self.w * self.h * 4):
+        largest = max([1.] + [key['value'] for key in keys.get('scale', ())])
+        if max(ow, oh)*largest > 32768 or ow * oh * largest**2 > max(64 * 1024**2, self.w * self.h * 4):
             raise ValueError("Reduce the overlay width or use a less extreme aspect ratio.")
 
         # Interpolate premultiplied RGB to avoid colored fringes from hidden
@@ -431,15 +494,18 @@ class _Graph:
         if (iw, ih) != (w, h):
             filters += [f"scale={w}:{h}:flags={self.scale}", "format=gbrap"]
         animated = atelier.enabled(c)
-        if animated:
+        # Flames and bulbs painted into a still prop or image flicker in place.
+        lights = [] if animated or panel is not None or not meta["image"] else glimmer.filters(
+            self.dir, c, next(self.hearth_slots), phase)
+        if animated or lights:
             # Loop the scaled plate once. Render local effects in straight RGBA
             # before rotation. Stills and seeks use the first actual frame time.
-            self.plugin_paths.add(firelight.module())
+            self.plugin_paths.add(glimmer.module() if lights else firelight.module())
             if interpolate:
                 filters.append("unpremultiply=inplace=1")
             filters += ["format=rgba", "loop=loop=-1:size=1", f"trim=end_frame={end-first}",
                         f"settb=1/{fps}", "setpts=N",
-                        atelier.configure(self.dir, c, len(self.lines), clock, pace)]
+                        *(lights or [atelier.configure(self.dir, c, len(self.lines), clock, pace)])]
             interpolate = bool(angle % 90)
             if interpolate:
                 filters += ["format=gbrap", "premultiply=inplace=1"]
@@ -463,6 +529,11 @@ class _Graph:
             red, green, blue = map(_fmt, nature.tint(c))
             if (red,green,blue) != ('1','1','1'):
                 filters.append(f"colorchannelmixer=rr={red}:gg={green}:bb={blue}")
+        elif props.gain(c) is not None:
+            filters.append(props.curve(props.gain(c)))
+        grade = automation.clip_grade(c)
+        if grade:
+            filters.extend([grade, 'format=rgba'])
         opacity *= cue.get('gain',1)
         if opacity < 1:
             filters.append(f"colorchannelmixer=aa={_fmt(opacity)}")
@@ -470,7 +541,7 @@ class _Graph:
             # Transform each wood pose only once, then hold its pixels while
             # light and smoke keep moving independently at the output rate.
             filters.append(f'fps={fps}:start_time=0:round=up')
-        elif meta["image"] and not animated:
+        elif meta["image"] and not (animated or lights):
             # Transform a still once and reuse it for the entire clip.
             filters.append("loop=loop=-1:size=1")
         filters.append(f"trim=end_frame={end-first}")
@@ -486,11 +557,43 @@ class _Graph:
                 # fade clock so later seeks hold that same final exposure.
                 filters += [f"setpts='min(PTS,{_fmt(b)}/TB)'",
                             f"fade=out:st={_fmt(a)}:d={_fmt((b-a)/.86)}:color=0x080707"]
+        if route:
+            # Hold the last stride at arrival. A seek after the arrival samples
+            # that same frame, even when the original clip has since been split.
+            if route['finish'] in ('Hold','Fade away'):
+                steps=max(1,math.floor((route['start']+route['duration']-phase)*fps+1e-6)+1)
+                if steps<end-first:
+                    filters += [f"trim=end_frame={steps}",f"tpad=stop_mode=clone:stop={end-first-steps}"]
         if fade:
             filters += ["settb=AVTB", f"setpts=(N/{fps}+{_fmt(phase)})/TB",
                         f"fade=t=in:d={_fmt(fade)}:alpha=1",
                         f"fade=t=out:st={_fmt(duration-fade)}:d={_fmt(fade)}:alpha=1"]
         filters += [f"settb=1/{fps}", f"setpts=N+{first}"]
+        if route or drawn:
+            turn=(animal_routes if route else motion_path).flip_filter(c,aspect,key_clock)
+            if turn:filters.append(turn)
+            ending=route or drawn
+            if ending['finish']=='Fade away':
+                seconds=min(.8,ending['duration']*.18)
+                filters+=['settb=AVTB',f"setpts=(N/{fps}+{_fmt(phase)})/TB",
+                          f"fade=t=out:st={_fmt(ending['start']+ending['duration']-seconds)}:d={_fmt(seconds)}:alpha=1",
+                          f"settb=1/{fps}",f"setpts=N+{first}"]
+        if keys.get('rotation'):
+            angle_expr = automation.expression(keys['rotation'], rotation_clock)
+            filters.extend(['format=gbrap', 'premultiply=inplace=1',
+                            f"rotate='({angle_expr})*PI/180':ow={ow}:oh={oh}:c=black@0",
+                            'unpremultiply=inplace=1', 'format=rgba'])
+        if keys.get('opacity'):
+            filters.extend(self.alpha_curve(keys['opacity'], phase-first/fps))
+        if keys.get('scale'):
+            zoom = automation.expression(keys['scale'], spatial_clock)
+            # Downstream alpha and overlay filters cache their input geometry.
+            # Keep a fixed transparent canvas even as the artwork changes size.
+            ow, oh = math.ceil(ow*largest)+2, math.ceil(oh*largest)+2
+            filters.extend(['format=gbrap', 'premultiply=inplace=1',
+                            f"scale=w='max(1,round(iw*({zoom})))':h='max(1,round(ih*({zoom})))':eval=frame:flags={self.scale}",
+                            f"pad={ow}:{oh}:(ow-iw)/2:(oh-ih)/2:color=black@0:eval=frame",
+                            'unpremultiply=inplace=1', 'format=rgba', 'setsar=1'])
         if cue.get('secondary') and not perspective:filters.append('hflip')
         effect=cue['effect']
         strength=cue['strength']
@@ -515,6 +618,10 @@ class _Graph:
             ph=f'mod({local}+0.000001,{cue["period"]})'
             enable+='*('+'+'.join(f'gte({ph},{a})*lt({ph},{b})' for a,b in cue['ranges'])+')'
         xexpr,yexpr=str(round(x-ow/2)),str(round(y-oh/2))
+        if keys.get('x'):
+            xexpr = f"({automation.expression(keys['x'], spatial_clock)})*{self.w}-{_fmt(ow/2)}"
+        if keys.get('y'):
+            yexpr = f"({automation.expression(keys['y'], spatial_clock)})*{self.h}-{_fmt(oh/2)}"
         if effect in ('sway','drift'):
             xexpr+=f'+{_fmt(strength*w*.08)}*sin(PI*{local}/3)'
         if effect in ('float','lift','drift'):
@@ -546,6 +653,53 @@ class _Graph:
             video = self.add(f"{video}{layer}overlay=shortest=1:format=auto,format=yuva420p")
         return video
 
+    @staticmethod
+    def save_matte(matte,path):
+        from PySide6.QtGui import QImage
+        # Luma is the coverage, even for translucent feather pixels.
+        alpha=matte.convertToFormat(QImage.Format_Alpha8)
+        alpha.reinterpretAsFormat(QImage.Format_Grayscale8)
+        return alpha.save(str(path))
+
+    def region_merge(self, base, overlay, region, width, height, frames, gate=''):
+        """Use a still, antialiased coverage map on two synchronous video streams."""
+        import occlusion
+        path=self.dir / f'foreground-{len(self.lines)}.png'
+        matte=occlusion.mask(region,width,height)
+        if not self.save_matte(matte,path):
+            raise OSError('Could not prepare a foreground mask.')
+        src=self.source(path)
+        mask=self.add(f'[{src}:v]format=gbrap,loop=loop=-1:size=1,trim=end_frame={frames},'
+                      f'settb=1/{self.fps},setpts=N')
+        # Merge the three color channels only, preserving the base plate's alpha.
+        return self.add(f'{base}{overlay}{mask}maskedmerge=planes=7{gate}')
+
+    def fire_split(self, video):
+        # Keep a clean branch after the masonry and before any part of this
+        # fire. The same cutoff then includes logs, smoke, sparks and spill.
+        tag = len(self.lines)
+        clean, fire = f'[unlit{tag}]', f'[lit{tag}]'
+        self.lines.append(f'{video}format=rgba,split{clean}{fire}')
+        return clean, fire
+
+    def foreground(self, prior, current, region, c, start, frames):
+        # Sample the unmodified picture at the SAME frame. Animated weather,
+        # water and lights behind the silhouette remain in motion.
+        gate=''
+        if c.get('motion_path'):
+            import motion_path
+            local=start-c['start']+c.get('phase',0)
+            expr=motion_path.gate(c,f"(t+{_fmt(local)})",local,local+frames/self.fps)
+            if expr is not None:gate=f":enable='{expr}'"
+        elif region.get('ground') is not None and c.get('animal_path'):
+            import animal_routes
+            route=c['animal_path']
+            keys=[dict(time=t,value=y) for t,x,y,s in animal_routes.knots(route,self.w/self.h)[0]]
+            clock=animal_routes.clock(route,f"(t+{_fmt(start-c['start']+c.get('phase',0))})")
+            height=automation.expression(keys,clock)
+            gate=f":enable='lt({height},{_fmt(region['ground'])})'"
+        return self.region_merge(current,prior,region,self.w,self.h,frames,gate)
+
     def outdoor_plate(self, label, base, objects, width, height, start, frames):
         """Composite on the picture clock before zoom, camera moves, grading and cuts."""
         branch = copy(self)
@@ -554,16 +708,38 @@ class _Graph:
         branch.video = label
         branch.outdoor = ()
         path = nature.glass(base)
+        custom = base.get('window_panes')
+        if custom:
+            from PySide6.QtGui import QImage
+            path = self.dir / f'panes-{len(self.lines)}.png'
+            matte = nature.mask(base,width,height)
+            if not self.save_matte(matte,path):
+                raise OSError('Could not prepare the window mask.')
         if path:
             # Keep the room at its original exposure. Only the glazing sees the new layers.
             n = self.source(path)
             room, branch.video = f'[wall{n}]', f'[view{n}]'
             self.lines.append(f'{label}format=gbrap,split{room}{branch.video}')
         for i, obj in objects:
+            # Each camera plate needs an independent clock for the same flight.
+            branch.slot = next(self.hearth_slots) - i
+            regions=base.get('foreground_masks',())
+            if regions:
+                import occlusion
+                regions=[r for r in regions if occlusion.applies(r,obj)]
+            if regions:
+                tag=len(self.lines)
+                repeats=[f'[prior{tag}_{j}]' for j in range(len(regions))]
+                source=f'[outside{tag}]'
+                self.lines.append(f"{branch.video}format=gbrap,split={len(regions)+1}{source}"+''.join(repeats))
+                branch.video=source
             branch.clip(obj, i, picture_only=True)
+            if regions:
+                for region,prior in zip(regions,repeats):
+                    branch.video=branch.foreground(prior,branch.video,region,obj,start,frames)
         if not path:
             return branch.video
-        flip = 'hflip,' if base.get('mirror') else ''
+        flip = 'hflip,' if base.get('mirror') and not custom else ''
         mask = self.add(f'[{n}:v]{flip}scale={width}:{height}:force_original_aspect_ratio=decrease,'
                         f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,format=gbrap,'
                         f'loop=loop=-1:size=1,trim=end_frame={frames},settb=1/{self.fps},setpts=N')
@@ -576,7 +752,16 @@ class _Graph:
         if frames < 1:
             return
         motion, effect = c.get('motion'), c.get('effect')
-        moving = motion in ('Push in', 'Pull out', 'Drift')
+        keys = c.get('keyframes', {})
+        camera = any(k in keys for k in ('zoom', 'focus_x', 'focus_y'))
+        moving = camera or motion in ('Push in', 'Pull out', 'Drift')
+        atmosphere = self.project.get('atmosphere')
+        origin = self.start + first/fps
+        light = automation.lighting(atmosphere, origin)
+        key_origin = origin - _number(c.get('start')) + _number(c.get('phase'))
+        if index in self.plan.picture:
+            initial = self.originals[index]
+            key_origin = origin - initial.get('start', 0) + _number(initial.get('phase'))
         zoom = _number(c.get('zoom'), 1, 1, 3)
         filters = []
         if not image:
@@ -586,6 +771,20 @@ class _Graph:
         # With stills, scale a single frame before looping it in memory.
         mul = 2 if moving and max(w, h) <= 1920 and not self.preview else 1
         rw, rh = mul * w, mul * h
+        fires = []
+        fw, fh = rw, rh
+        fitting = False
+        if c.get('room_fires'):
+            import room_fire
+            fires = list(room_fire.layers(c))
+            fitting = any(fire.get('fire_fit') for fire in fires)
+            if fitting:
+                # Match the scaled camera image, excluding any letterbox bars.
+                source = probe(c['path'])
+                # Like FFmpeg's force_divisible_by=2, round ties up.
+                iw, ih = source['width'], source['height']
+                fw = min(rw, max(2, 2 * ((rh * iw + ih) // (2 * ih))))
+                fh = min(rh, max(2, 2 * ((rw * ih + iw) // (2 * iw))))
         timing = [f"trim=end_frame={frames}", f"settb=1/{fps}", "setpts=N"]
         if image:
             timing.insert(0, "loop=loop=-1:size=1")
@@ -601,51 +800,110 @@ class _Graph:
             elapsed = max(0., self.start + first/fps - _number(c.get("start")))
             skip = elapsed + _number(c.get('phase'))
             settings = scenery.settings(c)
-            if (settings['strength'] or settings['atmosphere'] or (settings['weather'] and settings['intensity'])
+            weather_cue = automation.weather(settings, atmosphere, origin)
+            if atmosphere:
+                settings['seed'] = int(atmosphere['seed'])
+            if (weather_cue or settings['strength'] or settings['atmosphere'] or (settings['weather'] and settings['intensity'])
                     or (settings.get('aurora') and settings['aurora_strength'])
+                    or settings.get('tub_finish') or settings.get('water_tint')
+                    or settings.get('steam') or settings.get('reflection')
                     or settings.get('view', 'original') != 'original'):
                 self.plugin_paths.add(scenery_native.module())
                 # Source in already includes the time before a split.
-                offset = (_number(c.get("offset")) + elapsed * speed) % scenery.SECONDS
+                offset = _number(c.get("offset")) + elapsed * speed
+                if not settings.get('steam_seconds'):
+                    offset %= scenery.SECONDS
                 filters.extend(["format=rgba", *timing, scenery_native.filter_expression(
-                    scene.index, settings, offset, speed, self.dir, self.slot + index, sw, sh)])
+                    scene.index, settings, offset, speed, self.dir, self.slot + index, sw, sh, weather_cue)])
                 timing = []
-            if scene.fireplace and c.get('mirror'):
+            if scene.windows and c.get('mirror'):
                 filters.append('hflip')
         else:
-            filters.append(f"scale={rw}:{rh}:flags={self.scale}:force_original_aspect_ratio=decrease:"
-                           "force_divisible_by=2:reset_sar=1")
-        if c.get('room_fires'):
+            # Legacy window loops carry the room in each video frame.
+            # Composite the transparent floor band once per input, below
+            # every prop, before padding, camera motion and colour effects.
+            if rug.available(c) and not image and 'rug' in c:
+                meta, _, _ = _info(Path(c['path']))
+                width,height = meta['width'],meta['height']
+                frame = rug.classic_overlay(c,width,height)
+                raw = self.dir/f'floor-{len(self.lines)}.rgba'
+                raw.write_bytes(frame.constBits())
+                src = self.source(raw,['-f','rawvideo','-pixel_format','rgba',
+                                       '-video_size',f'{width}x{height}'])
+                label = self.add(f'{label}[{src}:v]overlay=format=auto:repeatlast=1')
+            if rug.available(c) and c.get('mirror'):
+                filters.append('hflip')
+            if fitting:
+                filters.append(f"scale={fw}:{fh}:flags={self.scale},setsar=1")
+            else:
+                filters.append(f"scale={rw}:{rh}:flags={self.scale}:force_original_aspect_ratio=decrease:"
+                               "force_divisible_by=2:reset_sar=1")
+        if image:
+            # Living lights: flames and bulbs painted into the still flicker on
+            # the picture's own clock, before padding, camera moves and grading.
+            flipped = bool(c.get('mirror')) and (scene.windows if scene else rug.available(c))
+            shown = max(0., self.start + first/fps - _number(c.get("start"))) + _number(c.get('phase'))
+            lights = glimmer.filters(self.dir, c, next(self.hearth_slots), shown, mirror=flipped)
+            if lights:
+                self.plugin_paths.add(glimmer.module())
+                filters.extend(["format=rgba", *timing, *lights])
+                timing = []
+        if fires:
             # Work in the rendered camera frame before padding, zoom, grade,
             # transitions and overlays. A long burn never repeats with the plate.
-            import room_fire
-            fires = list(room_fire.layers(c))
-            if fires:
-                self.plugin_paths.add(firelight.module())
-                shot = dict(clips=fires, wind=self.project.get('wind'))
-                filters.extend(timing)
-                timing = []
-                for i in range(len(fires)):
-                    filters.append(firelight.configure(self.dir, shot, i, self.start + first/fps, None,
-                                   slot=next(self.hearth_slots), width=rw, playback=self.playback))
+            self.plugin_paths.add(firelight.module())
+            shot = dict(clips=fires, wind=self.project.get('wind'))
+            filters.extend(timing)
+            timing = []
+            for i, fire in enumerate(fires):
+                region = None
+                if fire.get('fire_fit'):
+                    region = fire_fit.region(fire, fw/fh)
+                    fires[i] = fire_fit.placed(fire, fw/fh)
+                if region:
+                    if filters:
+                        label = self.add(label + ','.join(filters))
+                        filters = []
+                    clean, label = self.fire_split(label)
+                filters.append(firelight.configure(self.dir, shot, i, origin, None,
+                               slot=next(self.hearth_slots), width=fw, playback=self.playback))
+                if region:
+                    label = self.region_merge(clean, self.add(label + ','.join(filters)),
+                                              region, fw, fh, frames)
+                    filters = []
         filters.extend([
             "format=yuva444p" if moving else "format=yuva420p",
             f"pad={rw}:{rh}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1"])
         if self.outdoor:
             start = self.start + first/fps
-            active = [(i, obj) for i, obj in self.outdoor if obj['start'] < start+frames/fps
+            active = [(i, obj) for i, obj in self.outdoor if nature.belongs(obj,c) and obj['start'] < start+frames/fps
                       and obj['start']+obj['duration'] > start]
             if active:
                 plate = self.add(label + ','.join([*filters, *timing, 'format=rgba']))
                 label = self.outdoor_plate(plate, c, active, rw, rh, start, frames)
                 filters = ['format=yuva444p' if moving else 'format=yuva420p']
                 timing = []
+        # A camera belongs to the assembled shot. Keep linked fire, props
+        # and shelf décor registered as the camera moves around the room.
+        if self.camera_members.get(index):
+            branch = copy(self)
+            branch.start, branch.end = origin, origin+frames/fps
+            branch.w, branch.h = rw, rh
+            branch.camera_children = set()
+            branch.video = self.add(label + ','.join([*filters, *timing, 'format=rgba']))
+            for child in self.camera_members[index]:
+                branch.clip(self.project['clips'][child], child, picture_only=True)
+            label = branch.video
+            filters = ['format=yuva444p' if moving else 'format=yuva420p']
+            timing = []
+        if c.get('framing'):
+            filters.append(automation.framing(c['framing'], rw, rh))
         if zoom > 1 and not moving:
             filters.extend([f"crop=w=iw/{_fmt(zoom)}:h=ih/{_fmt(zoom)}",
                             f"scale={w}:{h}:flags={self.scale},setsar=1"])
         # An unmoving photo can be graded once, before repeating its pixels.
         # Animated scenes already consumed their timing in the native filter.
-        static = image and bool(timing) and not moving
+        static = image and bool(timing) and not moving and not keys and not light
         if not static:
             filters.extend(timing)
         if moving:
@@ -657,19 +915,36 @@ class _Graph:
                 skip = self.start + first/fps - origin.get('start', 0) + phase
                 duration = max(origin['duration'] + phase, _number(origin.get('phase_length')))
             p = f"clip((on/{fps}+{_fmt(skip)})/{_fmt(max(1/fps, duration-1/fps))},0,1)"
-            x = "(iw-iw/zoom)/2"
-            if motion == 'Drift':
+            x, y = "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"
+            if camera:
+                clock = f"(on/{fps}+{_fmt(key_origin)})"
+                z = automation.expression(keys['zoom'], clock) if 'zoom' in keys else _fmt(zoom)
+                if 'focus_x' in keys:
+                    x = f"(iw-iw/zoom)*({automation.expression(keys['focus_x'], clock)})"
+                if 'focus_y' in keys:
+                    y = f"(ih-ih/zoom)*({automation.expression(keys['focus_y'], clock)})"
+            elif motion == 'Drift':
                 z, x = f"{_fmt(zoom)}*1.14", f"(iw-iw/zoom)*({p})"
             else:
                 if motion == 'Pull out':
                     p = f"1-{p}"
                 z = f"{_fmt(zoom)}*(1+.19*({p}))"
-            filters.append(f"zoompan=z='{z}':x='{x}':y='(ih-ih/zoom)/2':d=1:s={self.size}:fps={fps}")
+            filters.append(f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={self.size}:fps={fps}")
         b = _number(c.get('brightness'), 0, -1, 1)
         k = _number(c.get('contrast'), 1, 0, 2)
         sat = 0 if effect == 'Mono' else _number(c.get('saturation'), 1, 0, 2)
-        if (b, k, sat) != (0, 1, 1):
+        if any(name in keys for name in ('brightness', 'contrast', 'saturation')):
+            clock = f"(t+{_fmt(key_origin)})"
+            values = [automation.expression(keys[name], clock) if name in keys else _fmt(value)
+                      for name, value in zip(('brightness','contrast','saturation'), (b,k,sat))]
+            filters.append(f"eq=brightness='{values[0]}':contrast='{values[1]}':saturation='{values[2]}':eval=frame")
+        elif (b, k, sat) != (0, 1, 1):
             filters.append(f"eq=brightness={_fmt(b)}:contrast={_fmt(k)}:saturation={_fmt(sat)}")
+        if light:
+            filters.append(light)
+        grade = automation.clip_grade(c)
+        if grade:
+            filters.append(grade)
         if static:
             if (self.video == self.canvas and first == 0 and frames == self.frames and frames > 1
                     and not fade and effect not in ('Snow', 'Rain', 'Dust', 'Grain', 'Vignette')):
@@ -692,6 +967,8 @@ class _Graph:
         if effect in ('Snow', 'Rain', 'Dust'):
             video = self.weather(video, effect, skip, frames)
         filters = ["format=yuva420p"]
+        if keys.get('opacity'):
+            filters.extend(self.alpha_curve(keys['opacity'], key_origin))
         if fade:
             head, tail = self.plan.picture.get(index, (0., 0.))
             filters.append(f"setpts=PTS+{_fmt(skip)}/TB")
@@ -706,7 +983,7 @@ class _Graph:
             f":enable='gte(t,{_fmt(delay)})*lt(t,{_fmt(delay+span)})'")
 
     def sound(self, label, volume, delay, skip, span, speed, fade, duration, fire=None, eq=None,
-              cross=(0., 0.), phase=0., envelope=None):
+              cross=(0., 0.), phase=0., envelope=None, clip=None):
         filters = [f"aresample={RATE}", "aformat=sample_fmts=fltp:channel_layouts=stereo",
                    "asetpts=N/SR/TB"]
         if speed != 1:
@@ -722,6 +999,8 @@ class _Graph:
             label = fire_audio.render(self, source, fire['burn'], start, pace, samples, RATE)
             filters = []
         filters.append(f"volume={_fmt(volume)}")
+        if clip:
+            filters.extend(automation.audio(clip, phase+skip, samples))
         if fade or any(cross):
             filters.append(f"asetpts=PTS+{_fmt(skip)}/TB")
             for side, ramp in zip(('in', 'out'), cross):
@@ -741,6 +1020,34 @@ class _Graph:
         if delay > 0:
             filters.append(f"adelay={round(delay*RATE)}S:all=1")
         self.mix.append(self.add(label + ",".join(filters)))
+
+    def room_mantels(self, base, begin, end):
+        """Resolve each fitted design against its own picture and time span."""
+        if not base.get('scene_id'):
+            return []
+        walls = []
+        for i, layer in enumerate(self.project['clips']):
+            if (layer.get('track') != 'T1' or layer.get('hidden')
+                    or layer.get('scene_id') != base['scene_id']):
+                continue
+            at = max(begin, layer['start'])
+            stop = min(end, layer['start'] + layer['duration'])
+            if at >= stop:
+                continue
+            view = mantel.view_for(layer, [base], at, self.w, self.h)
+            if view:
+                self.fitted.add(i)
+                walls.append((layer, view, at, stop))
+        return walls
+
+    def timed_wall(self, layer, view, at, stop):
+        # A cut or a fade can change the mantel partway through a picture.
+        # Limit it to the intersection with the linked room, under all props.
+        wall = dict(layer, layer='image', prop=None, x=.5, y=.5, w=1, skew=0, rotation=0)
+        length = max(layer['duration'] + _number(layer.get('phase')), _number(layer.get('phase_length')))
+        self.overlay(wall, at-self.start, at-layer['start'], stop-at,
+                     _number(layer.get('fade'), 0, 0, length/2), length,
+                     dict(effect='rest', strength=0), mantel.panel(view))
 
     def room_intervals(self, clip, index):
         """Cut only the 3D plate. Camera, hearth, fades and audio span the shot."""
@@ -775,6 +1082,8 @@ class _Graph:
         fade = _number(c.get("fade"), 0, 0, envelope / 2)
         track = c.get("track", "V1")
         if track == "T1":
+            if index in self.camera_children:
+                return
             if self.outdoor and nature.outside(c):
                 return
             if flight.enabled(c):
@@ -782,6 +1091,27 @@ class _Graph:
                 self.video = self.add(self.video + flight.configure(self.dir, c, self.slot + index, self.start, self.end))
                 return
             if c.get('layer') in ('text', 'image', 'prop'):
+                project = self.project
+                region = None
+                fit = c.get('fire_fit') and c.get('prop') in behavior.HEARTHS
+                if fit:
+                    region = fire_fit.region(c, self.w/self.h)
+                    if index not in self.fitted and c['prop'] != 'inset':
+                        # A free-standing surround stays on its original pose,
+                        # even across fuel cues and a scheduled burn.
+                        empty = dict(c, wood='empty', smoke='none', burn=None,
+                                     program=[dict(row, state='empty') for row in behavior.program(c)])
+                        for part, cue in behavior.instances(empty):
+                            self.overlay(part, delay, skip, span, fade, envelope, cue)
+                    if region:
+                        clean, self.video = self.fire_split(self.video)
+                if index in self.fitted or fit:
+                    c = mantel.insert(c)
+                    if fit:
+                        c = fire_fit.placed(c, self.w/self.h)
+                    clips = list(project['clips'])
+                    clips[index] = c
+                    project = dict(project, clips=clips)
                 lit = firelight.enabled(c) or firelight.native_hearth(c)
                 parts = firelight.instances(c, self.dir) if lit else behavior.instances(c)
                 for part,cue in parts:
@@ -790,9 +1120,12 @@ class _Graph:
                     # Light reaches the room and the layers below the source.
                     # Later overlays, including titles, stay in the foreground.
                     self.plugin_paths.add(firelight.module())
-                    effect = firelight.configure(self.dir, self.project, index, self.start, self.live,
+                    effect = firelight.configure(self.dir, project, index, self.start, self.live,
                                                  slot=self.slot + index, width=self.w, playback=self.playback)
                     self.video = self.add(self.video + effect)
+                if region:
+                    self.video = self.region_merge(clean, self.video, region, self.w, self.h,
+                                                   _frames(self.end-self.start, self.fps))
             else:
                 self.caption(c, delay, skip+phase, span, fade, envelope)
             return
@@ -809,7 +1142,8 @@ class _Graph:
             if pair:
                 bed, fire = pair
                 bed.update(volume=volume, eq=c.get('eq'), fade=fade or min(.04, duration/2),
-                           phase=phase, phase_length=envelope)
+                           phase=phase, phase_length=envelope, keyframes=c.get('keyframes', {}),
+                           spatial=c.get('spatial', {}))
                 self.clip(bed, index, sound_only=True, cross=cross, linked=fire)
             audio = False
         if video and c.get('room_segments'):
@@ -840,12 +1174,35 @@ class _Graph:
             elif offset > 0:
                 options += ["-ss", _fmt(offset)]
             options += ["-t", _fmt(trim + span * speed + .25)]
+        start, stop = max(begin, self.start), min(begin+duration, self.end)
+        walls = self.room_mantels(c, start, stop) if video and image else []
+        frame = None
+        if len(walls) == 1:
+            layer, view, at, until = walls[0]
+            if at == start and until == stop and not layer.get('fade'):
+                # Composite the still only once, before animation, exposure,
+                # weather, cuts and dissolves. A cached dialog plate has
+                # already been mirrored, whereas a native room has not.
+                if scenery.spec_for(c):
+                    view = (*view[:2], False)
+                frame = mantel.room_frame(path, view, _number(layer.get('opacity'), 1, 0, 1), c)
+                walls = []
+        if (frame is None and video and image and rug.available(c)
+                and ('rug' in c or scenery.spec_for(c)) and rug.sources(c)):
+            frame = mantel.room_frame(path, None, 1, c)
+        if frame is not None:
+            path = self.dir/f'room-{len(self.lines)}.rgba'
+            path.write_bytes(frame.constBits())
+            options += ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size',
+                        f'{frame.width()}x{frame.height()}']
         n = self.source(path, options)
         if video:
             label = f"[{n}:{v['index']}]"
             if trim:
                 label = self.add(f"{label}trim=start={_fmt(trim)}")
             self.picture(label, c, image, delay, skip+phase, span, speed, fade, envelope, index)
+            for wall in walls:
+                self.timed_wall(*wall)
         if audio and a:
             if (linked is None and c.get('bed') and not self.originals[index].get('room_fires')
                     and path.parent.resolve()==(behavior.LIB/'recordings').resolve()):
@@ -856,7 +1213,7 @@ class _Graph:
             if trim:
                 label = self.add(f"{label}atrim=start={_fmt(trim)}")
             self.sound(label, volume, delay, skip, span, speed, fade, duration, linked,
-                       c.get('eq'), cross, phase, envelope)
+                       c.get('eq'), cross, phase, envelope, c)
             if self.stems is not None:
                 self.stems.append(index)
 
@@ -889,7 +1246,8 @@ class _Graph:
         period = probe(c['path'])['duration']
         before, after = plan.handles(c, plan.picture[index], period)
         before, after = (before, 0.) if incoming else (0., after)
-        if layers or c.get('room_fires') or c.get('room_span'):
+        if (layers or c.get('room_fires') or c.get('room_span')
+                or scenery.spec_for(c) and scenery.settings(c).get('steam_seconds')):
             # Scheduled props start on a specific frame. Don't play the end
             # of a burn or a one-shot visit under the incoming first frame.
             before = 0.
@@ -903,6 +1261,7 @@ class _Graph:
         last = min(high, max(low, frames - 1))
         count_frames = last - first + 1
         branch = copy(self)
+        branch.fitted = set()
         branch.start = start + first/fps
         branch.end = branch.start + count_frames/fps
         branch.slot = len(clips)*(1 if incoming else 2)
@@ -944,10 +1303,13 @@ class _Graph:
 
     def build(self, clips, cancelled):
         self.cancelled = cancelled
+        automation.validate(self.project)
         self.outdoor = [(i, c) for i,c in enumerate(clips) if nature.outside(c) and not c.get('hidden')]
-        if self.outdoor and not any(c.get('track') in ('V1','V2') for c in clips):
+        if self.outdoor and not any(c.get('track') in ('V1','V2') or c.get('outside_scene') for c in clips):
             self.outdoor = []
         self.originals = clips
+        self.camera_members = automation.camera_members(clips)
+        self.camera_children = {i for members in self.camera_members.values() for i in members}
         self.finish = ''
         if self.project.get('color_grade'):
             if __package__:
@@ -955,7 +1317,7 @@ class _Graph:
             else:
                 import color_grade
             self.finish = color_grade.filters(self.project['color_grade'])
-            self.one_visual = sum(not c.get('hidden') and c.get('track','V1') in ('V1','V2','T1')
+            self.one_visual = not self.project.get('adjustments') and sum(not c.get('hidden') and c.get('track','V1') in ('V1','V2','T1')
                                   for c in clips) == 1
         self.fires=[c for c in clips if c.get('burn') and not c.get('hidden') and c['burn'].get('sound',True)]
         self.plan = plan = transitions.Plan(self.project)
@@ -966,6 +1328,8 @@ class _Graph:
         order = {'V1': 0, 'V2': 1, 'T1': 3}
         def stacking(item):
             clip = item[1]
+            if clip.get('subtitle'):
+                return 4
             return 2 if nature.outside(clip) else order.get(clip.get('track','V1'), 2)
         for index, c in sorted(enumerate(clips), key=stacking):
             _check(cancelled)
@@ -984,6 +1348,8 @@ class _Graph:
                 if begin - head < self.end and begin + c['duration'] + tail > self.start:
                     sound, cross = plan.sound(c, index, probe(c['path'])['duration'])
                     self.clip(sound, index, sound_only=True, cross=cross)
+        for layer in automation.adjustments(self.project, self.start, self.end):
+            self.video = self.add(self.video + layer)
         if self.finish:
             self.video = self.add(self.video + self.finish)
         maps = ["-map", self.video]
@@ -1104,12 +1470,21 @@ def source_paths(project):
             for fire in room_fire.layers(clip):
                 sources.add(behavior.LIB/'recordings'/'quiet-hearth.flac')
                 sources.update(behavior.texture_path(wood) for wood in firelight.fuels(fire))
+        if clip.get('track') in ('V1','V2') and (clip.get('scene') or 'rug' in clip):
+            sources.update(map(str,rug.sources(clip)))
         if scenery.spec_for(clip):
             view = scenery.settings(clip).get('view')
             if isinstance(view, str) and Path(view).is_absolute():
                 sources.add(view)
         sources.update(song.get('path') for song in clip.get('playlist', ()) if isinstance(song,dict))
         if clip.get('layer')=='prop':
+            view = mantel.view_for(clip, project['clips'], clip.get('start', 0), *dimensions(project))
+            if view:
+                sources.add(str(scenery.variant(*view[:2])))
+            elif clip.get('fire_fit') and clip.get('prop') in behavior.HEARTHS and clip['prop'] != 'inset':
+                sources.add(behavior.surround(clip['prop']))
+            if view or clip.get('fire_fit') and clip.get('prop') in behavior.HEARTHS:
+                clip = mantel.insert(clip)
             sources.update(part.get('path') for part,_ in behavior.instances(clip))
             for wood in firelight.fuels(clip):
                 sources.add(behavior.texture_path(wood))
@@ -1323,3 +1698,4 @@ def render(project, output: str, progress=lambda fraction: None, cancelled=lambd
                                "It was left untouched. Choose another filename and try again.")
         os.replace(stage, path)
     progress(1.)
+

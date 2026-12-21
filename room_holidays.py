@@ -1,5 +1,9 @@
 """Seasonal props for the room builder. All geometry is local, in metres."""
-from math import cos, degrees, hypot, sin, sqrt, tau
+from math import cos, degrees, hypot, sin, tau
+
+import room_evergreen
+import room_keepsakes
+import room_halloween
 
 
 # Group the palette by use. Holiday tags can overlap across those groups.
@@ -73,7 +77,7 @@ INK = '#25212c'
 FIRE = '#ffb448'
 LIGHTS = {
     'advent': ((0, 0, .22), 6., FIRE, .12),
-    'jackolantern': ((0, -.19, .13), 2., '#ff8128', .09),
+    'jackolantern': ((0, -.098, .131), 2., '#ff8128', .045),
     'menorah': ((0, 0, .37), 12., FIRE, .19),
     'kinara': ((0, 0, .30), 10., FIRE, .16),
     'diya': ((.052, 0, .08), 1.7, FIRE, .02),
@@ -117,279 +121,28 @@ def _bow(m, x, y, z, color, scale=1.):
     m.oval(x, y-.01*s, z, .048*s, .041*s, .041*s, color, 'fabric')
 
 
-def _ribbon(m, x, y, z, color, scale):
+def _marigold(m, kind, color):
     from room_models import _form
-    for side in (-1,1):
-        _form(m, 'ribbon', (x+side*.045*scale,y,z+.013*scale),
-              (.096*scale,.047*scale,.073*scale), color,'velvet',
-              (0,-17 if side>0 else 197,0))
-        _form(m, 'ribbon_tail', (x+side*.026*scale,y+.008,z-.058*scale),
-              (.046*scale,.033*scale,.133*scale), color,'velvet',(0,-side*22,0))
-    m.oval(x,y-.005,z,.044*scale,.046*scale,.049*scale,color,'velvet')
-
-
-def _spray(m, x, z, angle, i, color, length):
-    """Overlap bent fir tips and scalloped holly leaves along a woody core."""
-    from room_models import _form
-    a,b = cos(angle),sin(angle)
-    tilt = -degrees(angle)
-    core = '#193a29'
-    m.oval(x,.019,z,.109,.114,.17,core,'leaf',(0,tilt,0))
-    for side in (-1,1):
-        u = side*.027
-        _form(m,'fir',(x+u*a,-.024,z+u*b),(.084,.042,length),color if i%2 else '#3b6547',
-              'leaf',(8*sin(i),tilt+side*(22+6*cos(i)),0))
-        _form(m,'holly',(x+.76*u*a,-.042,z+.76*u*b),(.06,.021,.111),
-              (color,'#467246','#255c37','#285239')[(i+side)%4],
-              'leaf',(13*sin(i+side),tilt+side*29,side*12))
+    for i in range(27):
+        a = i*tau/26
+        x, z = 1.42*(i/26-.5), .073+.216*cos(a)**2
+        tint = color if i%8<5 else '#ffd84f'
+        _form(m,'marigold',(x,0,z),(.153,.146,.155),tint,'leaf',(i*23,i*31,0))
         if m.detail:
-            _form(m,'fir',(x+u*a,.014,z+u*b),(.075,.051,length), '#42674a','leaf',
-                  (side*33,tilt+side*19,0))
-            _form(m,'holly',(x+u*a,-.011,z+u*b),(.048,.034,.129),color,'leaf',
-                  (18*cos(i),tilt+side*36,side*27))
+            _form(m,'marigold',(x,-.043,z+.026*sin(3*i)),(.069,.065,.074),tint,
+                  'leaf',(i*31,0,0))
 
 
-def _berries(m, x, z, i, color):
-    for j,a,b,_ in _ring(3,i):
-        u, v = x+.017*a,z+.017*b
-        m.oval(u,-.064,v,.032,.033,.032,color if j else '#b41e2e','ceramic')
+def _partyhat(m, kind, color):
+    m.drum(0, 0, .128, .20, .20, .256, color, 'fabric', .04)
+    m.oval(0, 0, .264, .052, .052, .052, GOLD, 'fabric')
+    for i in range(3):
+        d = .195-.058*i
+        m.drum(0, 0, .026+.077*i, d, d, .027, GOLD, 'metal', 1-.02/d)
         if m.detail:
-            m.oval(u,-.08,v,.006,.003,.006,'#592e25','wood')
-
-
-def _wreath(m, kind, color):
-    for i, a, b, angle in _ring(30):
-        x, z = .301*a, .37+.301*b
-        _spray(m,x,z,i*tau/30,i,GREEN,.148)
-        if i%3==0 and b < .93:
-            _berries(m,x,z,i,color)
-        if m.detail and i%5==1 and b < .93:
-            m.oval(x,-.053,z,.048,.048,.048,GOLD,'metal')
-            m.drum(x,-.053,z+.024,.012,.012,.008,GOLD,'metal')
-    _ribbon(m, 0,-.055,.648,color,1.36)
-
-
-def _stocking(m, kind, color):
-    from room_models import _form
-    _form(m,'stocking',(0,0,.191),(.266,.088,.382),color,'weave')
-    _form(m,'ribbed_cuff',(.043,0,.374),(.183,.1,.088),CREAM,'boucle')
-    m.oval(-.1,0,.06,.089,.089,.115,CREAM,'boucle',(0,-13,0))
-    m.oval(.084,0,.078,.087,.088,.116,CREAM,'boucle',(0,21,0))
-    m.rod((.102,0,.402),(.128,0,.455),.01,color,'weave')
-    m.rod((.127,0,.402),(.128,0,.455),.01,color,'weave')
-    # Stitched snowflake on the curved field of the stocking.
-    for i, a, b, _ in _ring(6,tau/12):
-        def stitch(t, v=0.):
-            x = .054*t*a-v*b
-            return .043+x, -.042*sqrt(1-(x/.079)**2), .226+.054*t*b+v*a
-        m.rod(stitch(0),stitch(.6),.007,CREAM,'fabric')
-        m.rod(stitch(.6),stitch(1),.007,CREAM,'fabric')
-        for sign in (-1,1):
-            m.rod(stitch(.54),stitch(.8,sign*.012),.006,CREAM,'fabric')
-        if m.detail:
-            m.oval(*stitch(1),.009,.009,.009,CREAM,'fabric')
-    if m.detail:
-        for z in (.144,.305):
-            for j in range(15):
-                a = (j-7)*.169
-                m.oval(.043+.077*sin(a),-.040*cos(a),z+.004*(j%2),
-                       .005,.005,.008,CREAM,'fabric')
-
-
-def _garland(m, kind, color):
-    from math import atan2
-    from room_models import _form
-    marigolds = kind == 'marigold'
-    count = 26 if marigolds else 24
-    for i in range(count+1):
-        a = i*tau/count
-        x, z = 1.42*(i/count-.5), .073+.216*cos(a)**2
-        if marigolds:
-            tint = color if i%8<5 else '#ffd84f'
-            _form(m, 'marigold', (x,0,z), (.153,.146,.155),tint,'leaf',
-                  (i*23,i*31,0))
-            if m.detail:
-                _form(m,'marigold',(x,-.043,z+.026*sin(3*i)),(.069,.065,.074),tint,
-                      'leaf',(i*31,0,0))
-        else:
-            _spray(m,x,z,atan2(-.216*tau*sin(2*a),1.42)-tau/4,i,color,.14)
-            if i%4==2:
-                _berries(m,x,z,i,RED)
-    if not marigolds:
-        for x in (-.67, 0, .67):
-            _ribbon(m,x,-.055,.264,RED,1.06)
-
-
-def _gifts(m, kind, color):
-    from room_models import _form
-    for x,y,w,d,h,wrap,ribbon in ((-.17, .067, .38, .34, .385, color, GOLD),
-                                  (.20, .054, .32, .31, .253, GREEN, CREAM),
-                                  (-.021, -.18, .292, .117, .155, CREAM, color)):
-        m.box(x, y, h/2, w, d, h, wrap, 'paint')
-        m.box(x, y, h-.026, w+.008, d+.008, .052, wrap, 'paint', bevel=.003)
-        m.box(x, y, h/2+.001, .043, d+.011, h+.003, ribbon, 'fabric')
-        m.box(x, y, h/2+.001, w+.011, .043, h+.004, ribbon, 'fabric')
-        # Two pairs of satin loops cross over a pinched knot.
-        for i,a,b,angle in _ring(4,.3):
-            span = .092 if i%2==0 else min(.081,d*.43)
-            _form(m,'ribbon',(x+span*.48*a,y+span*.48*b,h+.026),
-                  (span,.048,.049),ribbon,'velvet',(90,-8,angle))
-        m.oval(x,y,h+.026,.048,.042,.044,ribbon,'velvet')
-        for side in (-1,1):
-            m.box(x+.017*side,y,h+.003,.002,d+.011,.001,GOLD,'metal')
-            m.box(x+.017*side,y-d/2-.006,h/2,.002,.001,h,GOLD,'metal')
-
-        if m.detail:
-            m.box(x+.071, y-d/2-.007, h-.058, .054, .003, .089, CREAM, 'fabric', rot=(0,-18,0))
-            m.rod((x,y-d/2-.007,h), (x+.063,y-d/2-.008,h-.036), .004, ribbon, 'fabric')
-
-
-def _snowman(m, kind, color):
-    for z,d in ((.201,.402), (.434,.322), (.622,.235)):
-        m.oval(0, 0, z, d, d, d, '#f0f3f5', 'fabric')
-    for side in (-1,1):
-        m.rod((side*.108,0,.411), (side*.253,0,.517), .017, '#65422f', 'wood', .73)
-        m.oval(side*.041, -.109, .652, .023, .021, .023, INK, 'ceramic')
-        if m.detail:
-            m.rod((side*.207,0,.484), (side*.201,0,.534), .012, '#65422f', 'wood')
-    m.rod((0,-.106,.617), (0,-.20,.61), .037, '#ff8029', 'ceramic', .04)
-    m.drum(0, 0, .70, .277, .277, .021, INK, 'fabric')
-    m.drum(0, 0, .76, .182, .182, .12, INK, 'fabric', 1.09)
-    m.drum(0, 0, .734, .19, .19, .036, color, 'fabric')
-    m.drum(0, 0, .545, .265, .26, .063, color, 'fabric', .86, .02)
-    m.box(.067, -.142, .456, .06, .028, .21, color, 'fabric', .012, (-13,-14,0))
-    for z in (.384,.451,.506):
-        m.oval(0, -.153, z, .027, .027, .027, INK, 'ceramic')
-    if m.detail:
-        for i in range(-2,3):
-            m.oval(.02*i, -.104, .574+.003*i*i, .013, .013, .013, INK, 'ceramic')
-
-
-def _nutcracker(m, kind, color):
-    m.drum(0, 0, .014, .15, .15, .028, color)
-    m.drum(0,0,.024,.151,.151,.005,GOLD,'metal')
-    m.drum(0,0,.005,.151,.151,.007,INK,'paint')
-    m.drum(0, 0, .208, .108, .085, .143, color, taper=.91)
-    m.drum(0, 0, .168, .108, .088, .025, INK)
-    m.box(0, -.045, .168, .028, .006, .019, GOLD, 'metal')
-    m.box(0,-.048,.168,.02,.004,.011,INK,'paint')
-    m.drum(0,0,.277,.105,.09,.012,GOLD,'metal')
-    m.box(0,.052,.247,.027,.029,.14,color,rot=(-8,0,0))
-    m.oval(0,-.042,.282,.05,.029,.061,CREAM,'boucle')
-    m.drum(0, 0, .321, .096, .093, .084, '#e6b993')
-    m.box(0, -.045, .307, .036, .009, .021, INK)
-    m.oval(0, -.051, .326, .018, .021, .026, '#cf8a64', 'wood')
-    m.drum(0, 0, .406, .115, .114, .108, INK, 'fabric', 1.15)
-    m.drum(0, 0, .365, .119, .119, .016, GOLD, 'metal')
-    m.oval(0, -.062, .41, .033, .012, .041, GOLD, 'metal')
-    m.drum(0,0,.454,.133,.133,.009,GOLD,'metal')
-    m.oval(0,-.068,.41,.018,.007,.023,color,'ceramic')
-    for s in (-1, 1):
-        x = s*.026
-        m.drum(x, 0, .085, .046, .046, .116, INK)
-        m.oval(x, -.015, .044, .049, .09, .034, INK, 'wood')
-        m.drum(s*.065, 0, .222, .038, .039, .108, color)
-        m.drum(s*.065, 0, .269, .045, .046, .023, GOLD, 'metal')
-        m.oval(s*.065, 0, .153, .036, .037, .043, '#e6b993', 'wood')
-        m.oval(x*.79, -.043, .339, .012, .01, .012, INK, 'paint')
-        m.oval(x*.87, -.052, .316, .05, .015, .014, INK, 'fabric', (0,-16*s,0))
-        m.drum(s*.065,0,.184,.04,.041,.016,INK,'paint')
-        m.drum(s*.065,0,.176,.041,.042,.006,GOLD,'metal')
-        m.oval(x*.79,-.048,.341,.004,.003,.004,CREAM,'paint')
-        m.oval(x*.87,-.042,.349,.03,.008,.006,INK,'paint',(0,-s*12,0))
-        m.oval(x*.67,-.04,.329,.013,.009,.009,'#d6785b','paint')
-        if m.detail:
-            for k in range(5):
-                m.drum(s*(.049+.008*k),-.014,.249,.004,.004,.021,GOLD,'metal')
-            m.oval(x,-.006,.052,.053,.084,.032,INK,'leather')
-        m.drum(x, 0, .107, .048, .048, .012, GOLD, 'metal')
-        m.oval(s*.052, .004, .31, .027, .068, .103, CREAM, 'fabric')
-        for z in (.2,.224,.248):
-            m.oval(x, -.038, z, .012, .014, .012, GOLD, 'metal')
-            m.rod((x,-.038,z), (0,-.046,z-.008), .005, GOLD, 'metal')
-        for z in (.30,.312):
-            m.box(x*.34, -.05, z, .015, .003, .005, CREAM, 'paint')
-
-
-def _advent(m, kind, color):
-    from room_models import _form
-    for i,a,b,angle in _ring(16):
-        m.oval(.157*a,.157*b,.033,.089,.149,.066,'#193728','leaf',(0,0,angle))
-        _form(m,'holly',(.201*a,.201*b,.042),(.064,.018,.112),
-              '#286244' if i%3 else SAGE,'leaf', (90,76,angle))
-        _form(m,'fir',(.185*a,.185*b,.053),(.079,.035,.132),
-              '#387544','leaf',(84,64,angle+14))
-        for side in (-1,1):
-            r = .158+.019*side
-            _form(m,'holly',(r*a,r*b,.073),(.055,.019,.111),
-                  SAGE if i%3==0 else '#316442','leaf',(90,0,angle+23*side))
-            if m.detail:
-                _form(m,'fir',(r*a,r*b,.066),(.077,.029,.153),GREEN,'leaf',
-                      (83,0,angle+32*side))
-        if i%4 == 0:
-            x,y = .133*a,.133*b
-            m.drum(x,y,.078,.072,.072,.017,GOLD,'metal',1.1)
-            _taper(m,x,y,.207,.060,.128,'#e59a9d' if i==8 else color)
-        else:
-            m.oval(.161*a,.161*b,.084,.028,.028,.028,RED if i%2 else GOLD,'ceramic')
-
-
-def _pumpkin(m, kind, color):
-    carved = kind == 'jackolantern'
-    h = .259 if carved else .225
-    for i,a,b,angle in _ring(10):
-        m.oval(.098*a, .098*b, h/2, .176, .135, h, color, 'ceramic', (0,0,angle))
-    m.drum(0, 0, h/2, .16, .16, h*.88, color, 'ceramic')
-    m.rod((0,0,h-.02), (.027,0,h+.07), .054, '#66432d', 'wood', .68)
-    if m.detail:
-        m.oval(-.051, 0, h+.005, .121, .075, .021, SAGE, 'leaf', (0,12,-18))
-        m.rod((0,0,h+.02), (-.106,.014,h-.005), .005, GREEN, 'leaf', .18)
-    if carved:
-        # Each inset has a dark rim around the glowing face.
-        for side in (-1,1):
-            for y,w,tint,mat in ((-.161,.069,INK,'paint'), (-.168,.059,'#ffac38','shade')):
-                m.oval(side*.062, y, .166, w, .016, w*.54, tint, mat, (0,-side*27,side*18))
-        for i in range(-3,4):
-            y = -.168+.0036*i*i
-            z = .074+.004*i*i
-            m.oval(i*.03, y, z, .053, .026, .046, INK, 'paint')
-            m.oval(i*.03, y-.009, z, .04, .024, .023 if i%2 else .033, '#ffac38', 'shade')
-
-
-def _ghost(m, kind, color):
-    m.drum(0, 0, .146, .242, .223, .244, color, 'ceramic', .69, .014)
-    m.oval(0, 0, .30, .179, .168, .20, color, 'ceramic')
-    for i,a,b,_ in _ring(9):
-        m.oval(.097*a, .085*b, .049, .082, .08, .098, color, 'ceramic')
-        if m.detail:
-            m.rod((.096*a,.086*b,.039), (.061*a,.059*b,.27), .064, color, 'ceramic', .78)
-    for side in (-1,1):
-        m.oval(side*.095, 0, .216, .062, .063, .152, color, 'ceramic', (0,side*32,0))
-        m.oval(side*.035, -.076, .307, .023, .014, .041, INK, 'paint')
-    m.oval(0, -.081, .265, .026, .016, .031, INK, 'paint')
-
-
-def _hat(m, kind, color):
-    if kind == 'witchhat':
-        m.drum(0, 0, .014, .43, .43, .028, color, 'fabric', .97, .012)
-        m.drum(0, 0, .124, .264, .264, .21, color, 'fabric', .46)
-        m.rod((0,0,.21), (-.062,0,.309), .129, color, 'fabric', .53)
-        m.rod((-.062,0,.304), (-.159,0,.348), .069, color, 'fabric', .05)
-        m.drum(0, 0, .063, .26, .26, .062, '#8c4671', 'fabric', .85)
-        m.box(0, -.122, .063, .071, .012, .046, GOLD, 'metal')
-        if m.detail:
-            m.box(0, -.129, .063, .052, .008, .028, INK, 'fabric')
-            m.box(0, -.134, .063, .006, .004, .036, GOLD, 'metal')
-    else:
-        m.drum(0, 0, .128, .20, .20, .256, color, 'fabric', .04)
-        m.oval(0, 0, .264, .052, .052, .052, GOLD, 'fabric')
-        for i in range(3):
-            d = .195-.058*i
-            m.drum(0, 0, .026+.077*i, d, d, .027, GOLD, 'metal', 1-.02/d)
-            if m.detail:
-                for j,a,b,_ in _ring(8, i):
-                    r = (d-.054)/2
-                    m.oval(a*r, b*r, .065+.077*i, .014, .014, .014, CREAM, 'fabric')
+            for j,a,b,_ in _ring(8, i):
+                r = (d-.054)/2
+                m.oval(a*r, b*r, .065+.077*i, .014, .014, .014, CREAM, 'fabric')
 
 
 def _wheat(m, kind, color):
@@ -774,15 +527,17 @@ def _starburst(m, kind, color):
 
 
 _BUILD = {
-    'wreath': _wreath, 'stocking': _stocking, 'garland': _garland,
-    'gifts': _gifts, 'snowman': _snowman, 'nutcracker': _nutcracker,
-    'advent': _advent, 'jackolantern': _pumpkin, 'pumpkin': _pumpkin,
-    'ghost': _ghost, 'witchhat': _hat, 'wheat': _wheat, 'harvest': _basket,
+    'wreath': room_evergreen.wreath, 'garland': room_evergreen.garland, 'advent': room_evergreen.advent,
+    'stocking': room_keepsakes.stocking, 'nutcracker': room_keepsakes.nutcracker,
+    'gifts': room_keepsakes.gifts, 'snowman': room_keepsakes.snowman,
+    'jackolantern': room_halloween.pumpkin, 'pumpkin': room_halloween.pumpkin,
+    'ghost': room_halloween.ghost, 'witchhat': room_halloween.hat,
+    'wheat': _wheat, 'harvest': _basket,
     'pie': _pie, 'menorah': _candles, 'dreidel': _dreidel, 'kinara': _candles,
-    'diya': _diya, 'rangoli': _rangoli, 'marigold': _garland, 'redlantern': _redlantern,
+    'diya': _diya, 'rangoli': _rangoli, 'marigold': _marigold, 'redlantern': _redlantern,
     'mandarins': _fruit, 'envelopes': _envelopes, 'fanous': _fanous, 'crescent': _crescent,
     'dates': _fruit, 'eggbasket': _basket, 'bunny': _bunny, 'tulips': _flowers,
-    'heart': _heart, 'roses': _flowers, 'balloons': _balloons, 'partyhat': _hat,
+    'heart': _heart, 'roses': _flowers, 'balloons': _balloons, 'partyhat': _partyhat,
     'starburst': _starburst, 'shamrock': _shamrock, 'wildflowers': _flowers,
 }
 

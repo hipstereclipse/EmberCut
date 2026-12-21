@@ -1,4 +1,4 @@
-"""Preview the outdoor view through the active lens, independently of room geometry."""
+"""Frame the outside view through the active camera and preview sky and weather."""
 from copy import deepcopy
 from math import asin, atan2, degrees
 from time import monotonic
@@ -15,6 +15,7 @@ import room_outside
 import room_sky as sky
 import room_view
 from style import Job, box, button, combo, label, spin
+from window_framing import Framing
 
 
 class _Landscape(QLabel):
@@ -36,13 +37,13 @@ class _Landscape(QLabel):
 def preview(room,w,h,time,interior=None):
     view=room_view.Projection(room,'camera',w,h)
     image=QImage(w,h,QImage.Format_RGB32)
-    phase=(time/6)%1 if room.get('weather_loop') else 0
+    phase=(time/6)%1 if data.weather_animated(room) else 0
     if interior is None:
         ids=np.full((h,w),-1,np.int32)
     else:
         if 'plate' not in interior:
             plate,ids=room_view.draw(room,view,'camera',transparent=True)
-            interior.update(plate=plate,ids=ids)
+            interior.update(plate=plate,ids=ids,visible=bool(np.any(ids==-1)))
         ids=interior['ids']
     room_outside.fill(image,room,view,ids,room_view._renderer(),
                       phase=phase,elapsed=time)
@@ -59,7 +60,8 @@ class SkyDialog(QDialog):
         self.duration=duration
         scale=720/max(dimensions)
         self.dims=tuple(max(1,round(x*scale)) for x in dimensions)
-        self.setWindowTitle('Sky & motion · Embercut')
+        self.setWindowTitle('Sky & weather · Embercut')
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint)
         self.resize(1120,694)
         self.setMinimumSize(820,530)
         layout=QVBoxLayout(self)
@@ -73,9 +75,19 @@ class SkyDialog(QDialog):
         self.mode.setAccessibleName('Outdoor controls')
         self.mode.setMinimumWidth(216)
         self.mode.setCurrentIndex(int(garden))
-        self.mode.activated.connect(lambda _:self.rebuild())
+        self.mode.activated.connect(lambda _:self.rebuild(top=True))
         row.addWidget(self.mode)
-        row.addStretch()
+        self.through=QCheckBox('Show room')
+        self.through.setChecked(any(o['kind'] in ('opening','window','glassdoor') for o in room['objects']))
+        self.through.setToolTip('Show the view through the windows or hide the room to see the full landscape.')
+        self.through.toggled.connect(self.refresh)
+        row.addWidget(self.through)
+        self.camera=self.room['cameras'][self.room['active']]
+        shot=label(self.camera['name'],'muted')
+        shot.setTextFormat(Qt.PlainText)
+        shot.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        shot.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        row.addWidget(shot,1)
         row.addWidget(button('Cancel',self.reject,'flat'))
         row.addWidget(button('Apply to room',self.accept,'accent'))
         content,panels=box(True,gap=16)
@@ -102,6 +114,12 @@ class SkyDialog(QDialog):
         self.photo.placed.connect(self.place)
         self.photo.scaled.connect(self.resize_layer)
         col.addWidget(self.photo,1)
+        self.framing=Framing(sky=True)
+        self.framing.load(self.camera)
+        self.framing.attach(self.photo,lambda:self.photo.pixmap().size().toTuple())
+        self.framing.clicked.connect(self.place)
+        self.framing.changed.connect(self.reframe)
+        col.addWidget(self.framing)
         self.tip=label('','hint')
         self.tip.setWordWrap(True)
         col.addWidget(self.tip)
@@ -132,15 +150,33 @@ class SkyDialog(QDialog):
         if self.mode.currentIndex() and self.garden:
             self.garden.resize(ticks)
 
+    def reframe(self):
+        for key in sky.FRAMING:
+            self.camera.pop(key,None)
+        self.camera.update(self.framing.settings())
+        self.refresh()
+
+    def sky_tip(self):
+        if self.mode.currentIndex():
+            return
+        if self.through.isChecked() and self.interior.get('visible') is False:
+            text='This camera sees no outside view. Turn off Show room to see the sky, or choose a different camera in the builder.'
+        else:
+            text='Drag to move the view. Scroll to zoom. '
+            text+=('Click to place the first sun, moon or planet.' if sky.preset(self.room)
+                   else 'Choose a sky above to add suns, stars or planets.')
+        self.tip.setText(text)
+
     def select(self,index):
-        self.interior={}
-        sky.select(self.room,list(sky.SKIES)[index])
+        sky.select(self.room,list(sky.SKIES)[index],self.dims)
         self.seek.setValue(0)
-        self.rebuild()
+        self.rebuild(top=True)
 
     def set(self,key,value,reset=False):
-        self.interior={}
         self.room[key]=value
+        if key=='weather' and value in data.WEATHER_FIELDS:
+            # A newly chosen particle weather starts in motion.
+            self.room['weather_loop']=True
         if reset:
             self.rebuild()
         else:
@@ -152,10 +188,15 @@ class SkyDialog(QDialog):
             return
         if not sky.preset(self.room):
             return
+        if self.through.isChecked() and 'ids' in self.interior:
+            ids=self.interior['ids']
+            i,j=(min(n-1,int((v+.5)*n)) for n,v in zip(ids.shape,(y,x)))
+            if ids[i,j]!=-1:
+                return
         self.pause()
         self.seek.setValue(0)
         view=room_view.Projection(self.room,'camera',*self.dims)
-        ray=view.front+(x*view.w*view.right-y*view.h*view.up)/view.scale
+        ray=room_outside.sky_ray(self.room,view,x,y)
         self.room.update(sky_azimuth=round(degrees(atan2(ray[0],ray[1]))%360,2),
                          sky_elevation=round(degrees(asin(ray[2]/np.linalg.norm(ray))),2),
                          sky_offset=0.)
@@ -164,14 +205,14 @@ class SkyDialog(QDialog):
     def stars(self,name):
         if name not in sky.STAR_VIEWS:
             return
-        sky.find_stars(self.room,name)
+        sky.find_stars(self.room,name,self.dims)
         self.seek.setValue(0)
         self.rebuild()
 
-    def rebuild(self):
+    def rebuild(self,top=False):
         self.pause()
         bar=self.scroll.verticalScrollBar()
-        pos=bar.value()
+        pos=0 if top else bar.value()
         panel,col=box(False,(10,6,10,12),8,'panel')
         def section(title):
             col.addSpacing(3)
@@ -187,21 +228,22 @@ class SkyDialog(QDialog):
             note=label(text,'hint')
             note.setWordWrap(True)
             col.addWidget(note)
+        self.framing.setVisible(not self.mode.currentIndex())
         if self.mode.currentIndex():
+            self.photo.setToolTip('')
             if not self.garden:
                 from room_garden_ui import Garden
                 self.garden=Garden(self)
             self.garden.controls(col,section,add,hint)
             self.finish_panel(panel,col,bar,pos)
             return
-        # Lighting on the interior plate can change with sky and weather edits.
-        self.interior={}
         def number(title,key,step,suffix='',digits=2,limits=None,default=None):
             bounds=limits or sky.RANGES[key]
             current=self.room.get(key,default if default is not None else sky.DEFAULTS.get(key))
             w=spin(*bounds,current,step,digits,suffix)
             w.valueChanged.connect(lambda value:self.set(key,value))
             add(title,w)
+            return w
         def tint(title,key,default):
             color=self.room.get(key,default)
             def pick():
@@ -213,15 +255,52 @@ class SkyDialog(QDialog):
             w.setStyleSheet(f'background:{color};color:{fg}')
             add(title,w)
         spec=sky.preset(self.room)
-        self.photo.setCursor(Qt.CrossCursor if spec else Qt.ArrowCursor)
-        self.tip.setText('Click the sky to set the starting position. The preview uses the active camera without the room.' if spec
-                         else 'Choose a sky to replace the one in the landscape. Select Original to restore it.')
-        if spec and self.room['outside'] in ('larches','highlands','dunes','garden','redwoods','snowwood','bellagio'):
-            self.tip.setText('This landscape shows little sky. Try Hebrides lighthouse or Starlit Rockies. Click the sky to place the first disc.')
+        self.photo.setCursor(Qt.OpenHandCursor)
+        self.sky_tip()
+        section('Weather & effects')
+        weather=combo(list(data.WEATHER),self.room.get('weather','Clear'))
+        weather.activated.connect(lambda i:self.set('weather',data.WEATHER[i],True))
+        add('Weather',weather,174)
+        level,row=box(True)
+        row.addWidget(label('Intensity'))
+        slider=QSlider(Qt.Horizontal)
+        slider.setAccessibleName('Weather intensity')
+        slider.setRange(0,100)
+        strength=spin(0,1,self.room.get('intensity',.6),.05)
+        strength.setAccessibleName('Intensity')
+        strength.setFixedWidth(58)
+        slider.setValue(round(100*strength.value()))
+        slider.valueChanged.connect(lambda n:strength.setValue(n/100))
+        strength.valueChanged.connect(lambda value:slider.setValue(round(value*100)))
+        strength.valueChanged.connect(lambda value:self.set('intensity',value))
+        row.addWidget(slider,1)
+        row.addWidget(strength)
+        level.setEnabled(weather.currentText()!='Clear')
+        col.addWidget(level)
+        if weather.currentText() in data.WEATHER_FIELDS:
+            motion=QCheckBox('Animate weather')
+            motion.setChecked(data.weather_animated(self.room))
+            motion.toggled.connect(lambda enabled:self.set('weather_loop',enabled))
+            col.addWidget(motion)
         if spec:
             section('Sky motion')
-            number('Sky speed','sky_speed',10,'×',1)
-            hint('Use 1× for real time, 120× for two sky minutes per second or 0× for a still sky.')
+            speed=number('Sky speed','sky_speed',10,'×',1)
+            shortcuts,row=box(True,gap=4,style='rail')
+            for name,rate in [('Still',0),('Real time',1),('120×',120),('3600×',3600)]:
+                choice=button(name,lambda v=rate:speed.setValue(v),'tab')
+                choice.setCheckable(True)
+                choice.setChecked(speed.value()==rate)
+                choice.clicked.connect(lambda _,b=choice:b.setChecked(True))
+                speed.valueChanged.connect(lambda n,v=rate,b=choice:b.setChecked(n==v))
+                row.addWidget(choice)
+            col.addWidget(shortcuts)
+            hint('At 120×, two sky minutes pass each second. At 3600×, an hour passes.')
+            section('Atmosphere')
+            tint('Zenith','sky_zenith',spec.zenith)
+            tint('Horizon','sky_horizon',spec.horizon)
+            if self.room['outside'] in ('larches','highlands','dunes','garden','redwoods','snowwood','bellagio'):
+                hint('This view shows little sky. Try Hebrides lighthouse or Starlit Rockies.')
+            section('Orientation')
             number('Latitude','sky_latitude',1,'°')
             number('North bearing','sky_north',5,'°')
             if not spec.day:
@@ -247,22 +326,11 @@ class SkyDialog(QDialog):
                 tint(f'{name} {i+1} color',f'sky_color{i}',color)
                 number(f'{name} {i+1} distance',f'sky_distance{i}',.025,'×',3,(.025,10),distance)
             hint('1× gives the apparent size seen from Earth. Smaller distances make larger discs.')
-            section('Atmosphere')
-            tint('Zenith','sky_zenith',spec.zenith)
-            tint('Horizon','sky_horizon',spec.horizon)
         else:
             section('Original sky')
             hint('For open skies, try Hebrides lighthouse, Starlit Rockies or Milky Way arch. Tree cover limits how much sky you can see.')
-        section('Weather')
-        weather=combo(list(data.WEATHER),self.room.get('weather','Clear'))
-        weather.activated.connect(lambda i:self.set('weather',data.WEATHER[i],True))
-        add('Weather',weather,164)
-        number('Intensity','intensity',.05,limits=(0,1),default=.6)
-        if self.room.get('weather') in data.WEATHER_FIELDS:
-            motion=QCheckBox('Animate weather')
-            motion.setChecked(self.room.get('weather_loop',False))
-            motion.toggled.connect(lambda enabled:self.set('weather_loop',enabled))
-            col.addWidget(motion)
+        section('Window framing')
+        hint('Zoom and position affect only this camera. The landscape, sky and stars move together. Weather and sky presets apply to the whole room.')
         self.finish_panel(panel,col,bar,pos)
 
     def finish_panel(self,panel,col,bar,pos):
@@ -299,6 +367,8 @@ class SkyDialog(QDialog):
         self.play.setEnabled(animated)
         self.seek.setEnabled(animated)
         snapshot=self.room.copy()
+        # The next drag can arrive while the previous frame is still drawing.
+        snapshot['cameras']=[c.copy() for c in self.room['cameras']]
         if self.room.get('garden'):
             snapshot['garden']=[item.copy() for item in self.room['garden']]
         self.pending=(snapshot,*self.dims,t)
@@ -307,13 +377,18 @@ class SkyDialog(QDialog):
     def pump(self):
         if not self.job and self.pending:
             args,self.pending=self.pending,None
-            interior=self.interior if self.mode.currentIndex() and self.garden.through else None
+            room=args[0]
+            lighting=(room['outside'],room.get('weather'),data.weather_light(room),sky.palette(room))
+            if self.interior.get('lighting')!=lighting:
+                self.interior=dict(lighting=lighting)
+            interior=self.interior if self.through.isChecked() else None
             self.job=Job(lambda job:preview(*args,interior=interior)).start(self.arrived,self.failed)
 
     @Slot(object)
     def arrived(self,image):
         self.job=None
         self.image=image
+        self.sky_tip()
         self.show_image()
         self.pump()
 

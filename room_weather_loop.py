@@ -36,7 +36,7 @@ def _valid(path, width, height, count):
 
 
 def _composite(image,room,view,plate,ids,renderer,frame):
-    phase = (frame % (FPS*SECONDS))/(FPS*SECONDS) if room.get('weather_loop',False) else 0.
+    phase = (frame % (FPS*SECONDS))/(FPS*SECONDS) if room_data.weather_animated(room) else 0.
     if room_sky.moving(room) or room.get('garden'):
         room_outside.fill(image,room,view,ids,renderer,phase=phase,elapsed=frame/FPS)
     else:
@@ -140,7 +140,7 @@ def animate(room, source, width, height, job, duration=SECONDS, progress=None):
     stat = source.stat()
     count = max(1,math.ceil(FPS*duration)) if room_sky.moving(room) else FPS*SECONDS
     key = (stat.st_mtime_ns,stat.st_size,width,height,look,room.get('grade',.75),count,
-           room.get('weather_loop'),room.get('sky_offset'),
+           room_data.weather_animated(room),room.get('sky_offset'),
            room_look.STOCKS.get(look))
     digest = hashlib.sha256(Path(__file__).read_bytes())
     digest.update(repr(key).encode())
@@ -156,7 +156,7 @@ def animate(room, source, width, height, job, duration=SECONDS, progress=None):
     if not ids.any():
         return room_look.finish(source,room)
     if (room.get('garden') and not room_sky.moving(room)
-            and not (room.get('weather_loop') and room_data.weather_field(room))):
+            and not (room_data.weather_animated(room) and room_data.weather_field(room))):
         # A second camera may face a different window with no moving objects.
         import room_garden
         view = room_view.Projection(room,'camera',width,height)

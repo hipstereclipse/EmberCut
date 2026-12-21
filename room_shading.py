@@ -7,6 +7,7 @@ from pathlib import Path
 from math import pi
 
 import bpy
+import rug_catalog
 from room_data import outdoor_plate, weather_light
 
 SCENES = Path(__file__).resolve().parent / 'scenes'
@@ -361,15 +362,51 @@ def weave(g, coord, shader, color):
     g.relief(shader, height, .61, .0017)
 
 
-def wool_rug(g, coord, shader, color):
-    """Dye the pattern into a single knotted surface, with broken yarn edges."""
+def _rug_distance(g, u, v, outline, sx, sy, fringe):
+    """Distance to finite edges, including re-entrant corners of a custom cut."""
     m = g.math
+    point = g.node('CombineXYZ',u,v,0.).outputs[0]
+    points = [(x*2.85*sx,y*1.96*sy,0.) for x,y in outline]
+    sides,ends = [],[]
+    for i,b in enumerate(points):
+        a = points[i-1]
+        dx,dy = b[0]-a[0],b[1]-a[1]
+        ray = (dx,dy,0.)
+        offset = g.vector('SUBTRACT',point,a)
+        dot = g.node('VectorMath',offset,ray,operation='DOT_PRODUCT').outputs['Value']
+        project = g.node('MapRange',dot,0.,dx*dx+dy*dy,0.,1.,clamp=True).outputs[0]
+        foot = g.vector('MULTIPLY',ray,project)
+        dist = g.node('VectorMath',offset,foot,operation='DISTANCE').outputs['Value']
+        (ends if abs(dy)>=abs(dx) else sides).append(dist)
+
+    def nearest(values):
+        # Balanced reductions keep the shader depth small for many handles.
+        while len(values)>1:
+            pairs = [m('MINIMUM',a,b) for a,b in zip(values[::2],values[1::2])]
+            values = pairs + (values[-1:] if len(values)%2 else [])
+        return values[0] if values else 1.e4
+
+    side,end = nearest(sides),nearest(ends)
+    vertical = m('LESS_THAN',end,side)
+    edge = m('MINIMUM',side,end)
+    return (m('MULTIPLY_ADD',vertical,-.037,edge) if fringe else edge),vertical
+
+
+def rug_material(g, coord, shader, color, options):
+    """Match the draft's metric repeats while resolving individual knots in Cycles."""
+    pattern = options.get('rug_pattern','Berber')
+    fibre = options.get('rug_fibre','Knotted wool')
+    sx,sy = options.get('rug_scale',(1.,1.))
+    m = g.math
+    local = coord
+    coord = g.vector('MULTIPLY',coord,(sx,sy,1.))
     fibres = g.noise(coord, 310, 3)
     knots = g.noise(coord, 96, 3, .4)
     irregular = m('MULTIPLY_ADD', knots, .016, -.008)
-    x,y,_ = g.node('SeparateXYZ', coord).outputs
-    x = m('ABSOLUTE',m('ADD',x,irregular))
-    y = m('ABSOLUTE',m('SUBTRACT',y,irregular))
+    u,v,_ = g.node('SeparateXYZ', coord).outputs
+    a,b = m('ADD',u,irregular),m('SUBTRACT',v,irregular)
+    x,y = m('ABSOLUTE',a),m('ABSOLUTE',b)
+    outline = options.get('rug_outline')
 
     def distance(a,b):
         return m('ABSOLUTE', m('SUBTRACT',a,b))
@@ -377,31 +414,123 @@ def wool_rug(g, coord, shader, color):
     def band(field, centre, width):
         return m('LESS_THAN',distance(field,centre),width*.5)
 
-    cream, umber, clay = tint('#ebe1ce'), tint('#633e2b'), tint('#b36040')
-    edge = m('MINIMUM', m('SUBTRACT',1.375,x), m('SUBTRACT',.98,y))
+    def repeat(value, pitch):
+        return distance(m('FLOORED_MODULO',m('ADD',value,pitch/2),pitch), pitch/2)
+
+    trim = tint(options.get('rug_trim','#ebe1ce'))
+    umber, clay = tint('#633e2b'), tint('#b36040')
+    if pattern=='Berber':
+        x,y = m('DIVIDE',x,sx), m('DIVIDE',y,sy)
+        if outline:
+            a,b = m('DIVIDE',a,sx),m('DIVIDE',b,sy)
+        sx=sy=1.
+    if outline:
+        edge,vertical = _rug_distance(g,a,b,outline,sx,sy,options.get('rug_edge')=='Fringe')
+    else:
+        edge = m('MINIMUM', m('SUBTRACT',1.375*sx,x), m('SUBTRACT',.98*sy,y))
     dye = tint(color)
-    for offset,width,pigment in ((.022,.018,tint(color,.5)),(.062,.027,cream),
-                                 (.11,.014,umber),(.148,.01,umber)):
-        dye = g.mix(band(edge,offset,width),dye,pigment)
-    # Three lozenges and the alternating stitches along both long edges.
-    dx = m('MINIMUM',x,distance(x,.728))
-    diamond = m('MULTIPLY_ADD',dx,.866,m('MULTIPLY',y,.5))
-    for offset,width,pigment in ((.315,.026,cream),(.258,.015,umber),(.102,.024,clay)):
-        dye = g.mix(band(diamond,offset,width),dye,pigment)
-    stitch = m('GREATER_THAN',m('SINE',m('MULTIPLY',dx,146.)),.06)
-    dye = g.mix(m('MULTIPLY',band(diamond,.189,.013),stitch),dye,cream)
-    dye = g.mix(m('LESS_THAN',m('ADD',dx,y),.052),dye,umber)
-    repeat = m('MODULO',m('ADD',x,.06),.12)
-    dot = m('ADD',distance(repeat,.06),distance(y,.741))
-    dots = m('MULTIPLY',m('LESS_THAN',dot,.033),m('LESS_THAN',x,1.13))
-    dark = m('LESS_THAN',m('COSINE',m('MULTIPLY',x,pi/.12)),0.)
-    dye = g.mix(dots,dye,g.mix(dark,cream,clay))
-    nap = g.noise(g.vector('MULTIPLY',coord,(1.,4.,1.)), 7., 3)
-    dye = g.mix(.35,dye,nap,'MULTIPLY')
-    g.set(shader, 'Base Color', g.mix(.32,dye,fibres,'MULTIPLY'))
-    g.set(shader, 'Sheen Weight', .37)
-    g.set(shader, 'Roughness', .93)
-    g.relief(shader, m('ADD',fibres,knots), .77, .004)
+    if pattern in rug_catalog.DESIGNS:
+        # Generated coordinates span exactly one bevelled rug, before the
+        # parent object's independent width, depth and rotation transforms.
+        path = rug_catalog.texture_path(pattern)
+        image = bpy.data.images.load(str(path), check_existing=True)
+        uv = g.node('TexCoord').outputs['Generated']
+        ink = g.node('TexImage', uv, image=image, extension='EXTEND').outputs[0]
+        dye = g.mix(1., ink, dye, 'MULTIPLY')
+    elif pattern!='Solid':
+        for offset,width,pigment in ((.022,.018,tint(color,.5)),(.062,.027,trim),
+                                     (.11,.014,umber if pattern=='Berber' else trim),
+                                     (.148,.01,tint(color,.28))):
+            dye = g.mix(band(edge,offset,width),dye,pigment)
+    if pattern=='Berber':
+        border = dye
+        # Three lozenges and the alternating stitches along both long edges.
+        dx = m('MINIMUM',x,distance(x,.728))
+        diamond = m('MULTIPLY_ADD',dx,.866,m('MULTIPLY',y,.5))
+        for offset,width,pigment in ((.315,.026,trim),(.258,.015,umber),(.102,.024,clay)):
+            dye = g.mix(band(diamond,offset,width),dye,pigment)
+        stitch = m('GREATER_THAN',m('SINE',m('MULTIPLY',dx,146.)),.06)
+        dye = g.mix(m('MULTIPLY',band(diamond,.189,.013),stitch),dye,trim)
+        dye = g.mix(m('LESS_THAN',m('ADD',dx,y),.052),dye,umber)
+        repeat = m('MODULO',m('ADD',x,.06),.12)
+        dot = m('ADD',distance(repeat,.06),distance(y,.741))
+        dots = m('MULTIPLY',m('LESS_THAN',dot,.033),m('LESS_THAN',x,1.13))
+        dark = m('LESS_THAN',m('COSINE',m('MULTIPLY',x,pi/.12)),0.)
+        dye = g.mix(dots,dye,g.mix(dark,trim,clay))
+        if outline:
+            dye = g.mix(m('GREATER_THAN',edge,.15),border,dye)
+    elif pattern in ('Kilim','Trellis','Pinstripe'):
+        field = dye
+        if pattern=='Kilim':
+            a,b = repeat(x,.57), repeat(y,.41)
+            diamond = m('ADD',a,m('MULTIPLY',b,.285/.205))
+            field = g.mix(m('LESS_THAN',diamond,.231),field,tint(color,.4))
+            for offset,width,pigment in ((.228,.039,trim),(.139,.019,clay),(.068,.06,trim)):
+                field = g.mix(band(diamond,offset,width),field,pigment)
+            field = g.mix(band(b,0,.01),field,trim)
+        elif pattern=='Trellis':
+            a,b = repeat(m('ADD',x,y),.38), repeat(m('SUBTRACT',x,y),.38)
+            field = g.mix(band(m('MINIMUM',a,b),.024,.012),field,trim)
+            field = g.mix(m('LESS_THAN',m('ADD',a,b),.06),field,trim)
+        else:
+            stripe = repeat(x,.23)
+            field = g.mix(band(stripe,0,.037),field,trim)
+            field = g.mix(band(stripe,.045,.007),field,trim)
+        dye = g.mix(m('GREATER_THAN',edge,.15),dye,field)
+    # Keep thread size and bump depth independent of the dimensions of the rug.
+    relief = m('ADD',fibres,knots)
+    sheen, rough, depth, scale = .37,.93,.004,(1.,4.,1.)
+    if fibre=='Flatweave':
+        warp = m('SINE',m('MULTIPLY',u,1970))
+        weft = m('SINE',m('MULTIPLY',v,1740))
+        relief = m('MULTIPLY_ADD',warp,weft,fibres)
+        sheen, rough, depth, scale = .18,.84,.0012,(1.,10.,1.)
+    elif fibre=='Silk':
+        sheen, rough, depth, scale = .62,.41,.0008,(7.,1.,1.)
+        g.set(shader, 'Sheen Roughness', .34)
+    elif fibre=='Bouclé':
+        relief = m('ADD',relief,g.noise(coord,145,2,1.5))
+        sheen, rough, depth, scale = .46,.97,.006,(2.,2.,1.)
+        dye = g.mix(.48,dye,knots,'MULTIPLY')
+    if outline and options.get('rug_edge')=='Fringe':
+        # Strand relief stays inside the editable boundary, even in narrow notches.
+        strands = m('SINE',m('MULTIPLY_ADD',v,493.,knots))
+        fringe = m('LESS_THAN',edge,0.)
+        dye = g.mix(fringe,dye,g.mix(.46,trim,m('MULTIPLY_ADD',strands,.35,.65),'MULTIPLY'))
+        relief = m('MULTIPLY_ADD',fringe,strands,relief)
+    # Twist along the exposed pile. Break up the cut tips independently of
+    # the longer brushed patches, so even flat colours catch grazing light.
+    tufts = g.noise(g.vector('MULTIPLY',coord,(1.,.68,1.)), 202., 3, .38)
+    tips = g.noise(g.vector('MULTIPLY',coord,(.72,1.,1.)), 615., 2)
+    relief = m('MULTIPLY_ADD',tufts,.68,m('MULTIPLY_ADD',tips,.42,relief))
+    if pattern in rug_catalog.DESIGNS:
+        relief = m('MULTIPLY_ADD',g.node('RGBToBW',ink).outputs[0],.26,relief)
+    nap = g.noise(g.vector('MULTIPLY',coord,scale), 7., 3)
+    dye = g.mix(.28,dye,nap,'MULTIPLY')
+    dye = g.mix(.37,dye,tufts,'MULTIPLY')
+    dye = g.mix(.25,dye,tips,'MULTIPLY')
+    # A continuous overcast stitch follows the roll and the inset seam of
+    # the pile mesh. Use the local profile but count stitches in metres.
+    a,b,z = g.node('SeparateXYZ',local).outputs
+    if outline:
+        hem = m('ADD',edge,m('LESS_THAN',edge,0.))
+    else:
+        dx = m('SUBTRACT',1.375,m('ABSOLUTE',a))
+        dy = m('SUBTRACT',.98,m('ABSOLUTE',b))
+        hem = m('MINIMUM',dx,dy)
+        vertical = m('LESS_THAN',dx,dy)
+    along = m('MULTIPLY_ADD',vertical,m('SUBTRACT',v,u),u)
+    phase = m('MULTIPLY_ADD',.24,hem,m('MULTIPLY_ADD',.18,z,along))
+    wrap = m('SINE',m('MULTIPLY_ADD',1610.,phase,m('MULTIPLY',.75,knots)))
+    cord = m('LESS_THAN',hem,.012)
+    shadow = g.ramp(hem,[(.010,(1,1,1,1)),(.0135,(.4,.4,.4,1)),(.017,(1,1,1,1))])
+    thread = m('MULTIPLY_ADD',.34,wrap,.84)
+    dye = g.mix(1.,g.mix(cord,dye,thread,'MULTIPLY'),shadow,'MULTIPLY')
+    relief = m('MULTIPLY_ADD',m('MULTIPLY',cord,wrap),.27,relief)
+    g.set(shader, 'Base Color', dye)
+    g.set(shader, 'Sheen Weight', .46*sheen)
+    g.set(shader, 'Roughness', rough)
+    g.relief(shader, relief, .77, depth)
 
 
 def velvet(g, coord, shader, color):
@@ -427,6 +556,53 @@ def velvet(g, coord, shader, color):
     g.set(shader, 'Sheen Tint', g.mix(.26, tint(color, 1.48), tint('#fff4eb')))
     g.set(shader, 'Sheen Roughness', .46)
     g.relief(shader, fibres, .39, .00033)
+
+
+def masonry(g, coord, shader, color, family, albedo=None, displacement=None):
+    """Mineral bands, open pores and grain in local metres, at three scales."""
+    def finish(pigment, height, strength, depth):
+        if albedo is not None:
+            pigment = g.mix(.48 if family=='fieldstone' else .29,pigment,albedo)
+            height = g.math('MULTIPLY_ADD',displacement,1.65,height)
+        g.set(shader,'Base Color',pigment)
+        g.relief(shader,height,strength,depth)
+
+    # Vary the starting point on each brick and turned column.
+    seed = g.node('ObjectInfo').outputs['Random']
+    p = g.vector('ADD',coord,seed)
+    dust = g.noise(p,410.,2)
+    clay = family=='fireclay'
+    if family=='fieldstone':
+        # Split rock exposes pale aggregate, seams and dark open pores.
+        bed = g.vector('MULTIPLY',p,(1.,1.,2.6))
+        layers = g.noise(bed,8,6,.37)
+        grain = g.noise(p,132,4,.26)
+        vein = g.ramp(layers,[(.21,tint(color,.54)),(.415,tint(color,.87)),
+                       (.49,tint(color,1.07)),(.6,tint(color,.99)),(.73,tint(color,1.26))])
+        pigment = g.mix(.32,vein,grain,'MULTIPLY')
+        g.set(shader,'Roughness',g.math('MULTIPLY_ADD',dust,.27,.64))
+        chip = g.math('MULTIPLY_ADD',grain,.74,g.noise(bed,36,4,.21))
+        finish(pigment,g.math('MULTIPLY_ADD',dust,.15,chip),.79,.004)
+        return
+    if family=='travertine':
+        warp = g.math('MULTIPLY',g.noise(p,3.4,5,.33),.038)
+        bed = g.vector('MULTIPLY',g.vector('ADD',p,warp),(1.,1.,17.))
+        strata = g.noise(bed,4.,5,.21)
+        p = g.vector('MULTIPLY',p,(.6,.85,1.9))
+    elif clay:
+        strata = g.noise(g.vector('MULTIPLY',p,(.72,1.,3.6)),22,5,.46)
+    else:
+        strata = g.noise(p,8.,5,.12)
+    # The worn mortar line catches light. The dark grains have real relief.
+    grain = g.noise(p,87,4,.16)
+    pits = g.ramp(grain,[(.24,tint('#171717')),(.32,tint('#ededed')),(.76,tint('#ffffff'))])
+    contrast = .82 if clay else .44
+    mineral = g.mix(strata,tint(color,1-contrast),tint(color,1+contrast))
+    stain = g.mix(.52 if clay else .29,mineral,pits,'MULTIPLY')
+    pigment = g.mix(.15,stain,dust,'MULTIPLY')
+    g.set(shader,'Roughness',g.math('MULTIPLY_ADD',grain,.33,.64 if clay else .43))
+    relief = g.math('ADD',g.math('MULTIPLY_ADD',pits,1.3,grain),g.math('MULTIPLY',dust,.31))
+    finish(pigment,relief,.76,.0035 if clay else .0011)
 
 
 def leather(g, coord, shader, color):
@@ -489,28 +665,186 @@ def globe(g, coord, shader, color):
     g.relief(shader, g.noise(coord, 130), .38, .00067)
 
 
+def needlework(g, coord, shader, color, family):
+    """Wool, pressed felt and satin at a physical yarn scale."""
+    m = g.math
+    fuzz = g.noise(coord, 860, 2.5)
+    shade = g.noise(coord, 38, 4, .22)
+    dye = g.mix(shade, tint(color,.68), tint(color,1.25))
+    g.set(shader, 'Sheen Tint', g.mix(.25, tint(color), tint('#fff9ec')))
+    if family == 'knit':
+        # A pair of inclined yarns dips behind each stitch in the row above.
+        # Keep the courses continuous around the sides of the curved ankle.
+        x, y, z = g.node('SeparateXYZ', coord).outputs
+        drift = m('MULTIPLY_ADD', shade, .0017, -.00085)
+        u = m('MULTIPLY_ADD', y, .61, m('ADD', x, drift))
+        v = m('ADD', z, drift)
+        column = m('MULTIPLY', u, 2*pi/.006)
+        leg = m('ABSOLUTE', m('SINE', m('MULTIPLY', .5, column)))
+        course = m('MULTIPLY_ADD', v, 2*pi/.0046, m('MULTIPLY',leg,-4.1))
+        course = m('MULTIPLY_ADD', m('COSINE',course), .5, .5)
+        loop = m('MULTIPLY', m('SINE',m('MULTIPLY',pi,leg)),
+                 m('MULTIPLY_ADD',course,.66,.34))
+        height = m('MULTIPLY_ADD',fuzz,.26,loop)
+        yarn = g.mix(loop, tint(color,.60), tint(color,1.47))
+        g.set(shader,'Base Color',g.mix(.2,yarn,dye))
+        g.set(shader,'Roughness',.82)
+        g.set(shader,'Sheen Weight',.38)
+        g.set(shader,'Sheen Roughness',.69)
+        g.relief(shader, height, .71, .00145)
+    elif family == 'felt':
+        nap = g.noise(g.vector('MULTIPLY',coord,(1.,2.1,1.)),210,3,.35)
+        g.set(shader,'Base Color',g.mix(.24,dye,nap,'MULTIPLY'))
+        g.set(shader,'Roughness',.89)
+        g.set(shader,'Sheen Weight',.38)
+        g.set(shader,'Sheen Roughness',.72)
+        g.relief(shader,m('ADD',nap,fuzz),.53,.00039)
+    else:
+        # Fine weft, with a second broad highlight running along the ribbon.
+        fibre = g.noise(g.vector('MULTIPLY',coord,(1.,12.,7.)),126,2)
+        g.set(shader,'Base Color',dye)
+        g.set(shader,'Roughness',m('MULTIPLY_ADD',fibre,.19,.22))
+        g.set(shader,'Sheen Weight',.46)
+        g.set(shader,'Sheen Roughness',.34)
+        for port in ('Anisotropic', 'Anisotropic IOR Level'):
+            if port in shader.inputs:
+                g.set(shader,port,.58)
+                break
+        g.set(shader,'Tangent',g.node('VectorTransform',(1.,0.,0.),vector_type='VECTOR',
+                                      convert_from='OBJECT',convert_to='WORLD').outputs[0])
+        g.relief(shader,fibre,.28,.00013)
+
+
+def squash(g, coord, shader, color):
+    """Axial striations under a wax bloom with isolated rough russet flecks."""
+    m = g.math
+    veil = g.noise(coord, 13, 4, .36)
+    p = g.vector('MULTIPLY',coord,(1.,1.,.125))
+    streak = g.noise(p, 88, 3, .15)
+    grain = g.noise(coord, 420, 3, .48)
+    pores = g.noise(coord, 151, 3)
+    freckle = g.ramp(pores,[(.665,tint('#000000')),(.755,tint('#ffffff'))])
+    shade = m('MULTIPLY_ADD',veil,.49,m('MULTIPLY',streak,.51))
+    skin = g.ramp(shade,[(.19,tint(color,.38)),(.38,tint(color,.72)),
+                          (.57,tint(color,1.05)),(.74,tint(color,1.37))])
+    amber = g.mix(.48,skin,tint('#f9bf61'))
+    skin = g.mix(m('POWER',streak,4), skin, amber)
+    g.set(shader,'Base Color',g.mix(freckle,skin,g.mix(grain,tint('#773d13'),tint('#dda868'))))
+    rough = m('MULTIPLY_ADD',pores,.22,.265)
+    g.set(shader,'Roughness',m('MULTIPLY_ADD',freckle,.24,rough))
+    g.set(shader,'Subsurface Weight',.135)
+    g.set(shader,'Subsurface Scale',.0046)
+    g.set(shader,'Coat Weight',.14)
+    g.set(shader,'Coat Roughness',.24)
+    peel = m('MULTIPLY_ADD',grain,.28,m('ADD',streak,freckle))
+    g.relief(shader,peel,.54,.00125)
+
+
+def ornament(g, coord, shader, family, color, power):
+    if family == 'lacquer':
+        # The grain of the turned blank just reads under the enamel.
+        grain = g.noise(g.vector('MULTIPLY',coord,(1.,1.,.096)),248,3,.18)
+        wear = g.noise(coord,74,4,.17)
+        dye = g.mix(grain,tint(color,.77),tint(color,1.19))
+        exposed = g.ramp(wear,[(.72,tint('#000000')),(.84,tint('#999999'))])
+        g.set(shader,'Base Color',g.mix(exposed,dye,tint('#b07d50')))
+        g.set(shader,'Roughness',g.math('MULTIPLY_ADD',wear,.31,.18))
+        g.set(shader,'Coat Weight',.44)
+        g.set(shader,'Coat Roughness',.185)
+        g.relief(shader,grain,.27,.00028)
+    elif family == 'bauble':
+        # Silvered blown glass. Leave the clear outer reflection untinted.
+        silver = g.noise(coord,71,3)
+        g.set(shader,'Metallic',.71)
+        g.set(shader,'Coat Weight',.91)
+        g.set(shader,'Coat Roughness',.065)
+        g.set(shader,'Base Color',g.mix(silver,tint(color,.76),tint(color,1.23)))
+        g.set(shader,'Roughness',g.math('MULTIPLY_ADD',silver,.12,.093))
+        g.relief(shader,g.noise(coord,29,3),.23,.00055)
+    else:
+        bulb = family == 'fairy_light'
+        g.set(shader,'Base Color',tint(color,.49 if bulb else .14))
+        g.set(shader,'Roughness',.125 if bulb else .81)
+        g.set(shader,'Coat Weight',.76 if bulb else .02)
+        g.set(shader,'Emission Color',tint(color))
+        g.set(shader,'Emission Strength',(15 if bulb else 5.6)*power)
+
+
 def flame(g, coord, color, power):
     # Noise-cut edges and cooler tips on a cluster of tapered flame meshes.
     h = g.node('SeparateXYZ', g.node('TexCoord').outputs['Generated']).outputs[2]
     field = g.vector('MULTIPLY', coord, (4, 4, 1.2))
-    f = g.noise(field, 5.2, 3.5, .8)
-    heat = g.math('SUBTRACT', f, g.math('MULTIPLY', h, .33))
-    fire = g.ramp(heat, [(.06, tint('#e74b17')), (.4, tint(color)),
-                         (.58, tint('#ffce65')), (.78, tint('#fff3bd'))])
-    alpha = g.ramp(heat, [(.21, tint('#000000')), (.47, tint('#e1e1e1'))])
-    light = g.node('Emission', fire, 9 * power)
+    f = g.noise(field, 6.7, 4, .68)
+    streak = g.noise(g.vector('MULTIPLY', field, (2.8, 2.8, .63)), 8.9, 3, .44)
+    heat = g.math('SUBTRACT', g.mix(.31, f, streak), g.math('MULTIPLY', h, .315))
+    fire = g.ramp(heat, [(.05, tint('#af2307')), (.25, tint('#f8540e')),
+                         (.39, tint(color)), (.54, tint('#ffbb47')), (.68, tint('#fff4c9'))])
+    alpha = g.ramp(heat, [(.14, tint('#000000')), (.32, tint('#959595')), (.56, tint('#f1f1f1'))])
+    strength = g.math('MULTIPLY_ADD', heat, 13*power, 2.2*power)
+    light = g.node('Emission', fire, g.math('MAXIMUM',0.,strength))
     clear = g.node('BsdfTransparent')
     return g.node('MixShader', alpha, clear.outputs[0], light.outputs[0])
 
 
+def mantel_finish(g,coord,shader,color,family,axis,scan):
+    """Calibrate the measured albedo to the user's swatch in linear light.
+    Cut each piece at a different offset. Coordinates stay attached to the
+    part, even when a room is rotated, scaled or animated.
+    """
+    from room_mantels import MAP_DIR
+    seed = g.node('ObjectInfo').outputs['Random']
+    p = g.vector('ADD',coord,g.vector('MULTIPLY',seed,(.87,1.61,2.35)))
+    wood = family=='wood'
+    if wood:
+        x,y,z = g.node('SeparateXYZ',p).outputs
+        u,v = (g.math('ADD',y,z),x) if axis==0 else (g.math('ADD',x,y),z)
+        p = g.node('CombineXYZ',u,v,0.).outputs[0]
+    scale = 1.4 if scan=='white_marble' else 1.8 if wood else .96
+    uv = g.vector('MULTIPLY',p,(1/scale,)*3)
+
+    def sample(name):
+        image = bpy.data.images.load(str(MAP_DIR/(name+'.jpg')),check_existing=True)
+        if name.endswith('_disp'):
+            image.colorspace_settings.name = 'Non-Color'
+        return g.node('TexImage',uv,image=image,extension='REPEAT',
+                      projection='FLAT' if wood else 'BOX',projection_blend=.23).outputs[0]
+
+    means = {'rock_01':'#756a5d','white_marble':'#d5cdc8',
+             'oak_veneer_01':'#a17e57','walnut_veneer':'#8a6951'}
+    raw = sample(scan)
+    factor = tuple(c/base for c,base in zip(rgb(color),rgb(means[scan])))
+    dye = g.vector('MULTIPLY',raw,factor)
+    amount = {'fieldstone':.79,'fireclay':.52,'marble':.91,'wood':.98,
+              'limestone':.25,'slate':.43,'travertine':.27}[family]
+    base = g.mix(amount,tint(color),dye)
+    if wood:
+        grain = g.noise(g.vector('MULTIPLY',p,(21.,1.,1.)),19,3,.42)
+        base = g.mix(.21,base,grain,'MULTIPLY')
+        g.set(shader,'Roughness',g.math('MULTIPLY_ADD',grain,.25,.28))
+        g.set(shader,'Coat Weight',.12)
+        g.set(shader,'Coat Roughness',.29)
+        g.relief(shader,g.math('MULTIPLY_ADD',grain,.18,raw),.52,.0013)
+    elif family=='marble':
+        g.set(shader,'Roughness',g.math('MULTIPLY_ADD',g.noise(p,31,4),.14,.185))
+        g.relief(shader,g.noise(coord,410,3),.29,.00023)
+    else:
+        # Use the photographed mineral relief alongside the different
+        # bedding, sand and pores of each class of masonry.
+        masonry(g,coord,shader,color,family,base,sample('rock_01_disp'))
+        return
+    g.set(shader,'Base Color',base)
+
+
 @lru_cache(maxsize=None)
-def material(family, color, axis=0, power=1., wet=0., finish='original'):
+def material(family, color, axis=0, power=1., wet=0., finish='original', rug=(), scan=''):
     mat = bpy.data.materials.new(family)
     g = Graph(mat)
     shader = g.node('BsdfPrincipled')
     g.set(shader, 'Base Color', tint(color))
     coord = g.node('TexCoord').outputs['Object']
-    if family == 'wood' and finish != 'original':
+    if scan:
+        mantel_finish(g,coord,shader,color,family,axis,scan)
+    elif family == 'wood' and finish != 'original':
         timber(g, coord, shader, color, axis, finish)
     elif family in ('wood', 'oak', 'walnut', 'aged', 'parquet'):
         wood(g, coord, shader, color, axis, family)
@@ -518,8 +852,16 @@ def material(family, color, axis=0, power=1., wet=0., finish='original'):
         flagstone(g, coord, shader, color)
     elif family == 'weave':
         weave(g, coord, shader, color)
+    elif family in ('knit', 'satin', 'felt'):
+        needlework(g, coord, shader, color, family)
+    elif family == 'rind':
+        squash(g, coord, shader, color)
+    elif family in ('bauble', 'lacquer', 'fairy_light', 'lantern_glow'):
+        ornament(g, coord, shader, family, color, power)
+        if family in ('fairy_light', 'lantern_glow'):
+            mat.cycles.emission_sampling = 'NONE'
     elif family == 'rug':
-        wool_rug(g, coord, shader, color)
+        rug_material(g, coord, shader, color, dict(rug))
     elif family == 'velvet':
         velvet(g, coord, shader, color)
     elif family == 'leather':
@@ -555,6 +897,15 @@ def material(family, color, axis=0, power=1., wet=0., finish='original'):
         g.set(shader, 'Roughness', g.math('MULTIPLY_ADD',grain,.24,.28))
         g.set(shader, 'Coat Weight', .14)
         g.relief(shader, grain, .24, .00021)
+    elif family in ('giftwrap','kraft'):
+        coated = family == 'giftwrap'
+        fleck = g.noise(coord,427,3)
+        fibre = g.noise(g.vector('MULTIPLY',coord,(4.,4.,1.)),116,2.5,.27)
+        g.set(shader,'Base Color',g.mix(fibre, tint(color,.88 if coated else .63),
+                                       tint(color,1.11 if coated else 1.29)))
+        g.set(shader,'Roughness',g.math('MULTIPLY_ADD',fleck,.22,.25 if coated else .61))
+        g.set(shader,'Coat Weight',.24 if coated else 0)
+        g.relief(shader,g.math('ADD',fleck,fibre),.32,.00011 if coated else .00028)
     elif family == 'paper':
         fibres = g.noise(coord, 265, 3)
         # Cut signatures. Books on a shelf have their thickness along X.
@@ -564,6 +915,16 @@ def material(family, color, axis=0, power=1., wet=0., finish='original'):
         g.set(shader, 'Base Color', g.mix(.17, lines, fibres, 'MULTIPLY'))
         g.set(shader, 'Roughness', .86)
         g.relief(shader, g.math('ADD', sheets, fibres), .34, .00032)
+    elif family == 'ember':
+        heat = g.noise(coord,87,4,.36)
+        crust = g.ramp(heat,[(.28,tint('#181513')),(.39,tint('#421805')),
+                             (.48,tint(color)),(.71,tint('#ff9c32'))])
+        g.set(shader,'Base Color',tint('#35271c'))
+        g.set(shader,'Roughness',.92)
+        g.set(shader,'Emission Color',crust)
+        g.set(shader,'Emission Strength',3.5*power)
+        g.relief(shader,heat,.63,.003)
+        mat.cycles.emission_sampling = 'NONE'
     elif family == 'charcoal':
         # Split along the local grain, with rough grey ash on the ridges.
         cut = g.vector('MULTIPLY', coord, (1.,1.,.37))
@@ -576,6 +937,8 @@ def material(family, color, axis=0, power=1., wet=0., finish='original'):
         g.set(shader, 'Base Color', g.mix(depth, tint('#171010'), body))
         g.set(shader, 'Roughness', .89)
         g.relief(shader, g.math('ADD',depth,char), .74, .003)
+    elif family in ('limestone','travertine','fireclay','fieldstone'):
+        masonry(g,coord,shader,color,family)
     elif family in ('marble', 'stone'):
         f = g.noise(coord, 2.1, 5.5, 1.1)
         pattern = g.ramp(f, [(.28, tint(color, .68)), (.4, tint(color)),
@@ -592,18 +955,26 @@ def material(family, color, axis=0, power=1., wet=0., finish='original'):
         g.set(shader, 'Base Color', g.mix(cloud, tint(color, 1-variation), tint(color, 1+variation)))
         g.set(shader, 'Roughness', .50 if concrete else .84)
         g.relief(shader, g.noise(coord, 162), .65, .0016 if concrete else .00081)
-    elif family in ('fabric', 'shade', 'leaf'):
+    elif family == 'leaf':
+        # A thin cuticle and a subtle change of dye across each shoot.
+        pigment = g.noise(coord, 14, 3)
+        pore = g.noise(coord, 320, 2)
+        g.set(shader, 'Base Color', g.mix(pigment, tint(color,.57), tint(color,1.36)))
+        g.set(shader, 'Roughness', g.math('MULTIPLY_ADD',pore,.27,.25))
+        g.set(shader, 'Coat Weight', .09)
+        g.set(shader, 'Coat Roughness', .26)
+        g.relief(shader, pore, .31, .00016)
+        # Transmit a little window light through single-sided needles.
+        through = g.node('BsdfTranslucent', tint(color, 1.45))
+        shader = g.node('MixShader', .14, shader.outputs[0], through.outputs[0])
+    elif family in ('fabric', 'shade'):
         f = g.noise(coord, 210, 2.5)
         dye = g.mix(f, tint(color, .48), tint(color, 1.27))
         g.set(shader, 'Base Color', dye)
         g.set(shader, 'Roughness', .78)
         g.set(shader, 'Sheen Weight', .27)
         g.relief(shader, f, .75, .0018)
-        if family == 'leaf':
-            g.set(shader, 'Roughness', .37)
-            g.set(shader, 'Subsurface Weight', .07)
-            g.set(shader, 'Subsurface Scale', .005)
-        elif family == 'shade':
+        if family == 'shade':
             g.set(shader, 'Emission Color', dye)
             g.set(shader, 'Emission Strength', 2.35 * power)
             mat.cycles.emission_sampling = 'NONE'

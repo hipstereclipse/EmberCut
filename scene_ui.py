@@ -12,12 +12,14 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialo
 
 import backgrounds
 import behavior
+import rug
 import scenery
 import scenery_native
 import style
 import window_view
 from prop_preview import ClipPreview
 from scene_overlay import paint_layers
+from window_framing import Framing
 
 WOOD = {k: v for k, v in behavior.WOOD.items() if k != 'default'}
 LAYOUTS = {
@@ -33,8 +35,69 @@ def poster(scene):
     return str(path if path.is_file() else scene.path)
 
 
-@lru_cache(maxsize=8)
+def _mirror_keys(clip):
+    """Replace changed curves so preview copies never write through to the timeline."""
+    keys = clip.get('keyframes', {})
+    changes = {}
+    for channel in ('x', 'focus_x', 'rotation', 'pan'):
+        if channel in keys:
+            origin = 1 if channel in ('x', 'focus_x') else 0
+            changes[channel] = [dict(point, value=origin-point['value']) for point in keys[channel]]
+    if changes:
+        clip['keyframes'] = {**keys, **changes}
+
+
+def _mirror_picture(clip):
+    _mirror_keys(clip)
+    framing = clip.get('framing')
+    if framing and 'angle' in framing:
+        clip['framing'] = dict(framing, angle=-framing['angle'])
+    # Built-in window mattes already follow the native plate. User-drawn
+    # panes and foreground outlines live in the displayed picture instead.
+    if panes := clip.get('window_panes'):
+        clip['window_panes'] = [[max(0, 1-x-w), y, w, h] for x,y,w,h in panes]
+    if masks := clip.get('foreground_masks'):
+        clip['foreground_masks'] = [dict(region) for region in masks]
+        for mask in clip['foreground_masks']:
+            for field in ('polygons', 'holes'):
+                if mask.get(field):
+                    mask[field] = [[[1-x, y] for x,y in ring] for ring in mask[field]]
+
+
+def _mirror_layer(item):
+    import flight
+    import nature
+    if 'x' in item:
+        item['x'] = 1-item['x']
+    for field in ('rotation', 'skew'):
+        if field in item:
+            item[field] = -item[field]
+    _mirror_keys(item)
+    if item.get('fire_fit'):
+        import fire_fit
+        item['fire_fit'] = fire_fit.mirrored(item['fire_fit'])
+    if route := item.get('animal_path'):
+        # Gait direction is already inferred from the path. Flipping the
+        # animal as well would make it walk backwards.
+        points = [[1-x, y, size] for x,y,size in route['points']]
+        item['animal_path'] = dict(route, points=points)
+    elif nature.placeable(item):
+        item['flip_subject'] = not item.get('flip_subject')
+    if flight.enabled(item):
+        direction = flight.settings(item)['direction']
+        if direction != 'either':
+            settings = item.get('flight')
+            item['flight'] = dict(settings if isinstance(settings, dict) else {},
+                                  direction='left' if direction=='right' else 'right')
+
+
 def _plate(path, width):
+    stat = Path(path).stat()
+    return _decoded_plate(path, width, stat.st_size, stat.st_mtime_ns, stat.st_ino)
+
+
+@lru_cache(maxsize=8)
+def _decoded_plate(path, width, size, mtime, inode):
     """Small clean plates for the bundled artwork, decoded away from Qt's UI thread."""
     reader = QImageReader(str(path))
     reader.setScaledSize(QSize(width, width*9//16))
@@ -229,7 +292,7 @@ class ScenePreview(ClipPreview):
 
     def draw_draft(self):
         base = self.draft_request
-        layers = self.project['clips'][1:]
+        layers = self.project['clips']
         wind = self.project['wind']
         spec = scenery.spec_for(base)
         data = scenery.settings(base)
@@ -245,7 +308,7 @@ class ScenePreview(ClipPreview):
                 renderer = scenery_native.Preview(_plate(spec.path, 576), spec.index, data['seed'], data['view'])
             image = renderer.frame(base.get('offset', 0), data['strength'], data['atmosphere'],
                                    data['mode'], data['weather'], data['intensity'],
-                                   data.get('aurora', 0), data.get('aurora_strength', .72))
+                                   data.get('aurora', 0), data.get('aurora_strength', .72), framing=data)
             if base.get('mirror'):
                 image = image.mirrored(True, False)
             return renderer, paint_layers(image, layers, wind=wind, base=base)
@@ -276,6 +339,15 @@ class SceneDialog(QDialog):
         self.starter = starter
         self.original = clip
         self.related = deepcopy(scenery.room_layers(clip, layers)) if clip else []
+        # The Layers editor passes only T1 to decorate(), but its original
+        # audio clips are part of the same undoable edit. Keep references
+        # to the associated beds for use only when the dialog is accepted.
+        tag = clip and clip.get('scene_id')
+        fires = {c['fire_id'] for c in self.related if c.get('fire_id')}
+        if tag:
+            fires.add(tag)
+        self.beds = [c for c in layers if c.get('bed') and c['track'].startswith('A') and
+                     (c.get('scene_id') == tag if c.get('scene_id') else c.get('fire_id') in fires)]
         self.playhead = 0
         self.wind = None
         self.hide_layers = False
@@ -292,7 +364,7 @@ class SceneDialog(QDialog):
                                    and c['start'] < clip['start'] + clip['duration']
                                    and c['start'] + c['duration'] > clip['start']]
         self.was_mirrored = bool(clip and clip.get('mirror'))
-        self.split = bool(clip and sum(1 for c in layers if c.get('scene_id') == clip.get('scene_id')
+        self.split = bool(tag and sum(1 for c in layers if c.get('scene_id') == tag
                                        and scenery.spec_for(c)) > 1)
         self.checked_photo = None
         self.photo_job = None
@@ -372,10 +444,27 @@ class SceneDialog(QDialog):
         columns.addWidget(right, 1)
         self.preview = ScenePreview()
         self.preview.screen.setMinimumSize(388, 220)
+        self.estate_preview_height = 180 if short else 220
         stack.addWidget(self.preview, 1)
+        self.framing = Framing()
+        self.framing.attach(self.preview.screen, travel=self.view_travel)
+        self.framing.changed.connect(self.update_preview)
+        stack.addWidget(self.framing)
         self.options, pad = style.box(False, 10 if compact or short else (16, 12, 16, 12), 9, 'panel')
         stack.addWidget(self.options)
-        grid = QGridLayout()
+        # Share the space under the preview on short screens.
+        self.bath_bar, tabs = style.box(True, gap=5)
+        self.tub_tab = style.button('Tub && water', self.show_fields, 'tab')
+        self.weather_tab = style.button('View && weather', self.show_fields, 'tab')
+        for tab in (self.tub_tab, self.weather_tab):
+            tab.setCheckable(True)
+            tab.setAutoExclusive(True)
+            tabs.addWidget(tab)
+        tabs.addStretch()
+        self.tub_name = style.label('', 'title')
+        tabs.addWidget(self.tub_name)
+        pad.addWidget(self.bath_bar)
+        self.grid = grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(14 if compact else 24)
         grid.setVerticalSpacing(5 if short else 8)
@@ -423,7 +512,7 @@ class SceneDialog(QDialog):
         if compact:
             self.rows['view'][1].setText('View')
         self.mirror = field('mirror', 'Layout', QCheckBox('Mirror room'), 1, 1)
-        if self.outside is not None:
+        if self.outside is not None and not scene.estate:
             # The fire is already placed. Reclaim its empty control cell
             # for Outside and leave more of the room visible on laptops.
             grid.addWidget(self.rows['view'][0], 0, 0)
@@ -437,10 +526,33 @@ class SceneDialog(QDialog):
         self.aurora.setToolTip('Add northern lights to the outside view. Dark skies show them best.')
         self.aurora_strength = percent('aurora_strength', 'Brightness', 3, 1)
         self.aurora_strength.setAccessibleName('Aurora brightness')
+        from aurora_ui import AuroraBuilder
+        self.aurora_builder = AuroraBuilder(self.aurora, compact=compact, wide=True)
+        self.aurora_builder.changed.connect(self.update_preview)
+        holder, line = style.box(True)
+        line.addWidget(self.aurora_builder)
+        self.rows['aurora_colors'] = holder, None, line
+        grid.addWidget(holder, 5, 0, 1, 2)
         self.primary = percent('primary', 'Motion', 4, 0)
         self.secondary = percent('secondary', 'Atmosphere', 4, 1)
+        self.steam_seconds = field('steam_seconds', 'Steam duration', style.spin(0, 43200, 0, 1, 2, ' s'), 4, 1)
+        self.steam_seconds.setSpecialValueText('Continuous')
+        self.steam_seconds.setToolTip('Enter a duration in seconds. Steam fades over the final quarter. '
+                                      'Set zero for continuous steam.')
+        self.steam_seconds.valueChanged.connect(self.update_preview)
         self.pattern = field('pattern', 'Lights', style.combo(list(scenery.PATTERNS)), 4, 1)
-        for field in (self.wood, self.decor, self.view, self.pattern, self.weather, self.aurora):
+        self.tub_finish = field('tub_finish', 'Tub finish', style.combo(scenery.TUB_FINISHES), 0, 0)
+        self.tub_finish.setToolTip('Tint the outside of the tub while keeping its original texture.')
+        self.water_tint = field('water_tint', 'Water tint', style.combo(scenery.WATER_TINTS), 0, 1)
+        self.reflection = percent('reflection', 'Reflection', 1, 1)
+        self.reflection.setToolTip('Adjust how strongly the live window view shimmers on the water.')
+        self.bubble_style = field('bubble_style', 'Bubble style', style.combo(scenery.BUBBLE_STYLES), 2, 0)
+        self.bubble_style.setToolTip('Choose a pattern, then set its amount with Bubbles.')
+        self.steam = percent('steam', 'Steam', 4, 0)
+        self.steam.setMaximum(150)
+        self.steam.setToolTip('Steam rises from this tub’s waterline. Use up to 150% for a denser mist.')
+        for field in (self.wood, self.decor, self.view, self.pattern, self.weather, self.aurora,
+                      self.tub_finish, self.water_tint, self.bubble_style):
             field.currentIndexChanged.connect(self.update_preview)
         self.mirror.toggled.connect(self.update_preview)
         foot, bar = style.box(True, gap=16)
@@ -455,6 +567,9 @@ class SceneDialog(QDialog):
         self.hint.setMinimumHeight(35)
         self.hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         bar.addWidget(self.hint, 1)
+        self.rug_button = style.button('Rugs && carpets…', self.edit_rug, 'ai', 'rug',
+                                       tip='Change the rug design, size and placement')
+        bar.addWidget(self.rug_button)
         bar.addWidget(style.button('Cancel', self.reject, 'flat'))
         editing = clip and not starter
         self.submit = style.button('Apply changes' if editing else 'Add scene', self.accept, 'accent',
@@ -484,7 +599,8 @@ class SceneDialog(QDialog):
             show = (group == 'All scenes' or group == scene.group
                     or group == 'All fireplaces' and scene.fireplace
                     or layout is not None and scene.fireplace and layout(scenery.HEARTHS[scene.key]))
-            title = (scene.name+' '+scene.group+(' fireplace' if scene.fireplace else '')).casefold()
+            title = ' '.join((scene.name, scene.group, scene.keywords, scene.tub,
+                              'fireplace' if scene.fireplace else '')).casefold()
             show = show and all(word in title for word in words)
             item = self.listing.item(i)
             item.setHidden(not show)
@@ -512,17 +628,36 @@ class SceneDialog(QDialog):
         self.heading.setText(self.starter['title'] if self.starter else scene.name)
         self.badge.setText('LAYERED' if self.starter else scene.group.upper())
         self.clip = deepcopy(self.original) if self.original else scene.clip()
+        self.rug_button.setVisible(rug.available(self.clip))
         data = scenery.settings(scene.clip() if reset else self.clip)
         self.seed = data['seed']
+        self.primary.setMaximum(150 if scene.kitchen else 100)
         self.primary.setValue(round(data['strength']*100))
         self.secondary.setValue(round(data['atmosphere']*100))
+        self.steam_seconds.setValue(data.get('steam_seconds', 0))
+        self.bath_bar.setVisible(bool(scene.tub))
+        # Pair ripples with reflection and bubble style with amount. The
+        # last row holds steam strength and duration in both types of room.
+        self.grid.addWidget(self.rows['primary'][0], 1 if scene.tub else 4, 0)
+        self.grid.addWidget(self.rows['secondary'][0], 2 if scene.tub else 4, 1)
+        self.preview.screen.setMinimumHeight(self.estate_preview_height if scene.estate else 220)
+        if scene.tub:
+            self.tub_name.setText(scene.tub)
+            self.tub_tab.setChecked(True)
+            self.tub_finish.setCurrentIndex(data['tub_finish'])
+            self.water_tint.setCurrentIndex(data['water_tint'])
+            self.bubble_style.setCurrentIndex(data['bubble_style'])
+            self.steam.setValue(round(data['steam']*100))
+            self.reflection.setValue(round(data['reflection']*100))
         self.intensity.setValue(round(data['intensity']*100))
         self.weather.setCurrentIndex(data['weather'])
         self.aurora.setCurrentIndex(data.get('aurora', 0))
+        self.aurora_builder.load(data.get('aurora', 0), data.get('aurora_colors'))
         self.aurora_strength.setValue(round(data.get('aurora_strength', 0)*100))
         self.pattern.setCurrentIndex(data['mode'])
         self.set_view(data['view'])
         self.mirror.setChecked(bool(self.clip.get('mirror')) and (not reset or self.split))
+        self.framing.load(data)
         self.decor.setCurrentIndex(0)
         if scene.fireplace:
             self.wood.setCurrentText(WOOD[scenery.HEARTHS[scene.key].wood])
@@ -533,24 +668,60 @@ class SceneDialog(QDialog):
         for k, title in [('primary', scene.primary), ('secondary', scene.secondary)]:
             self.rows[k][1].setText(title)
             getattr(self, k).setAccessibleName(title)
-        for key, visible in dict(wood=scene.fireplace and not self.original,
-                                 decor=scene.fireplace and (not self.original or self.clip.get('scene_id')),
-                                 mirror=scene.fireplace and not self.split, view=scene.windows,
-                                 aurora=scene.windows, aurora_strength=scene.windows,
-                                 primary=scene.primary, secondary=scene.secondary, pattern=scene.lights).items():
-            self.rows[key][0].setVisible(bool(visible))
+        self.show_fields()
+        self.updating = False
+        self.update_preview()
+
+    def show_fields(self):
+        scene = self.spec
+        bath = bool(scene.tub and self.tub_tab.isChecked())
+        if bath:
+            visible = {'tub_finish', 'water_tint', 'primary', 'reflection',
+                       'bubble_style', 'secondary', 'steam', 'steam_seconds'}
+        else:
+            visible = {'weather', 'intensity'}
+            if scene.windows:
+                visible.update(('view', 'aurora', 'aurora_strength', 'aurora_colors'))
+            if scene.fireplace:
+                if not self.original:
+                    visible.add('wood')
+                if not self.original or self.clip.get('scene_id'):
+                    visible.add('decor')
+            if not scene.tub:
+                if scene.primary:
+                    visible.add('primary')
+                if scene.secondary:
+                    visible.add('secondary')
+            if scene.lights:
+                visible.add('pattern')
+            if scene.kitchen:
+                visible.add('steam_seconds')
+            if (scene.estate or scene.fireplace) and not self.split:
+                visible.add('mirror')
+        # Hide outgoing rows first so the window never grows to fit both tabs.
+        for key in self.rows.keys() - visible:
+            self.rows[key][0].hide()
+        for key in visible:
+            self.rows[key][0].show()
         # Align controls within each column, including changing motion names.
         for column in self.field_columns:
             captions = [label for panel, label in column if not panel.isHidden() and not label.isHidden()]
             width = max((c.sizeHint().width() for c in captions), default=0)
             for caption in captions:
                 caption.setFixedWidth(width)
-        self.updating = False
-        self.update_preview()
 
     def shuffle(self):
         self.seed = (self.seed+random.randint(1, 65534)-1) % 65535 + 1
         self.update_preview()
+
+    def edit_rug(self):
+        from rug_ui import edit_rug
+        if self.preview.project:
+            self.preview._release()
+            value = edit_rug(self, self.preview.project, 0, 0)
+            if value is not None:
+                self.clip['rug'] = value
+            self.update_preview()
 
     def custom(self):
         path = QFileDialog.getOpenFileName(self, 'Choose a window view', '',
@@ -567,6 +738,15 @@ class SceneDialog(QDialog):
                 self.view.addItem(Path(path).name, path)
             self.view.setCurrentIndex(self.view.findData(path))
 
+    def view_travel(self, zoom):
+        # Drafts share a 576 × 324 raster. Convert displacement back to the
+        # displayed size, including a possible mirror of the entire room.
+        rect = self.preview.screen.picture_rect()
+        x, y = scenery_native.view_travel(self.spec.index, self.view.currentData(), 576, 324, zoom)
+        if self.mirror.isChecked():
+            x = -x
+        return x * rect.width()/576, y * rect.height()/324
+
     def update_preview(self):
         if self.updating:
             return
@@ -576,6 +756,24 @@ class SceneDialog(QDialog):
                     weather=self.weather.currentIndex(), intensity=self.intensity.value()/100,
                     aurora=self.aurora.currentIndex(), aurora_strength=self.aurora_strength.value()/100,
                     mode=self.pattern.currentIndex(), view=self.view.currentData(), seed=self.seed)
+        if self.aurora_builder.colors():
+            data['aurora_colors'] = self.aurora_builder.colors()
+        if self.spec.tub:
+            data.update(tub_finish=self.tub_finish.currentIndex(), water_tint=self.water_tint.currentIndex(),
+                        bubble_style=self.bubble_style.currentIndex(), steam=self.steam.value()/100,
+                        reflection=self.reflection.value()/100)
+        if self.spec.estate:
+            data['steam_seconds'] = self.steam_seconds.value()
+        replacement = self.spec.windows and data['view'] != 'original'
+        self.framing.setVisible(replacement)
+        self.framing.setEnabled(replacement)
+        self.framing.x.setToolTip('Positive values move the view left in a mirrored room.'
+                                  if self.mirror.isChecked()
+                                  else 'Positive values move the view right.')
+        self.preview.screen.setToolTip('Drag the view to reposition it. Scroll to zoom.' if replacement else
+                                       'Choose an outside view to move or resize it.' if self.spec.windows else '')
+        if replacement:
+            data.update(self.framing.settings())
         self.clip['animation'] = scenery.settings(dict(self.clip, animation=data))
         self.view.setToolTip(self.view.currentText())
         outside = scenery.BY_KEY.get(data['view'])
@@ -586,40 +784,54 @@ class SceneDialog(QDialog):
         self.room = None
         layers = [dict(c) for c in self.preview_layers]
         base = self.clip
-        if self.spec.fireplace:
+        if self.spec.fireplace or self.spec.estate and (self.mirror.isChecked() or 'mirror' in self.clip):
             self.clip['mirror'] = self.mirror.isChecked()
         if self.spec.fireplace and not self.original:
             self.room = scenery.fireplace_project(self.clip, list(WOOD)[self.wood.currentIndex()], self.decor_key)
             base, sound, *layers = self.room['clips']
             audio = 'Fire sound muted on A1' if sound['muted'] else sound['name']
             tip = f"{audio}  ·  {style.stamp(sound['duration'])}  ·  Edit the fire on T1."
-        elif self.spec.fireplace:
-            self.decorate(base, layers)
-            tip = 'Weather stays outside. Edit the fire and holiday layers on T1.'
+        elif self.original and (self.spec.fireplace or self.spec.estate):
+            base = dict(base)
+            self.decorate(base, layers, preview=True)
+            tip = ('Weather stays outside. Edit the fire and holiday layers on T1.' if self.spec.fireplace
+                   else 'Edit the water, steam or weather, then apply your changes.')
         else:
             tip = '16 s loop. Change motion and weather later in the Inspector.'
         if self.outside is not None:
             self.outside.sync(self.view)
-            tip = 'Select a view to preview it in the room. Apply changes to keep it.'
+            tip = ('Drag the preview to move the view. Scroll to zoom. Weather and aurora stay behind the glass.'
+                   if replacement else 'Choose a different outside view to move and resize it behind the glass.')
         if self.starter:
             tip = 'Silent preview. Add this scene to edit its layers, mix the ambience and choose a score.'
+        elif self.spec.estate and data['steam_seconds']:
+            tip = 'Steam fades over the last quarter of its duration.'
+        elif self.spec.tub:
+            tip = 'Set ripples, bubbles and steam to zero for a still bath.'
+        elif self.spec.kitchen:
+            tip = 'Set a duration in seconds to let the drink cool.'
         self.hint.setText(tip)
         self.submit.setEnabled(self.has_matches)
+        self.rug_button.setEnabled(self.has_matches)
         path = data['view']
         if self.photo_job and self.photo_job.path != path:
             self.photo_job.cancel = True
             self.photo_job = None
         if not self.spec.path.is_file() or not window_view.valid(path):
             self.submit.setEnabled(False)
+            self.rug_button.setEnabled(False)
             self.hint.setText('Missing or unreadable artwork. Choose another scene or window view.')
             self.preview.stop()
             return
         if path not in window_view.VIEWS and not self.valid_photo(path):
+            self.rug_button.setEnabled(False)
             return
-        dragging = any(s.isSliderDown() for s in (self.primary, self.secondary, self.intensity,
-                                                   self.aurora_strength))
-        draft = self.outside is not None and path != self.preview_view
-        self.preview_view = path
+        dragging = self.framing.dragging or any(s.isSliderDown() for s in (
+            self.primary, self.secondary, self.steam, self.reflection, self.intensity,
+            self.aurora_strength, self.framing.slider))
+        framing = (path, self.framing.settings())
+        draft = (self.outside is not None or replacement) and framing != self.preview_view
+        self.preview_view = framing
         self.preview.scene(base, [] if self.hide_layers else layers, dragging=dragging,
                            draft=draft, playhead=self.playhead, wind=self.wind)
 
@@ -652,15 +864,23 @@ class SceneDialog(QDialog):
             job.start(checked, lambda _: checked(None))
         return False
 
-    def decorate(self, clip, layers):
-        if self.spec.fireplace and clip.get('scene_id'):
-            if self.was_mirrored != bool(clip.get('mirror')):
-                import nature
-                for item in scenery.room_layers(clip, layers):
-                    item.update(x=1-item['x'], rotation=-item.get('rotation', 0),
-                                skew=-item.get('skew', 0))
-                    if nature.placeable(item):
-                        item['flip_subject'] = not item.get('flip_subject')
+    def decorate(self, clip, layers, *, preview=False):
+        if not (self.spec.fireplace or self.spec.estate):
+            return
+        tag = clip.get('scene_id')
+        if self.was_mirrored != bool(clip.get('mirror')):
+            _mirror_picture(clip)
+            for item in layers:
+                if tag and item['track']=='T1' and (item.get('outside_scene') or item.get('scene_id')) == tag:
+                    _mirror_layer(item)
+            if not preview:
+                self.was_mirrored = bool(clip.get('mirror'))
+                for bed in self.beds:
+                    _mirror_keys(bed)
+                    space = bed.get('spatial', {})
+                    if 'pan' in space:
+                        bed['spatial'] = dict(space, pan=-space['pan'])
+        if self.spec.fireplace and tag:
             scenery.set_decor(clip, layers, self.decor_key)
 
     def accept(self):

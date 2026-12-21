@@ -46,7 +46,7 @@ class Textiles(unittest.TestCase):
 
     def test_attached_geometry_and_cache(self):
         for kind in throws.SOFAS:
-            sofa = data.model(kind,0,0)
+            sofa = data.model(kind,0,0,throw='None')
             base = room_view.furniture(sofa,3)
             sofa.update(throw='Plain knit',throw_color='#e53abc')
             dressed = room_view.furniture(sofa,3)
@@ -186,6 +186,30 @@ class Gallery(unittest.TestCase):
         QTimer.singleShot(0,choose)
         editor.exec()
         self.assertEqual(opened,[room_ui.RoomBuilder])
+
+    def test_throw_placements_keep_textiles_and_round_trip(self):
+        room=data.default_room(False)
+        sofa=data.model('sofa',2,2,throw='Tartan',throw_color='#455974',throw_trim='#ffeeab')
+        imported=dict(sofa,kind='glb',path=str(Path(tempfile.gettempdir())/'couch.glb'),
+                      x=5,is_sofa=True,sofa_front='Left')
+        room['objects']=[sofa,imported]
+        editor=room_ui.RoomBuilder(clip=dict(room3d=room,duration=2))
+        self.addCleanup(editor.deleteLater)
+        before=deepcopy(editor.room)
+        for index in (0,1):
+            for drape in ('Left cascade','Right cascade','Back runner','Folded on seat','Loose on seat'):
+                with self.subTest(index=index,drape=drape):
+                    editor.select(index)
+                    menu=next(w for w in editor.scroll.widget().findChildren(QComboBox)
+                              if w.accessibleName()=='Drape')
+                    self.assertEqual(menu.currentText(),'Over back')
+                    row=menu.findText(drape)
+                    self.assertGreaterEqual(row,0)
+                    menu.activated.emit(row)
+                    saved=data.editable(json.loads(json.dumps(editor.room)))
+                    self.assertEqual(saved['objects'][index],dict(before['objects'][index],drape=drape))
+                    editor.undo()
+                    self.assertEqual(editor.room,before)
 
     def test_decoration_controls_and_undo(self):
         d=room_ui.RoomBuilder()

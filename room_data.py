@@ -7,14 +7,17 @@ from pathlib import Path
 import re
 import struct
 
+import room_mantels
 from room_models import MODELS, SHELVES, DECOR, FABRICS, UPHOLSTERED
 from room_holidays import ELEVATIONS
 import room_pillows
 import room_throws
+import room_sofas
 from room_shelving import ARRANGEMENTS
 import room_arrange
 import room_balconies
 import room_curves
+import room_rugs
 import room_stairs
 import room_life
 import room_sky
@@ -48,12 +51,18 @@ def weather_field(room):
     return room.get('weather') in WEATHER_FIELDS and room.get('intensity',.6)>0
 
 
+def weather_animated(room):
+    """Petals, leaves and fireflies move unless the user switched motion off."""
+    return room.get('weather_loop', True)
+
+
 def outdoor_plate(room):
-    return bool(room_sky.preset(room) or weather_field(room) or room.get('garden'))
+    return bool(room_sky.preset(room) or weather_field(room) or room.get('garden')
+                or room_sky.framed(room['cameras'][room['active']]))
 
 
 def outdoor_motion(room):
-    return (room_sky.moving(room) or (weather_field(room) and room.get('weather_loop',False))
+    return (room_sky.moving(room) or (weather_field(room) and weather_animated(room))
             or any(obj['state'] != 'still' for obj in room.get('garden', ())))
 
 
@@ -161,6 +170,9 @@ def check_openings(room):
 
 def model(kind, x, y, angle=0, **options):
     name, _, w, d, h, color = MODELS[kind]
+    if kind=='fireplace' and options.get('hearth_style') in room_mantels.STYLES:
+        name = options['hearth_style']
+        color = room_mantels.STYLES[name][0]
     z = {'window': .65, 'art': 1.25, 'mirror': 1.15, **ELEVATIONS}.get(kind, 0.)
     if kind in room_balconies.MODELS:
         z = (3.24 if kind=='balcony_twin' else room_stairs.RISE)-room_balconies.DECK
@@ -168,6 +180,9 @@ def model(kind, x, y, angle=0, **options):
                color=color, angle=angle, wall=-1, power=1.)
     if kind in room_life.MODELS:
         obj.update(room_life.options(kind))
+    if kind in room_sofas.MODELS:
+        obj.update(room_sofas.THROWS.get(kind, {}))
+        obj['textile'] = room_sofas.TEXTILES[kind]
     obj.update(options)
     return obj
 
@@ -189,7 +204,7 @@ def default_room(furnished=True):
             model('fireplace', 3.72, 5.21),
             model('art', 3.72, 5.565, z=1.62, w=1.38, h=.92),
             model('shelf', 5.93, 5.38, w=1.57, h=2.62),
-            model('rug', 3.75, 3.1, w=3.58, d=2.58),
+            model('rug', 3.46, 3.07, w=2.86, d=2.58),
             model('sofa', 5.55, 3.08, -90),
             model('chair', 2.05, 3.4, 62, color='#916349'),
             model('table', 3.85, 3., -8, z=.018),
@@ -334,6 +349,16 @@ def validate(room, files=False):
                         color(obj[key])
             if kind in room_pillows.SEATS and obj.get('pillows','Original') not in room_throws.OPTIONS['pillows'][1]:
                 raise ValueError('Invalid pillow arrangement.')
+            if kind=='fireplace':
+                for key in room_mantels.TINTS:
+                    if key in obj:
+                        color(obj[key])
+            if kind=='rug' and 'rug_trim' in obj:
+                color(obj['rug_trim'])
+            if 'rug_outline' in obj:
+                if kind!='rug':
+                    raise ValueError('Only rugs have a rug outline.')
+                room_rugs.validate_outline(obj['rug_outline'])
             if kind == 'pillow':
                 if obj.get('pillow_style','Square') not in room_pillows.CUTS or obj.get('pattern','Solid') not in room_pillows.PATTERNS:
                     raise ValueError('Unknown pillow shape or pattern.')
@@ -410,6 +435,9 @@ def validate(room, files=False):
             for key in ('z','tz'):
                 number(cam[key], 0, 40)
             number(cam['lens'], 10, 180)
+            for key,bounds in room_sky.FRAMING.items():
+                if key in cam:
+                    number(cam[key], *bounds)
             if cam.get('aperture',0) not in (0,1.4,2,2.8,4,5.6,8,11,16):
                 raise ValueError('Unknown camera aperture.')
             if math.hypot(cam['x']-cam['tx'], cam['y']-cam['ty']) < .05:

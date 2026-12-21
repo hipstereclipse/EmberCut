@@ -1,5 +1,6 @@
 #pragma once
 #include "frame.hpp"
+#include "motion.hpp"
 #include "meteor.hpp"
 #include "sky_lantern.hpp"
 #include "saucer.hpp"
@@ -11,19 +12,30 @@ struct Visit {
     double on, off;
 };
 
-struct Flight {
+struct Flight : animation::Transform {
     double zero, start, length, phase, span, fade, offset, speed, soften;
     int kind, motion, direction, seed;
     float travel, detail, x, y, width, angle, opacity, waterline;
     std::vector<Visit> events;
-
+    // A drawn path, sampled on visit progress (0 to 1): x, y and a size factor.
+    animation::Transform route;
     bool read(std::istream& in) {
         events.clear();
+        for (auto& curve:curves) curve.clear();
+        for (auto& curve:route.curves) curve.clear();
         if (!(in >> zero >> kind >> motion >> direction >> travel >> detail >> seed >> soften
                  >> x >> y >> width >> angle >> opacity >> start >> length >> phase >> span
                  >> fade >> offset >> speed >> waterline)) return false;
         Visit event;
-        while (in >> event.index >> event.on >> event.off) events.push_back(event);
+        while (in >> event.index >> event.on >> event.off) {
+            if (event.index>=0) {
+                events.push_back(event);
+            } else if (event.index<=-11 && event.index>=-13) {
+                if (!route.append(event.index+10,event.on,event.off,in)) return false;
+            } else {
+                if (!append(event.index,event.on,event.off,in)) return false;
+            }
+        }
         return !events.empty() && width>0 && width<=2;
     }
 
@@ -83,12 +95,12 @@ struct Flight {
         float u=age/duration;
         f.t=std::max(0.,offset+(elapsed-event->on)*speed);
         f.seed=1+(seed-1+uint32_t(event->index)*7919u)%65535;
-        f.opacity=opacity;
+        f.opacity=opacity*sample(4,t,1);
         if (fade>0) f.opacity*=std::clamp(std::min(t,span-t)/fade,0.,1.);
         if (soften>0) f.opacity*=smooth(std::min(age,duration-age)/std::min(soften,duration*.5));
-        f.origin={x*f.w,y*f.h};
-        f.size=width*f.w;
-        f.angle=angle;
+        f.origin={sample(0,t,x)*f.w,sample(1,t,y)*f.h};
+        f.size=width*f.w*sample(2,t,1);
+        f.angle=sample(3,t,angle);
         int sign=direction ? direction : ((uint32_t(f.seed)*2654435761u)>>31 ? -1:1);
         // A slight change of altitude between visits keeps an object near
         // the placed anchor while making repeated passes feel less mechanical.
@@ -97,7 +109,33 @@ struct Flight {
         f.origin.y+=lift*f.h;
         float distance=travel*f.w;
         float strength=detail;
-        if (kind==0) {
+        if (!route.curves[0].empty()) {
+            // Follow the drawn path once per visit. Keep each object's own
+            // character: the saucer bobs and banks, the meteor's head leads,
+            // the lantern sways.
+            double a=std::clamp(double(u),0.,1.), e=1e-3;
+            double a0=std::max(0.,a-e), a1=std::min(1.,a+e);
+            f.origin={route.sample(0,a,x)*f.w, route.sample(1,a,y)*f.h+lift*f.h};
+            f.size=width*f.w*route.sample(2,a,1);
+            float per=float(duration*(a1-a0));
+            float vx=per>0 ? (route.sample(0,a1,x)-route.sample(0,a0,x))*f.w/per : 0;
+            float vy=per>0 ? (route.sample(1,a1,y)-route.sample(1,a0,y))*f.h/per : 0;
+            if (std::abs(vx)>1e-3f*f.w) sign=vx>0 ? 1:-1;
+            float pace=std::hypot(vx,vy)/std::max(1.f,f.size);
+            if (kind==0) {
+                f.angle-=.13f*std::tanh(vx/std::max(1.f,2.5f*f.size));
+                // The searchlight comes on where the saucer slows down.
+                strength*=1/(1+disc::sq(pace/2.2f));
+                f.origin.y+=f.size*(.029f*std::sin(2.13*s)+.021f*std::sin(.91*s));
+                f.angle+=.023f*std::sin(1.08*s);
+            } else if (kind==1) {
+                f.angle=angle+std::atan2(vy,std::abs(vx)+1e-6f);
+            } else {
+                f.origin.x+=f.size*.084f*std::sin(s*1.05);
+                f.origin.y+=f.size*.062f*std::sin(s*1.44);
+                f.angle+=.089f*std::sin(1.3*s)+.03f*std::sin(2.7*s)-sign*.046f;
+            }
+        } else if (kind==0) {
             float path=u-.5f;
             if (motion==0) {
                 path=.091f*std::sin(.75*s)+.019f*std::sin(1.41*s);

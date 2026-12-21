@@ -124,48 +124,92 @@ def _firewood(shape, w, d, h, draft):
 
 
 def _bough(w, d, h, draft):
-    """Local Z runs down the branch, Y spreads sideways, -X points up.
+    """An arched fir branch. Local Z runs outward, X down and Y sideways.
 
-    Overlapping sprays break up the whorls. Each twig has a downturned
-    shoulder, an upswept tip and two irregular combs of needles.
+    The needles are attached to curved axes, pitched towards the tip and
+    combed into two ranks, with a shorter brush on top. In the planner each
+    wider blade represents a cluster. Cycles resolves the individual leaves.
     """
+    from math import hypot
     rng = Random(round(h*10000))
+    growth = Random(round(h*10000)+1).uniform
+    uniform = rng.uniform
     verts, faces = [], []
 
-    def spray(base, side, span, length, lift):
-        count = 8 if draft else 25
-        scale = min(1., h/.36)
-        spread = (.044 if draft else .031)*scale
-        for j in range(count+1):
-            t = j/count
-            x = w*(.14*sin((base+length*t)*3.7)-lift*t*t)
-            y = d*(side*span*t*(1.3-.3*t))
-            z = h*(base-.5+t*length)
+    def twig(root, tip, arch, radius, main=False):
+        x, y, z = root
+        dx, dy, dz = (end-start for start,end in zip(root,tip))
+        length = hypot(dx,dy,dz)
+        # Side vector perpendicular to the twig in the YZ plane.
+        u, v = dz/hypot(dy,dz), -dy/hypot(dy,dz)
+
+        def axis(t):
+            return x+dx*t+arch*t*(1-t), y+dy*t, z+dz*t
+
+        steps = 4 if draft else 6
+        for j in range(steps+1):
+            t = j/steps
+            a,b,c = axis(t)
+            r = radius*(1-.83*t)
             k = len(verts)
-            width = spread*(1-.83*t)
-            verts.extend(((x,y-width,z),(x-width*.26,y,z),(x,y+width,z)))
-            if j:
-                for a in (k,k+1):
-                    faces.append((last+a-k,last+a-k+1,a+1,a))
-            last = k
-            if j == count:
-                continue
-            for s in (-1,1):
-                reach = spread*rng.uniform(1.15,1.93)*(1-.38*t)
-                rise = rng.uniform(-.42,.71)*reach
-                b = len(verts)
-                dz = h*length/count
-                v = y+reach*s
-                verts.extend(((x,y,z),(x,y,z+dz),(x-rise,v,z+reach+dz*.39),
-                              (x-rise,v,z+reach)))
-                faces.append((b,b+1,b+2,b+3))
-    spray(0,0,0,1,.17)
-    for pair in range(5):
-        for s in (-1,1):
-            start = .21+.137*pair + rng.uniform(-.047,.047)
-            spray(start,s,(.49-.052*pair)*rng.uniform(.85,1.15),
-                  min(1-start,.36-.021*pair),rng.uniform(.1,.41))
-    return verts,faces,[False]*len(faces)
+            if draft:
+                # A darker central band under the groups of needles.
+                r = (.012 if not main else .018)*(1-.91*t)
+                verts.extend(((a,b-r*u,c-r*v),(a-.38*r,b+r*u,c+r*v)))
+                if j:
+                    faces.append((k-2,k-1,k+1,k))
+            else:
+                verts.extend(((a+r,b,c),(a,b+r*u,c+r*v),(a-r,b,c),(a,b-r*u,c-r*v)))
+                if j:
+                    for i in range(4):
+                        l = k+(i+1)%4
+                        faces.append((k+i-4,l-4,l,k+i))
+        count = (max(6,round(length*39)) if draft else max(22,round(length*337)))
+        for j in range(count):
+            t = (j+uniform(.05,.95))/count
+            a,b,c = axis(t)
+            # Vary the cant and combine a lateral fan with upright shoots.
+            side = -1 if j%2 else 1
+            angle = uniform(-.19,.8) if j%5 else uniform(.87,1.64)
+            lateral = cos(angle)*side
+            up = sin(angle)
+            reach = min(.037,h*.17)*uniform(.66,1.15)*(.96-.25*t)
+            width = uniform(.00108,.00185)
+            if draft:
+                width,reach = .013,reach*1.56
+            lean = .58+.53*t*t
+            rx,ry,rz = -up+lean*dx/length,lateral*u+lean*dy/length,lateral*v+lean*dz/length
+            k = len(verts)
+            # A backward tangent keeps taper and camber coherent around the
+            # whole brush. Each strip has a shallow upsweep towards its point.
+            for s, scale in (((0,1), (1,.11)) if draft else ((0,.79),(.57,1),(1,.21))):
+                vx = a+reach*s*(rx-.10*s)
+                vy = b+reach*s*ry
+                vz = c+reach*s*rz
+                r = width*scale/length
+                verts.extend(((vx-r*dx,vy-r*dy,vz-r*dz),(vx+r*dx,vy+r*dy,vz+r*dz)))
+                if s:
+                    faces.append((k,k+1,k+3,k+2))
+                    k += 2
+        return axis
+
+    spine = twig((0,0,-h*.5),(0,0,h*.5),.57*w,.014*h,True)
+    pairs = min(9,3+round(9*h))
+    for i in range(pairs):
+        for side in (-1,1):
+            t = .10+.78*(i+growth(-.28,.28))/pairs
+            x,y,z = spine(t)
+            rise = w*growth(-.31,.35)
+            width = d*side*growth(.39,.57)*(1-.66*t)
+            reach = min((1-t)*h*.89,h*growth(.24,.44)*(1-.36*t))
+            fork = twig((x,y,z),(x+rise,y+width,z+reach),.28*w,.005*h)
+            if i%2 == 0 or not draft:
+                # Radial shoots grow into the gaps above and below the fan.
+                for s in ((-1,1) if not draft and h>.32 else (-1,)):
+                    p,q,r = fork(uniform(.28,.57))
+                    twig((p,q,r),(p+s*w*uniform(.11,.36),q+width*.3,
+                                    r+.64*reach),.11*w,.0026*h)
+    return verts,faces,[not draft]*len(faces)
 
 
 def _petal(w,d,h,draft,leaf):

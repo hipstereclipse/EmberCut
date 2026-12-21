@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QScrollArea,
                                QSizePolicy, QSlider, QVBoxLayout)
 
 import engine
+import fire_fit
 import firelight
 import player
 import style
@@ -392,9 +393,10 @@ class FirelightDialog(QDialog):
         image = self.frame
         if self.zoom.isChecked():
             w, h = image.width(), image.height()
-            extent = min(w, h, max(96, int(w*self.clip.get('w', .25)*(1.75 if self.candle else .78))))
-            x = max(0, min(w-extent, round(w*self.clip['x']-extent/2)))
-            y = max(0, min(h-extent, round(h*self.clip['y']-extent/2)))
+            clip = fire_fit.placed(self.clip, w/h) if self.clip.get('fire_fit') and h else self.clip
+            extent = min(w, h, max(96, int(w*clip.get('w', .25)*(1.75 if self.candle else .78))))
+            x = max(0, min(w-extent, round(w*clip['x']-extent/2)))
+            y = max(0, min(h-extent, round(h*clip['y']-extent/2)))
             image = image.copy(x, y, extent, extent)
         self.monitor.draw(image)
 

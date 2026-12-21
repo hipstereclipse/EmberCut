@@ -25,7 +25,7 @@ def module():
     """Build only from the shipped sources and install atomically in the cache."""
     if media_runtime.WINDOWS:
         return media_runtime.plugin_folder(MODULE)
-    sources = ['scenery.cpp', 'frame.hpp', 'scenes.hpp', 'scintillation.hpp',
+    sources = ['scenery.cpp', 'frame.hpp', 'scenes.hpp', 'estate.hpp', 'scintillation.hpp',
                'canopy.hpp', 'weather_scene.hpp', 'panes.hpp', 'glazing.hpp', 'window_aurora.hpp']
     digest = hashlib.sha256(b''.join((ROOT / f).read_bytes() for f in sources)).hexdigest()[:16]
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
@@ -60,7 +60,36 @@ def _window_size(index, w, h):
     return tuple(size)
 
 
-def _exterior(index, view, w, h):
+def view_travel(index, view, w, h, zoom):
+    """Return pan distances in full-scene pixels without decoding a frame."""
+    if view == 'original':
+        return 0., 0.
+    if __package__:
+        from . import scenery, window_view
+    else:
+        import scenery, window_view
+    if index not in scenery.WINDOW_IDS:
+        return 0., 0.
+    if _library.cache_info().currsize:
+        size = _window_size(index, w, h)
+    else:
+        # The first preview may still be compiling. Use its precalculated
+        # pick mask rather than blocking a pointer event on a compiler.
+        import numpy as np
+        from window_pick import _mask
+        key = next(s.key for s in scenery.SCENES if s.index == index)
+        glass = np.unpackbits(np.frombuffer(_mask(key), np.uint8)).reshape(180, 320)
+        y, x = np.nonzero(glass)
+        size = round((np.ptp(x)+1)*w/320)+2, round((np.ptp(y)+1)*h/180)+2
+    return window_view.travel(view, *size, zoom)
+
+
+def _framing(settings):
+    return (float(settings.get('view_zoom', 1.)), float(settings.get('view_x', 0.)),
+            float(settings.get('view_y', 0.)))
+
+
+def _exterior(index, view, w, h, framing):
     if view == 'original':
         return None
     if __package__:
@@ -69,15 +98,34 @@ def _exterior(index, view, w, h):
         import scenery, window_view
     if index not in scenery.WINDOW_IDS:
         return None
-    return window_view.exterior(view, *_window_size(index, w, h))
+    return window_view.exterior(view, *_window_size(index, w, h), framing)
 
 
-def filter_expression(index, settings, offset, speed, directory=None, clip_index=0, sw=1920, sh=1080):
+def _estate(settings):
+    # Identical order in the Qt preview and the frei0r parameter stream.
+    return (int(settings.get('tub_finish', 0)), int(settings.get('water_tint', 0)),
+            int(settings.get('bubble_style', 0)), float(settings.get('steam', 0)),
+            float(settings.get('reflection', 0)), float(settings.get('steam_seconds', 0)))
+
+
+def _palette(settings):
+    """Thirty numbers for a built aurora, or None for off and the original three."""
+    if __package__:
+        from . import aurora_palette
+    else:
+        import aurora_palette
+    aurora = int(settings.get('aurora', 0) or 0)
+    return aurora_palette.native(aurora, settings.get('aurora_colors')) if aurora else None
+
+
+def filter_expression(index, settings, offset, speed, directory=None, clip_index=0, sw=1920, sh=1080,
+                      weather_cue=()):
     """Encode only numbers. Never pass user strings or file paths to frei0r."""
     values = (int(index), int(settings['seed']), float(settings['strength']),
               float(settings['atmosphere']), int(settings['mode']), int(settings['weather']),
               float(settings['intensity']), float(offset), float(speed))
-    outside = _exterior(index, settings.get('view', 'original'), sw, sh)
+    framing = _framing(settings)
+    outside = _exterior(index, settings.get('view', 'original'), sw, sh, framing)
     slot = -1
     if outside:
         image, motion, strength, atmosphere = outside
@@ -87,6 +135,22 @@ def filter_expression(index, settings, offset, speed, directory=None, clip_index
             stream.write(header.encode('ascii'))
             stream.write(image.constBits())
     values += (slot, int(settings.get('aurora', 0)), float(settings.get('aurora_strength', .72)))
+    palette = _palette(settings)
+    estate = 'tub_finish' in settings or settings.get('steam_seconds')
+    if (outside and motion) or weather_cue or estate or palette:
+        values += framing
+    if weather_cue:
+        values += tuple(int(v) if i in (2, 4) else float(v) for i, v in enumerate(weather_cue))
+    elif estate or palette:
+        # Keep the seven weather automation slots ahead of the bath controls.
+        values += (0,) * 7
+    if estate:
+        values += _estate(settings)
+    elif palette:
+        # Neutral bath controls and no cooling ahead of the aurora palette.
+        values += (0,) * 6
+    if palette:
+        values += palette
     return f"frei0r=filter_name={MODULE}:filter_params=" + '_'.join(map(str, values))
 
 
@@ -102,7 +166,10 @@ def _library():
     lib.scene_destroy.argtypes = [ptr]
     lib.scene_destroy.restype = None
     lib.scene_frame.argtypes = [ptr, ptr, ptr, ctypes.c_double, ctypes.c_float, ctypes.c_float,
-                               integer, integer, ctypes.c_float, integer, ctypes.c_float]
+                               integer, integer, ctypes.c_float, integer, ctypes.c_float,
+                               ctypes.c_float, ctypes.c_float, ctypes.c_float,
+                               integer, integer, integer, ctypes.c_float, ctypes.c_float, ctypes.c_double,
+                               ctypes.POINTER(ctypes.c_float)]
     lib.scene_frame.restype = integer
     return lib
 
@@ -121,22 +188,42 @@ class Preview:
         if self._source.bytesPerLine() != image.width() * 4:
             self._source = self._source.copy()
         self._lib = _library()
-        outside = _exterior(index, view, image.width(), image.height())
+        self.index, self.seed, self.view = index, seed, view
+        self._ptr = self._crop = None
+
+    def _prepare(self, framing):
+        # Animated sources retain their original coordinates between drags.
+        # A changed static crop is resampled once from the full photo.
+        if self._ptr and (self._crop is None or self._crop == framing):
+            return
+        image = self._source
+        outside = _exterior(self.index, self.view, image.width(), image.height(), framing)
         args = (None, 0, 0, 0, 0., 0.)
         if outside:
             plate, motion, strength, atmosphere = outside
             args = (_pixels(plate), plate.width(), plate.height(), motion, strength, atmosphere)
-        self._ptr = self._lib.scene_create(_pixels(self._source), image.width(), image.height(),
-                                           index, seed, *args)
-        if not self._ptr:
+        ptr = self._lib.scene_create(_pixels(image), image.width(), image.height(),
+                                     self.index, self.seed, *args)
+        if not ptr:
             raise RuntimeError('Could not prepare the scene preview.')
-        weakref.finalize(self, self._lib.scene_destroy, self._ptr)
+        if self._ptr:
+            self._release()
+        self._ptr = ptr
+        self._release = weakref.finalize(self, self._lib.scene_destroy, ptr)
+        self._crop = framing if outside and not motion else None
 
-    def frame(self, t, strength, atmosphere, mode, weather=0, intensity=0., aurora=0, aurora_strength=.72):
+    def frame(self, t, strength, atmosphere, mode, weather=0, intensity=0., aurora=0, aurora_strength=.72,
+              *, framing=None):
         from PySide6.QtGui import QImage
+        placement = _framing(framing or {})
+        self._prepare(placement)
         output = QImage(self._source.size(), QImage.Format_RGBA8888)
+        # The settings passed as framing also carry a custom aurora palette.
+        palette = _palette(dict(framing or {}, aurora=aurora)) if aurora else None
+        colors = (ctypes.c_float * len(palette))(*palette) if palette else None
         if output.isNull() or not self._lib.scene_frame(self._ptr, _pixels(self._source),
                                                        _pixels(output), t, strength, atmosphere,
-                                                       mode, weather, intensity, aurora, aurora_strength):
+                                                       mode, weather, intensity, aurora, aurora_strength,
+                                                       *placement, *_estate(framing or {}), colors):
             raise RuntimeError('Could not draw the scene preview.')
         return output

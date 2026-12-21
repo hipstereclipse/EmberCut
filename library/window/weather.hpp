@@ -184,8 +184,9 @@ struct Atmosphere{
             }
         }
     }
-    void compose(const Buffer& room,const Buffer& outside,Buffer& frame,float t,int aurora,float brightness){
-        northern::Aurora sky(aurora,brightness,73,t);
+    void compose(const Buffer& room,const Buffer& outside,Buffer& frame,float t,int aurora,float brightness,
+                 const float* colors=nullptr){
+        northern::Aurora sky(aurora,brightness,73,t,colors);
         if(original&&amount==0&&!sky.active())return;
         if(sky.active())sky.mask(original?room.data()+g.top*W+g.left:outside.data(),
                                  original?W:g.w,g.w,g.h);

@@ -14,7 +14,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 RELEASES = 'https://github.com/hipstereclipse/EmberCut/releases/download'
-DEFAULT = ('rooms', 'motion', 'acoustic')
+DEFAULT = ('rooms', 'motion', 'acoustic', 'interiors')
 
 
 def verify(source, expected, name, output=None, progress=False):
@@ -113,7 +113,7 @@ def refresh_proxies(names):
 
 
 def main(argv=None, *, cache=None):
-    parser = argparse.ArgumentParser(description='Install the room, motion and acoustic packs for Embercut.')
+    parser = argparse.ArgumentParser(description='Install the room, motion, acoustic and interiors packs for Embercut.')
     parser.add_argument('--all', action='store_true', help='include every optional media pack')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--check', action='store_true', help='verify installed files without changes or downloads')

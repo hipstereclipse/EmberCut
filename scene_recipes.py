@@ -5,10 +5,13 @@ programs, linked layers and sound beds are resolved afresh on selection.
 """
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 from uuid import uuid4
 
 import scenery
+import starter_details
+import scene_motion
+import scene_estates
 import util
 from starters import Starter
 
@@ -69,10 +72,69 @@ class SceneMix:
     lights: str = 'Twinkle'
     brightness: float = 0.
     slug: str = ''
+    estate: tuple[tuple[str, float], ...] = ()
+    staging: Callable[[dict, list, list], None] | None = None
 
 
 # The stock fire recordings are about -22 LUFS. The outdoor beds sit near
 # -24 LUFS. Leave room for the music queue on A3 and keep small details low.
+# The first three fires start fully alight. The last two catch on camera.
+SLOW_BURNS = (
+    SceneMix('dungeon', 'Last watch at the sea gate',
+             'A storm breaks on the rocks as the birch logs collapse into red coals.',
+             'original', 'Storm', .66, Fire('birch', .61, BLAZE),
+             (('long-beach', .37), ('beyond-the-thunder', .31)),
+             (Piece('light-033', 555, 328, 48, .51),)),
+    SceneMix('fjordlodge', 'Aurora at the lodge',
+             'An ice-blue aurora glides across the fjord as the pine fire settles.',
+             'fjord', 'Clear', 0, Fire('pine', .5, WIDE),
+             (('wind/pines-under-snow', .34), ('sheltered-bay', .19)),
+             aurora='Ice blue', aurora_strength=.74, brightness=-.07),
+    SceneMix('keep', 'After the banquet',
+             'Two tapers flicker in a draft as the oak fire burns down and snow covers the hills.',
+             'original', 'Snow', .61, Fire('oak', .46, READ),
+             (('wind/through-the-shutters', .36), ('soundscapes/night-watch', .19)),
+             (Piece('light-012', 361, 247, 16, .63), Piece('light-012', 385, 247, 12, .65))),
+    SceneMix('hacienda', 'Cedar at sundown',
+             'Cedar catches in the tiled fireplace. Crickets start up on the desert terrace.',
+             'original', 'Clear', 0, Fire('cedar', .5, READ),
+             (('orchard-at-dusk', .44), ('wind/the-open-moor', .18))),
+    SceneMix('longhall', 'The highland vigil',
+             'The first flames rise above the hickory as mist rolls over the moor.',
+             'highlands', 'Fog', .71, Fire('hickory', .56, WIDE),
+             (('wind/the-open-moor', .45), ('wind/eaves-at-midnight', .17)),
+             (Piece('light-030', 104, 284, 35, .6), Piece('light-030', 538, 284, 35, .6))),
+)
+
+# Each camera move returns to the opening frame. Light and sound have their
+# own curves on the clips so appending a scene never changes the rest of the cut.
+CHANGING_LIGHT = (
+    SceneMix('dunes', 'First light on the dunes',
+             'The camera follows the curve of a dune as a gust lifts sand into the sunrise.',
+             'original', 'Clear', 0, None, (('wind/the-open-moor', .55), ('above-the-clouds', .31)),
+             strength=.73, atmosphere=.65),
+    SceneMix('midtown', 'Last train uptown',
+             'A train passes below the lights of Manhattan. Snow drifts across the skyline.',
+             'original', 'Snow', .36, None, (('traffic-below', .45), ('late-train-home', .36)),
+             strength=.92),
+    SceneMix('bellagio', 'Across the lake',
+             'Sunlight glitters on Lake Como as the camera draws close to the bell tower.',
+             'original', 'Clear', 0, None, (('sheltered-bay', .68), ('across-the-harbor', .35)),
+             strength=.68, atmosphere=.77),
+    SceneMix('citadel', 'Mist below the castle',
+             'The forest darkens as a bank of fog creeps between the hills.',
+             'original', 'Fog', .23, None, (('beneath-the-canopy', .43), ('wind/path-on-the-ridge', .54)),
+             strength=.95),
+    SceneMix('montmartre', 'Rain over Paris',
+             'A shower sweeps across the zinc roofs. The last light catches on the tower.',
+             'original', 'Rain', .6, None, (('a-tin-roof-in-spring', .58), ('traffic-below', .25)),
+             strength=.83),
+    SceneMix('bulbs', 'Lights on the bough',
+             'A chase of colored bulbs and a gentle camera move along the needles of a fir.',
+             'original', 'Clear', 0, None, (('wind/pines-under-snow', .38), ('wind/snowdrift', .18)),
+             strength=.87, lights='Chase'),
+)
+
 READING = (
     SceneMix('study', 'Snowbound with a book',
              'A ticking clock and a low cherry fire keep time with the turning pages.',
@@ -372,14 +434,76 @@ NATURE = (
 )
 
 
+IN_MOTION = (
+    SceneMix('adobe', 'Signal over Santa Fe',
+             'A blue UFO pauses to scan the mesa. Listen for a low hum moving past the window.',
+             'original', 'Clear', 0, Fire('pine', .44, BANKED),
+             (('wind/the-open-moor', .36), ('distant-beacon', .49)),
+             (Piece('ufo', 483, 120, 86, outside=True),),
+             slug='afterglow', staging=scene_motion.afterglow),
+    SceneMix('solstice', 'Crossing the clearing',
+             'A doe walks behind the Christmas tree and returns through the snow in front of it.',
+             'original', 'Snow', .29, None,
+             (('wind/pines-under-snow', .49), ('wind/snowdrift', .37)),
+             (Piece('wildlife-deer', 168, 283, 147, .69, outside=True),),
+             strength=.76, lights='Waves', slug='midwinter', staging=scene_motion.midwinter),
+    SceneMix('musicroom', 'Paris by lantern light',
+             'Paper lanterns rise beyond the grand piano as night falls over the Seine.',
+             'original', 'Clear', 0, Fire('cherry', .42, WIDE),
+             (('traffic-below', .32), ('wind/through-the-shutters', .17)),
+             (Piece('sky-lantern', 244, 146, 13, outside=True),
+              Piece('sky-lantern', 364, 115, 18, outside=True),
+              Piece('sky-lantern', 282, 123, 24, outside=True)),
+             slug='gala', staging=scene_motion.gala),
+    SceneMix('garden', 'Two on the water',
+             'Two mallards swim past the mossy stones below a Kyoto teahouse.',
+             'original', 'Clear', 0, None,
+             (('marsh-at-daybreak', .51), ('river-stones', .4)),
+             (Piece('wildlife-mallard', 407, 232, 72, .75, outside=True),
+              Piece('wildlife-mallard', 332, 289, 107, .82, outside=True)),
+             strength=.41, slug='maplepond', staging=scene_motion.maplepond),
+    SceneMix('arches', 'Stars through sandstone',
+             'Meteors disappear behind a desert arch and flash through its opening.',
+             'original', 'Clear', 0, None,
+             (('wind/the-open-moor', .45), ('orchard-at-dusk', .36)),
+             (Piece('meteor', 288, 188, 118, outside=True),
+              Piece('meteor', 438, 66, 65, outside=True)),
+             strength=.81, atmosphere=.19, slug='stonebridge', staging=scene_motion.stonebridge),
+    SceneMix('village', 'The last train home',
+             'A golden retriever trots behind the Christmas tree to the sound of a distant train.',
+             'original', 'Snow', .36, None,
+             (('wind/through-the-shutters', .39), ('late-train-home', .31)),
+             (Piece('wildlife-dog', 261, 315, 129, .81, outside=True),),
+             strength=.82, slug='sprucewalk', staging=scene_motion.sprucewalk),
+    SceneMix('fjord', 'Lanterns under the aurora',
+             'Warm lanterns cast gold reflections across the fjord beneath the northern lights.',
+             'original', 'Clear', 0, None,
+             (('sheltered-bay', .52), ('wind/eaves-at-midnight', .28)),
+             (Piece('sky-lantern', 303, 152, 16, outside=True),
+              Piece('sky-lantern', 204, 117, 25, outside=True),
+              Piece('sky-lantern', 455, 135, 46, outside=True)),
+             strength=.68, atmosphere=.83, slug='bluehour', staging=scene_motion.bluehour),
+    SceneMix('boathouse', 'Fox at the picture window',
+             'A red fox patrols the snow beyond the glass. Birch logs crackle by the tiled hearth.',
+             'snowwood', 'Snow', .53, Fire('birch', .54, WIDE),
+             (('wind/pines-under-snow', .42), ('wind/through-the-shutters', .18)),
+             (Piece('wildlife-fox', 387, 207, 79, .77, outside=True),),
+             slug='foxrun', staging=scene_motion.foxrun),
+)
+
+
 COLLECTIONS = {
     'Reading & study': READING,
     'Mornings & tea': MORNING,
+    'Slow burns': SLOW_BURNS,
+    'Changing light': CHANGING_LIGHT,
+    'Estate escapes': scene_estates.catalog(SceneMix, Piece),
     'Music & company': COMPANY,
     'Quiet nights': EVENING,
     'Celebrations': CELEBRATIONS,
     'Open air': OUTDOORS,
     'Wildlife & gardens': NATURE,
+    'In motion': IN_MOTION,
 }
 
 
@@ -410,8 +534,10 @@ def _prop(base, piece):
     layer = dict(track='T1', name=title, layer='prop', prop=key, scene_id=base['scene_id'],
                  start=0, duration=base['duration'], path=str(props.asset(key)), program=program,
                  opacity=1., rotation=0., x=piece.x / 640, y=center / 360, w=piece.width / 640)
+    if piece.outside or key in nature.ITEMS:
+        layer['outside'] = piece.outside
     if key in nature.ITEMS:
-        layer.update(exposure=piece.exposure, outside=piece.outside, flip_subject=piece.flip)
+        layer.update(exposure=piece.exposure, flip_subject=piece.flip)
         if piece.season:
             layer['season'] = piece.season
         if piece.outside and 'shed' in nature.states(key):
@@ -449,6 +575,7 @@ class Arrangement(Starter):
                        strength=mix.strength, atmosphere=mix.atmosphere, seed=seed,
                        aurora=scenery.AURORAS.index(mix.aurora), aurora_strength=mix.aurora_strength,
                        mode=scenery.PATTERNS.index(mix.lights))
+        changes.update(mix.estate)
         base.update(name=self.name, starter=self.key, animation=scenery.settings(dict(base, animation=changes)))
         if mix.brightness:
             base['brightness'] = mix.brightness
@@ -470,11 +597,15 @@ class Arrangement(Starter):
             project['clips'].append(base)
             lanes = ('A1', 'A2')
         clips = project['clips']
-        clips.extend(_prop(base, piece) for piece in mix.props)
+        pieces = [_prop(base, piece) for piece in mix.props]
+        clips.extend(pieces)
         for lane, (stem, volume) in zip(lanes, mix.beds, strict=True):
             row = _beds()[(stem if '/' in stem else 'ambience/'+stem)+'.flac']
             clips.append(dict(track=lane, start=0, duration=base['duration'], volume=volume,
                               bed=True, name=row['name'], path=row['path'], fade=.65))
+        if mix.staging:
+            mix.staging(base, pieces, [c for c in clips if c['track'].startswith('A')])
+        starter_details.apply(mix, clips)
         project.update(title=self.name, media=list(dict.fromkeys(c['path'] for c in clips)),
                        description=mix.detail+' Created with AI-assisted artwork and local sound layers.',
                        tags=', '.join((self.name, self.group, self.spec.name, mix.weather,
@@ -490,6 +621,13 @@ def catalog():
             spec = scenery.BY_KEY[mix.key]
             tags = [mix.name, group, mix.detail, spec.name, spec.group, mix.weather,
                     'ambience weather', spec.primary, spec.secondary]
+            if spec.estate:
+                tags.extend((spec.keywords, spec.tub, 'steam cooling'))
+                if spec.tub:
+                    options = dict(mix.estate)
+                    tags.extend(('reflection', scenery.TUB_FINISHES[options.get('tub_finish', 0)],
+                                 scenery.WATER_TINTS[options.get('water_tint', 0)],
+                                 scenery.BUBBLE_STYLES[options.get('bubble_style', 0)]))
             if group == 'Reading & study':
                 tags.append('focus work writing')
             elif group == 'Quiet nights':
@@ -503,8 +641,13 @@ def catalog():
                              scenery.DECOR[mix.fire.garland] if mix.fire.garland else ''))
             tags.extend(stem.split('/')[-1].replace('-', ' ') for stem, _ in mix.beds)
             if mix.slug:
-                tags.extend(('wildlife nature animal', mix.slug))
+                tags.append(mix.slug)
+                if any(piece.key.startswith('wildlife-') for piece in mix.props):
+                    tags.append('wildlife nature animal')
                 tags.extend(f'{piece.key.replace("-", " ")} {piece.season}' for piece in mix.props)
+            if mix.staging:
+                tags.extend(scene_motion.keywords(mix.staging))
+            tags.extend(starter_details.keywords(mix))
             key = 'mix_' + (mix.slug or mix.key)
             poster = scenery.ART / 'posters' / (key + '.jpg')
             entries.append(Arrangement(key, mix.name, group, poster, spec.fireplace,

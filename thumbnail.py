@@ -759,3 +759,4 @@ class ThumbnailDialog(QDialog):
         if self.contacts:
             self.contacts.cancel = True
         super().done(result)
+

@@ -195,6 +195,9 @@ def files(c,action=None,*,native=False):
 
 def instances(c,*,native=False):
     """Combine repeated cues so each distinct stream only needs one decoder."""
+    if c.get('animal_path') and nature.placeable(c):
+        yield c,dict(effect='rest',strength=0,nature_state='walk')
+        return
     rows=program(c)
     total=6*sum(row['cycles'] for row in rows)
     periods=defaultdict(list)

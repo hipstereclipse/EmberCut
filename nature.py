@@ -24,7 +24,38 @@ def seasonal(key):
 
 
 def outside(clip):
-    return clip.get('outside') is True and placeable(clip)
+    return clip.get('outside') is True and clip.get('layer') in ('image','prop','text')
+
+
+def belongs(clip,base):
+    owner=clip.get('outside_scene')
+    return not outside(clip) or not owner or bool(base and base.get('scene_id')==owner)
+
+
+def masked(base):
+    return bool(base and (base.get('window_panes') or glass(base)))
+
+
+def contains(base,x,y):
+    if not masked(base):return True
+    if not 0<=x<1 or not 0<=y<1:return False
+    return mask(base,960,540).pixelColor(int(x*960),int(y*540)).alpha()>100
+
+
+def sky(image,clip,base,seconds):
+    import flight
+    from PySide6.QtGui import QPainter
+    matte=layer_mask(base,clip,seconds,image.width(),image.height())
+    if not matte:return flight.paint(image,clip,seconds)
+    sky=image.copy()
+    pose=flight.paint(sky,clip,seconds)
+    if pose:
+        with QPainter(sky) as painter:
+            painter.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+            painter.drawImage(0,0,matte)
+        with QPainter(image) as painter:
+            painter.drawImage(0,0,sky)
+    return pose
 
 
 def source(key):
@@ -96,6 +127,10 @@ def poster(clip, seconds, width=384):
         from . import behavior
     else:
         import behavior
+    if clip.get('animal_path'):
+        import animal_routes
+        walking=animal_routes.image(clip,seconds,width)
+        if walking is not None:return walking
     tick = int(24*behavior.time_in(clip, seconds)) % 144
     state=behavior.action_at(clip, seconds)['state']
     if clip['prop']=='cat':
@@ -177,22 +212,38 @@ def _mask(path, flip, width, height):
     return mask
 
 
+@lru_cache(maxsize=10)
+def pane_mask(panes,width,height):
+    from PySide6.QtGui import QPainter,QImage
+    from PySide6.QtCore import Qt,QRectF
+    matte=QImage(width,height,QImage.Format_ARGB32_Premultiplied)
+    matte.fill(Qt.transparent)
+    with QPainter(matte) as brush:
+        brush.setRenderHint(QPainter.Antialiasing)
+        for x,y,w,h in panes:
+            brush.fillRect(QRectF(x*width,y*height,w*width,h*height),Qt.white)
+    return matte
+
+
 def mask(base, width, height):
+    if base and base.get('window_panes'):
+        return pane_mask(tuple(map(tuple,base['window_panes'])),width,height)
     path = glass(base)
     return _mask(path, bool(base.get('mirror')), width, height) if path else None
 
 
-def place(clip, base):
+def place(clip, base, aspect=16/9):
     """Find a wide unobstructed patch of glass with space for the subject."""
     import numpy as np
-    matte = mask(base, 480, 270)
+    height=max(2,round(480/max(.2,aspect)))
+    matte = mask(base, 480, height)
     if not matte:
         return {}
-    pixels = np.frombuffer(matte.constBits(), dtype=np.uint8).reshape(270,480,4)[:,:,3] > 128
+    pixels = np.frombuffer(matte.constBits(), dtype=np.uint8).reshape(height,480,4)[:,:,3] > 128
     y,x = np.nonzero(pixels)
     if not len(x):
         return {}
-    item=ITEMS.get(clip['prop'], dict(w=.186,aspect=.5,group='Animal'))
+    item=ITEMS.get(clip.get('prop'), dict(w=clip.get('w',.186),aspect=.5,group='Animal'))
     tree=item.get('group')=='Tree'
     # Prefer a lower pane and move the roots behind the sill.
     w = max(8, min(round((x.max()-x.min())*(.76 if tree else .32)),
@@ -202,9 +253,15 @@ def place(clip, base):
     probe_h = max(4, round(h*(.7 if tree else .86)))
     sat=np.pad(pixels,((1,0),(1,0))).cumsum(0,dtype=int).cumsum(1,dtype=int)
     area=sat[probe_h:,w:]-sat[:-probe_h,w:]-sat[probe_h:,:-w]+sat[:-probe_h,:-w]
-    score=area*(1+np.arange(area.shape[0])[:,None]/720)
+    if clip.get('prop') in ('ufo','meteor','sky-lantern') or not clip.get('prop'):
+        ideal_x=(x.mean()-w/2)
+        ideal_y=(y.min()+.4*(y.max()-y.min())-h/2)
+        score=area/(1+((np.arange(area.shape[0])[:,None]-ideal_y)/height)**2+
+                    ((np.arange(area.shape[1])[None,:]-ideal_x)/480)**2)
+    else:
+        score=area*(1+np.arange(area.shape[0])[:,None]/720)
     j,i=np.unravel_index(int(score.argmax()),score.shape)
-    return dict(x=float(i+w/2)/480, y=min(.99,float(j+h/2)/270), w=w/480)
+    return dict(x=float(i+w/2)/480, y=min(.99,float(j+h/2)/height), w=w/480)
 
 
 def tint(c):
@@ -229,11 +286,30 @@ def lit(c, seconds, width=384):
     return image
 
 
-def draw(image, c, base, tx, rect, art, opacity):
+def layer_mask(base,c,seconds,width,height):
+    if not outside(c) or not base:return None
+    matte=mask(base,width,height)
+    if base.get('foreground_masks'):
+        import occlusion
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage,QPainter
+        regions=[r for r in base['foreground_masks'] if occlusion.hidden(r,c,seconds,width/height)]
+        if regions:
+            if matte:matte=matte.copy()
+            else:
+                matte=QImage(width,height,QImage.Format_ARGB32_Premultiplied)
+                matte.fill(Qt.white)
+            with QPainter(matte) as p:
+                p.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+                for region in regions:p.drawImage(0,0,occlusion.mask(region,width,height))
+    return matte
+
+
+def draw(image, c, base, tx, rect, art, opacity, seconds=0.):
     """Match the timeline's glass cutout in still previews and during a drag."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter
-    matte=mask(base,image.width(),image.height()) if outside(c) else None
+    matte=layer_mask(base,c,seconds,image.width(),image.height())
     layer=image
     if matte:
         layer=QImage(image.size(),QImage.Format_ARGB32_Premultiplied)

@@ -5,11 +5,21 @@ import math
 from uuid import uuid4
 from pathlib import Path
 
+try:
+    from .mantel_fits import FITS, PREVIOUS_FITS
+    from . import aurora_palette
+except ImportError:
+    from mantel_fits import FITS, PREVIOUS_FITS
+    import aurora_palette
+
 ART = Path(__file__).resolve().parent / 'scenes'
 SECONDS = 16
 WEATHER = ('Clear', 'Snow', 'Rain', 'Fog', 'Blizzard', 'Storm')
-AURORAS = ('Off', 'Emerald', 'Violet', 'Ice blue')
+AURORAS = aurora_palette.NAMES
 PATTERNS = ('Twinkle', 'Waves', 'Chase')
+TUB_FINISHES = ('Original', 'Pearl', 'Graphite', 'Bronze')
+WATER_TINTS = ('Clear', 'Lagoon', 'Mineral', 'Rose')
+BUBBLE_STYLES = ('Effervescence', 'Foam', 'Spa jets')
 
 
 @dataclass(frozen=True)
@@ -24,14 +34,24 @@ class Scene:
     atmosphere: float
     weather: int = 0
     intensity: float = .55
+    keywords: str = ''
+    tub: str = ''
 
     @property
     def fireplace(self):
         return self.key in HEARTHS
 
     @property
+    def kitchen(self):
+        return self.group == 'Kitchens'
+
+    @property
+    def estate(self):
+        return self.kitchen or bool(self.tub)
+
+    @property
     def windows(self):
-        return self.fireplace or self.key == 'parlor'
+        return self.fireplace or self.key == 'parlor' or self.estate
 
     @property
     def path(self):
@@ -49,6 +69,10 @@ class Scene:
         return dict(name=self.name, track='V1', start=0, duration=SECONDS, path=str(self.path),
                     scene=self.key, animation=settings({'scene': self.key}))
 
+
+_ESTATE = 'private estate luxury scenic view interior stone '
+_KITCHEN = _ESTATE + 'cooking island hot drink mug cup steam '
+_BATH = _ESTATE + 'spa soaking baths bathtubs bubbles foam jets steam '
 
 # These numeric IDs also select the native renderer's per-photograph geometry.
 SCENES = (
@@ -118,6 +142,31 @@ SCENES = (
     Scene(64, 'musicroom', 'Paris music room', 'Wide rooms', '', '', 0, 0, 2, .42),
     Scene(65, 'riad', 'Atlas garden riad', 'Wide rooms', '', '', 0, 0, 0, .3),
     Scene(66, 'snowbarn', 'Moonlit mountain barn', 'Wide rooms', '', '', 0, 0, 1, .55),
+    Scene(67, 'comokitchen', 'Lake Como kitchen', 'Kitchens', 'Steam', '', .35, 0,
+          keywords=_KITCHEN + 'Italian villa Italy Calacatta marble olive lemon walnut brass arch cypress coffee'),
+    Scene(68, 'comobath', 'The marble oval', 'Bathrooms', 'Water ripples', 'Bubbles', .65, .27,
+          keywords=_BATH + 'Italian villa Italy Lake Como carved Calacatta freestanding brass arch cypress',
+          tub='Fluted marble oval'),
+    Scene(69, 'alpinekitchen', 'Alpine kitchen', 'Kitchens', 'Steam', '', .35, 0, 1, .42,
+          keywords=_KITCHEN + 'Swiss Alps Switzerland Matterhorn mountain chalet winter soapstone granite bread coffee'),
+    Scene(70, 'alpinebath', 'Copper in the Alps', 'Bathrooms', 'Water ripples', 'Bubbles', .65, .27, 1, .42,
+          keywords=_BATH + 'Swiss alpine Switzerland Matterhorn mountain chalet winter freestanding',
+          tub='Hammered copper slipper'),
+    Scene(71, 'surkitchen', 'Big Sur kitchen', 'Kitchens', 'Steam', '', .35, 0,
+          keywords=_KITCHEN + 'California Pacific ocean coast sea cliffs walnut granite cypress coffee'),
+    Scene(72, 'surbath', 'Pacific stone bath', 'Bathrooms', 'Water ripples', 'Bubbles', .65, .27,
+          keywords=_BATH + 'Big Sur California ocean coast sea cliffs sunset sculptural freestanding',
+          tub='Carved travertine bowl'),
+    Scene(73, 'kyotokitchen', 'Kyoto kitchen', 'Kitchens', 'Steam', '', .35, 0, 2, .31,
+          keywords=_KITCHEN + 'Japanese maple autumn garden hinoki wood tea pond fall leaves'),
+    Scene(74, 'kyotobath', 'Maple garden ofuro', 'Bathrooms', 'Water ripples', 'Bubbles', .65, .15, 2, .31,
+          keywords=_BATH + 'Kyoto Japanese autumn fall leaves pond wood cypress deep',
+          tub='Round hinoki ofuro'),
+    Scene(75, 'pariskitchen', 'Paris kitchen', 'Kitchens', 'Steam', '', .35, 0,
+          keywords=_KITCHEN + 'French France city skyline Eiffel Tower dusk marble gold copper croissant coffee'),
+    Scene(76, 'parisbath', 'Paris clawfoot bath', 'Bathrooms', 'Water ripples', 'Bubbles', .65, .27,
+          keywords=_BATH + 'French France city skyline Eiffel Tower dusk blue hour marble gold freestanding claw foot',
+          tub='Enamel clawfoot'),
 )
 BY_NAME = {s.name: s for s in SCENES}
 BY_KEY = {s.key: s for s in SCENES}
@@ -144,15 +193,30 @@ def settings(clip):
     view = raw.get('view')
     if not (scene and scene.windows and isinstance(view, str) and view):
         view = 'original'
-    data = dict(view=view, strength=number('strength', scene.strength) if scene and scene.primary else 0,
+    data = dict(view=view, strength=number('strength', scene.strength, 0, 1.5 if scene.kitchen else 1)
+                if scene and scene.primary else 0,
                 weather=int(number('weather', scene.weather if scene else 0, 0, len(WEATHER)-1)),
                 intensity=number('intensity', scene.intensity if scene else 0),
                 atmosphere=number('atmosphere', scene.atmosphere) if scene and scene.secondary else 0,
                 mode=int(number('mode', 0, 0, len(PATTERNS)-1)) if scene and scene.lights else 0,
                 seed=int(number('seed', 73, 1, 65535)))
+    if scene and scene.tub:
+        data.update(tub_finish=int(number('tub_finish', 0, 0, len(TUB_FINISHES)-1)),
+                    water_tint=int(number('water_tint', 0, 0, len(WATER_TINTS)-1)),
+                    bubble_style=int(number('bubble_style', 0, 0, len(BUBBLE_STYLES)-1)),
+                    steam=number('steam', .22, 0, 1.5), reflection=number('reflection', .66))
+    if scene and scene.estate:
+        data['steam_seconds'] = number('steam_seconds', 0., 0., 43200.)
     if scene and scene.windows:
         data.update(aurora=int(number('aurora', 0, 0, len(AURORAS)-1)),
                     aurora_strength=number('aurora_strength', .72))
+        if data['aurora'] == aurora_palette.CUSTOM_INDEX:
+            data['aurora_colors'] = aurora_palette.spec(data['aurora'], raw.get('aurora_colors'))
+        if view != 'original':
+            for key, default, low, high in (('view_zoom', 1, 1, 4), ('view_x', 0, -1, 1), ('view_y', 0, -1, 1)):
+                value = number(key, default, low, high)
+                if value != default:
+                    data[key] = value
     return data
 
 
@@ -182,7 +246,7 @@ HEARTHS = {
     'loft': Hearth(189, 274, 305, 'pine', 'rolling-flame'),
     'keep': Hearth(122, 295, 214, 'pine', 'rolling-flame', .076),
     'tower': Hearth(543, 303, 191, 'oak', 'aachen-fireside', -.087),
-    'shire': Hearth(446, 257, 221, 'birch', 'log-cabin-fire', -.038),
+    'shire': Hearth(450, 257, 221, 'birch', 'log-cabin-fire', -.038),
     'elven': Hearth(130, 286, 217, 'birch', 'quiet-hearth', .063),
     'penthouse': Hearth(555, 252, 182, 'oak', 'close-to-the-fire', -.097),
     'brownstone': Hearth(99, 327, 197, 'pine', 'brick-hearth', .115, -3),
@@ -197,7 +261,7 @@ HEARTHS = {
     'mariner': Hearth(428, 302, 364, 'birch', 'brick-hearth', -.102, 2),
     'piano': Hearth(493, 292, 316, 'oak', 'aachen-fireside', -.085),
     'newsroom': Hearth(159, 296, 258, 'pine', 'rolling-flame', .11, -3),
-    'chapel': Hearth(476, 298, 362, 'oak', 'log-cabin-fire', -.012),
+    'chapel': Hearth(435, 304, 283, 'oak', 'log-cabin-fire', -.012),
     'dungeon': Hearth(202, 295, 431, 'birch', 'close-to-the-fire', -.02),
     'observatory': Hearth(490, 267, 329, 'pine', 'carolina-pine', -.084),
     'jardin': Hearth(138, 301, 357, 'oak', 'log-cabin-fire', .085),
@@ -248,6 +312,22 @@ _SURROUNDS = {
 }
 
 
+def variant(key, prop):
+    # Only registered built-in keys can select a local room plate.
+    if prop in FITS.get(key, {}):
+        path = ART/'mantels'/f'{key}-{prop}.png'
+        if path.is_file():
+            return path
+
+
+def _old_box(key):
+    box = HEARTHS[key]
+    if key in _SURROUNDS:
+        x, floor, size, skew, rotation = _SURROUNDS[key]
+        return Hearth(x, floor, size, box.wood, box.sound, skew, rotation)
+    return box
+
+
 def _matches_pose(layer, pose):
     return all(math.isclose(layer.get(k, 0), v, abs_tol=1e-6) for k, v in pose.items())
 
@@ -255,7 +335,7 @@ def _matches_pose(layer, pose):
 def fit_mantel(base, fire, choice, layers=()):
     """Follow a preset's masonry while preserving any hand-positioned layer."""
     current = fire.get('prop')
-    if not base or (current == 'inset') == (choice == 'inset'):
+    if not base or current == choice:
         return
     previous = placement(base, current)
     if previous and _matches_pose(fire, previous):
@@ -265,14 +345,69 @@ def fit_mantel(base, fire, choice, layers=()):
                 item.update(shelf_pose(base, choice))
 
 
+# Clear the lintel at the top of a pine flare. These values keep the
+# stack on its sill. HEARTHS still describes the previous factory pose
+# for reopening older projects without touching hand-placed inserts.
+_INSERT_FITS = {
+    'tower': (539, 301, 181),
+    'observatory': (474, 266, 300), 'jardin': (135, 301, 326),
+    'chalet': (209, 257, 264), 'manor': (442, 298, 330),
+    'loft': (189, 274, 280), 'nordic': (484, 255, 277),
+    'atrium': (225, 254, 75), 'fjordlodge': (168, 236, 62),
+    'palazzo': (425.5, 241, 88), 'aerie': (480.5, 232.5, 86),
+    'kyotohall': (191, 240, 65), 'hacienda': (424, 218.5, 84),
+    'longhall': (254.5, 240.5, 83), 'boathouse': (174.5, 221, 103),
+    'riad': (224, 234, 99), 'snowbarn': (449, 209, 94),
+}
+
+
+_FIRST_INSERTS = _INSERT_FITS.copy()
+_INSERT_FITS.update({
+    'observatory': (466, 268, 270), 'jardin': (126, 302, 271),
+    'tea': (241, 264, 241), 'coast': (203, 272, 268),
+    'noel': (319, 272, 256), 'linen': (523, 274, 264),
+    'winterhall': (324, 265, 206), 'loft': (189, 274, 260),
+    'tower': (542, 301, 169), 'keep': (116, 295, 187),
+    'chalet': (209, 257, 256), 'study': (493, 274, 261),
+    'adobe': (188, 275, 247), 'nordic': (484, 255, 261),
+    'manor': (442, 298, 306), 'desert': (520, 232, 316),
+    'atrium': (225, 254, 70), 'fjordlodge': (168, 236, 57),
+    'palazzo': (424, 241, 83), 'aerie': (480.5, 232.5, 78),
+    'kyotohall': (191, 240, 62), 'hacienda': (424, 218.5, 78),
+    'longhall': (254.5, 240.5, 79), 'boathouse': (174.5, 221, 97),
+    'riad': (224, 234, 93), 'snowbarn': (449, 209, 90),
+    'elven': (130, 286, 191),
+    'brownstone': (99, 327, 183), 'studio': (107, 237, 173),
+    'executive': (498, 261, 182), 'conservatory': (150, 293, 239),
+    'crofter': (216, 288, 424), 'bedchamber': (508, 264, 268),
+    'libraryhall': (492, 247, 90), 'musicroom': (544, 241.5, 63),
+    'shire': (450, 257, 193), 'captain': (521, 308, 157),
+    'ryokan': (95, 267, 238), 'mariner': (422, 302, 353),
+    'piano': (490, 292, 302), 'chapel': (432, 304, 267),
+})
+
+# Perspective across the inset image and its roll are measured together.
+# These close side views have a visibly sloped stone threshold.
+_FIRE_ANGLES = {'observatory': (-.12, 2), 'jardin': (.118, -2)}
+
+
 def placement(clip, prop='inset'):
     scene = spec_for(clip)
     if not scene or not scene.fireplace:
         return {}
     box = HEARTHS[scene.key]
-    if prop != 'inset' and scene.key in _SURROUNDS:
-        x, floor, size, skew, rotation = _SURROUNDS[scene.key]
+    fit = (_INSERT_FITS.get(scene.key) if prop == 'inset' else
+           FITS[scene.key][prop] if variant(scene.key, prop) else None)
+    if fit:
+        x, floor, size = fit
+        skew, rotation = _FIRE_ANGLES.get(scene.key, (box.skew, box.rotation))
         box = Hearth(x, floor, size, box.wood, box.sound, skew, rotation)
+    elif prop != 'inset':
+        box = _old_box(scene.key)
+    return _pose(clip, box)
+
+
+def _pose(clip, box):
     x = box.centre/640
     direction = -1 if clip.get('mirror') else 1
     return dict(x=1-x if direction<0 else x, y=(box.floor-.30*box.size)/360, w=box.size/640,
@@ -331,7 +466,7 @@ MANTELS = {
     'crofter': (216, 46, 205, 5), 'linen': (510, 73, 214, -5),
     'ryokan': (96, 116, 168, 8), 'mariner': (403, 57, 188, -13),
     'piano': (500, 80, 230, -6), 'newsroom': (207, 45, 160, 8),
-    'chapel': (472, 92, 242, -1), 'dungeon': (202, 54, 232, 2),
+    'chapel': (435, 136, 226, 0), 'dungeon': (202, 54, 232, 2),
     'observatory': (483, 67, 230, -8), 'jardin': (134, 51, 197, 4),
     'desert': (518, 83, 170, -10), 'bakery': (545, 205, 166, 0),
     'conservatory': (148, 85, 201, 12), 'bedchamber': (491, 64, 199, -18),
@@ -352,20 +487,87 @@ MANTELS = {
 
 def shelf_pose(clip, prop):
     fire = placement(clip, prop)
-    if prop != 'inset':
-        # Replacement surrounds share a shelf near the top of the square.
-        # Its slope combines the layer's roll and the perspective gradient.
-        k = fire['skew']/.44
-        lift = .35 * fire['w']
-        angle = math.radians(fire['rotation'])
-        return dict(x=fire['x']+lift*math.sin(angle),
-                    y=max(0., fire['y']-lift*math.cos(angle)*640/360),
-                    w=.86*fire['w'], rotation=fire['rotation']+math.degrees(math.atan(.7*k)),
-                    skew=fire['skew'])
-    x, shelf, width, angle = MANTELS[clip['scene']]
+    if prop != 'inset' and not variant(clip['scene'], prop):
+        return _replacement_shelf(fire)
+    return _room_shelf(clip, fire, MANTELS[clip['scene']])
+
+
+def _room_shelf(clip, fire, measurements):
+    x, shelf, width, angle = measurements
     mirror = clip.get('mirror')
     return dict(w=width/640, x=1-x/640 if mirror else x/640, y=(shelf-width*.065)/360,
                 rotation=-angle if mirror else angle, skew=fire['skew'])
+
+
+def _replacement_shelf(fire):
+    # Replacement surrounds share a shelf near the top of the square.
+    # Its slope combines the layer's roll and the perspective gradient.
+    k = fire['skew']/.44
+    lift = .35 * fire['w']
+    angle = math.radians(fire['rotation'])
+    return dict(x=fire['x']+lift*math.sin(angle),
+                y=max(0., fire['y']-lift*math.cos(angle)*640/360),
+                w=.86*fire['w'], rotation=fire['rotation']+math.degrees(math.atan(.7*k)),
+                skew=fire['skew'])
+
+
+def refresh_fits(clips):
+    """Update only previous factory coordinates in a re-opened project."""
+    import behavior
+    by_room = {}
+    for layer in clips:
+        tag = layer.get('scene_id')
+        if isinstance(tag, str) and tag and layer.get('track') == 'T1':
+            by_room.setdefault(tag, []).append(layer)
+    for base in clips:
+        tag = base.get('scene_id')
+        if not isinstance(tag, str) or tag not in by_room or not spec_for(base):
+            continue
+        key = base['scene']
+        if key not in HEARTHS:
+            continue
+        linked = by_room[tag]
+        for fire in linked:
+            prop = fire.get('prop')
+            if prop not in behavior.HEARTHS or not (
+                    base['start'] <= fire['start'] < base['start']+base['duration']):
+                continue
+            original = HEARTHS[key]
+            first = (_FIRST_INSERTS.get(key, (original.centre, original.floor, original.size)) if prop == 'inset'
+                     else PREVIOUS_FITS.get(key, {}).get(prop))
+            if first:
+                earlier = _pose(base, Hearth(*first, '', '', original.skew, original.rotation))
+                if _matches_pose(fire, earlier):
+                    fire.update(placement(base, prop))
+                    old_shelf = _room_shelf(base, earlier, MANTELS[key])
+                    for item in linked:
+                        if item.get('decoration') and _matches_pose(item, old_shelf):
+                            item.update(shelf_pose(base, prop))
+                    continue
+            if key == 'chapel':
+                # The narrower masonry now leaves wall on both sides.
+                old = Hearth(476, 298, 362, '', '', -.012)
+            elif prop == 'inset' and key == 'shire':
+                old = Hearth(446, 257, 221, '', '', -.038)
+            elif prop == 'inset' and key in _INSERT_FITS:
+                old = HEARTHS[key]
+            elif variant(key, prop):
+                old = _old_box(key)
+            else:
+                continue
+            previous = _pose(base, old)
+            if not _matches_pose(fire, previous):
+                continue
+            fire.update(placement(base, prop))
+            if prop != 'inset':
+                old_shelf = _replacement_shelf(previous)
+            elif key == 'chapel':
+                old_shelf = _room_shelf(base, previous, (472, 92, 242, -1))
+            else:
+                continue
+            for item in linked:
+                if item.get('decoration') and _matches_pose(item, old_shelf):
+                    item.update(shelf_pose(base, prop))
 
 
 def decoration(clip, key, prop='inset'):

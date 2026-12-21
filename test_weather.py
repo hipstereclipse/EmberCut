@@ -10,8 +10,9 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import QPoint, QThreadPool, Qt
 from PySide6.QtGui import QColor, QImage
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog
 
 import weather
@@ -26,6 +27,7 @@ class WindowTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.data = self.root / 'data'
         self.enterContext(patch.object(weather.util, 'LIB', self.root))
+        self.enterContext(patch.object(weather.util, 'ROOT', self.root))
         self.enterContext(patch.object(weather.util, 'DATA', self.data))
         for folder in ['window', 'props', 'views']:
             (self.root / folder).mkdir()
@@ -88,13 +90,40 @@ class WindowTests(unittest.TestCase):
             weather.compose('room', 'custom', 'snow', 32, str(path), aurora=3, aurora_strength=85)
             self.assertEqual(calls[4][2:5], [str(path), 'snow', '32'])
             self.assertEqual(calls[4][6:], ['--aurora', '3', '85'])
+            framing = dict(view_zoom=2.4, view_x=-.127, view_y=1)
+            weather.compose('cabin', 'custom', custom=str(path), aurora=2, still=True, **framing)
+            self.assertEqual(calls[5][6:], ['--aurora', '2', '72', '--framing',
+                                             '2.400', '-0.127', '1.000', '--still'])
+            weather.compose('room', 'rose', **framing)
+            self.assertEqual(calls[6][6:], calls[5][9:-1])
+            weather.compose('room', view='original', **framing)
+            self.assertEqual(calls[7][6:], [])
+            rose = weather.scenery.AURORAS.index('Emerald & rose')
+            weather.compose('cabin', weather='none', still=True, aurora=rose)
+            self.assertEqual(calls[8][6:9], ['--aurora', str(rose), '72'])
+            self.assertEqual(calls[8][9], '--palette')
+            self.assertEqual(len(calls[8][10].split(',')), 30)
+            self.assertEqual(calls[8][11:], ['--still'])
+            colors = dict(front=['#ff0000', '#00ff00'], back=['#0000ff'], crown='#000000', flow=2)
+            weather.compose('room', 'rose', aurora=len(weather.scenery.AURORAS)-1,
+                            aurora_colors=colors, **framing)
+            values = [float(v) for v in calls[9][10].split(',')]
+            self.assertEqual(values[:7], [2, 1, 0, 0, 0, 1, 0])
+            self.assertEqual(values[13:17], [1, 0, 0, 1])
+            self.assertEqual(values[26:], [0, 0, 0, 2])
+            self.assertEqual(calls[9][11], '--framing')
 
     def test_validation_before_process_launch(self):
         with patch('weather._run') as run:
             for kw in [dict(room='../other'), dict(room='room', intensity=101),
-                       dict(room='room', aurora=4), dict(room='cabin', aurora=-1),
+                       dict(room='room', aurora=len(weather.scenery.AURORAS)), dict(room='cabin', aurora=-1),
+                       dict(room='room', aurora=8, aurora_colors=dict(front=[], back=['#ffffff'], crown='#ffffff')),
+                       dict(room='room', aurora=8, aurora_colors=dict(front=['red'], back=['#ffffff'], crown='#ffffff')),
                        dict(room='cabin', aurora=True), dict(room='room', aurora_strength=-1),
                        dict(room='cabin', aurora_strength=101), dict(room='room', aurora_strength='70'),
+                       dict(room='room', view_zoom=.99), dict(room='room', view_zoom=4.01),
+                       dict(room='room', view_x=-1.2), dict(room='room', view_y=float('nan')),
+                       dict(room='room', view_x='0.25'), dict(room='room', view_zoom=True),
                        dict(room='room', view='custom', custom='https://example.com/a.jpg'),
                        dict(room='cabin', weather='random')]:
                 with self.assertRaises(ValueError):
@@ -231,6 +260,50 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(again.settings(), weather.DEFAULTS)
         self.assertEqual(again.aurora_slider.value(), 72)
         self.assertFalse(again.aurora_strength.isEnabled())
+
+    def test_reframe_preview_apply_reopen_and_reset(self):
+        d = self.editor()
+        d.show()
+        self.assertFalse(d.framing.isEnabled())
+        d.tiles['rose'].click()
+        self.assertTrue(d.framing.isEnabled())
+        width, height = d.preview.aperture_size()
+        d.detail.click()
+        self.assertGreater(d.preview.aperture_size()[0], width)
+        self.assertGreater(d.preview.aperture_size()[1], height)
+        d.framing.slider.setValue(200)
+        p = d.preview.rect().center()
+        QTest.mousePress(d.preview, Qt.LeftButton, pos=p)
+        QTest.mouseMove(d.preview, p + QPoint(28, -18))
+        QTest.mouseRelease(d.preview, Qt.LeftButton, pos=p + QPoint(28, -18))
+        self.assertGreater(d.settings()['view_x'], 0)
+        self.assertLess(d.settings()['view_y'], 0)
+        d.timer.stop()
+        with patch('weather.compose', return_value=self.frame) as preview:
+            d.render_preview()
+            d.framing.x.setValue(23.4)
+            d.framing.y.setValue(-17.6)
+            self.finish()
+            self.finish()
+            self.assertEqual(preview.call_count, 2)
+            self.assertEqual(preview.call_args.kwargs['view_x'], .234)
+            self.assertEqual(preview.call_args.kwargs['view_y'], -.176)
+        with patch('weather.compose', return_value='/tmp/framed.mp4') as render:
+            d.accept()
+            self.assertFalse(d.framing.isEnabled())
+            self.finish()
+            self.assertEqual(render.call_args.kwargs['view_zoom'], 2)
+        again = self.editor(d.clip)
+        self.assertEqual(again.settings(), dict(view='rose', weather='snow', intensity=54,
+                                                custom='', view_zoom=2, view_x=.234, view_y=-.176))
+        again.tiles['original'].click()
+        self.assertEqual(again.settings(), weather.DEFAULTS)
+        again.tiles['rose'].click()
+        again.framing.reset.click()
+        self.assertEqual(again.settings(), dict(weather.DEFAULTS, view='rose'))
+        again.framing.zoom.setValue(180)
+        again.reset()
+        self.assertEqual(again.framing.settings(), {})
 
     def test_custom_file_cancel_and_clear(self):
         d = self.editor()

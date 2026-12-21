@@ -1,4 +1,5 @@
 """Edit a projected 3D fireplace without changing the room until Apply."""
+from copy import deepcopy
 import math
 
 from PySide6.QtCore import QSignalBlocker, Qt
@@ -21,11 +22,53 @@ def _schedule(parent, clip, fire):
         dialog.deleteLater()
 
 
+def _camera_view(camera, fire, seconds, wind, job):
+    """Prepare the scene behind the selected fire on a private worker snapshot."""
+    shot, item, dimensions = camera
+    room = shot['room3d']
+    room['objects'][item]['fire'] = fire
+    room['fire_loop'] = True
+    elapsed = behavior.time_in(shot, seconds)
+    poses = shot.get('room_fires', ())
+    if any(p['object'] == item for p in poses):
+        # A rendered plate already has a clean grate. Read it before zoom,
+        # grading and padding, just where the engine inserts the live fire.
+        import room_timeline
+        path = next((part['path'] for part in reversed(shot.get('room_segments', ()))
+                     if part['start'] <= elapsed), shot['path'])
+        base = dict(track='V1', path=path, offset=elapsed)
+        image = room_timeline.shot_frame(base, job, 1280)
+    else:
+        import room_view
+        plate, poses = room_fire.prepare(room, *dimensions)
+        if not any(p['object'] == item for p in poses):
+            raise ValueError('Choose a camera that shows the whole firebox from the front, with the logs in view.')
+        if job.cancel:
+            return
+        scale = min(1., 1280 / max(dimensions))
+        w, h = (max(2, round(n * scale)) for n in dimensions)
+        view = room_view.Projection(plate, 'camera', w, h)
+        image, _ = room_view.draw(plate, view, 'camera', elapsed=elapsed)
+    if job.cancel:
+        return
+    if image.isNull():
+        raise ValueError('Could not read the camera view.')
+    inserts = list(room_fire.layers(dict(shot, room_fires=poses)))
+    others = [c for c in inserts if c['object'] != item]
+    if others:
+        from scene_overlay import paint_layers
+        image = paint_layers(image, others, seconds, wind)
+    return next(c for c in inserts if c['object'] == item), image, seconds, wind
+
+
 class RoomFireDialog(QDialog):
-    def __init__(self, parent, name, clip, fire, seconds, fps):
+    def __init__(self, parent, name, clip, fire, seconds, fps, camera=None):
         super().__init__(parent)
         self.clip, self.fire, self.fps = clip, fire, fps
-        self.p = getattr(parent, 'p', {})
+        owner = parent.parent() if parent and not hasattr(parent, 'p') else parent
+        self.p = getattr(owner, 'p', {})
+        self.camera, self.camera_job = camera, None
+        self.finished.connect(self.cancel_camera)
         self.setWindowTitle('3D fireplace  ·  Embercut')
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
@@ -40,8 +83,8 @@ class RoomFireDialog(QDialog):
         row.addWidget(badge)
         row.addStretch()
 
-        body, columns = style.box(True, gap=10)
-        root.addWidget(body, 1)
+        self.body, columns = style.box(True, gap=10)
+        root.addWidget(self.body, 1)
         panel, left = style.box(margin=12, gap=10, style='panel')
         columns.addWidget(panel, 6)
         top, row = style.box(True)
@@ -96,6 +139,10 @@ class RoomFireDialog(QDialog):
         self.wood.currentIndexChanged.connect(self.adjust)
         self.color.currentIndexChanged.connect(self.adjust)
         self.strength.valueChanged.connect(self.adjust)
+        self.position = style.button('Fire position && edges…', self.edit_position, '', 'expand',
+                                     tip='Move the fire and shape its boundary in the active camera.')
+        self.position.setVisible(camera is not None)
+        right.addWidget(self.position)
         right.addWidget(style.line())
         self.mode = style.label('', 'title')
         right.addWidget(self.mode)
@@ -115,7 +162,8 @@ class RoomFireDialog(QDialog):
         self.status.setWordWrap(True)
         row.addWidget(self.status, 1)
         row.addWidget(style.button('Cancel', self.reject, 'flat'))
-        row.addWidget(style.button('Apply fire', self.accept, 'accent'))
+        self.apply = style.button('Apply fire', self.accept, 'accent')
+        row.addWidget(self.apply)
         self.sync()
         self.resize(740, 422)
         if not firelight.poster_ready() and firelight._supported():
@@ -146,6 +194,7 @@ class RoomFireDialog(QDialog):
 
     def refresh(self):
         unlit = self.fire['wood'] == 'empty'
+        self.position.setEnabled(not unlit)
         burn = self.fire.get('burn')
         if burn:
             self.mode.setText('Scheduled burn')
@@ -191,8 +240,50 @@ class RoomFireDialog(QDialog):
         self.fire.pop('burn', None)
         self.sync()
 
+    def edit_position(self):
+        camera = deepcopy(self.camera)
+        shot, item, _ = camera
+        if not shot['room3d']['objects'][item]['power']:
+            self.status.setText('Raise the hearth output above zero before positioning the fire.')
+            return
+        fire = deepcopy(self.fire)
+        seconds = self.clip['start'] + self.scrub.value() / self.fps
+        wind = firelight.wind(self.p)
+        self.status.setText('Preparing the camera view…')
+        self.body.setEnabled(False)
+        self.apply.setEnabled(False)
+        self.camera_job = style.Job(lambda job: _camera_view(camera, fire, seconds, wind, job))
+        self.camera_job.start(self.position_ready, self.finish_camera)
 
-def edit(parent, obj, clip, seconds, fps=24, *, schedule=False):
+    def cancel_camera(self):
+        if self.camera_job:
+            self.camera_job.cancel = True
+            self.camera_job = None
+
+    def finish_camera(self, message):
+        if self.camera_job:
+            self.camera_job = None
+            self.body.setEnabled(True)
+            self.apply.setEnabled(True)
+            self.status.setText(message)
+
+    def position_ready(self, view):
+        if not self.camera_job:
+            return
+        import fire_fit_ui
+        self.finish_camera('Scrub the timeline to preview this fire.')
+        fit = fire_fit_ui.edit(self, *view)
+        if fit is None:
+            return
+        if fit:
+            self.fire['fire_fit'] = fit
+        else:
+            self.fire.pop('fire_fit', None)
+        self.refresh()
+        self.status.setText('Choose Apply fire to keep the new position and edges.')
+
+
+def edit(parent, obj, clip, seconds, fps=24, *, schedule=False, camera=None):
     """Return the edited fire or None. The shot supplies the complete source offset."""
     fire = room_fire_settings.settings(obj)
     inset = dict(layer='prop', prop='inset', track='T1', firelight=room_fire.lighting(obj),
@@ -200,7 +291,7 @@ def edit(parent, obj, clip, seconds, fps=24, *, schedule=False):
                  speed=clip.get('speed', 1))
     if schedule:
         return _schedule(parent, inset, fire)
-    dialog = RoomFireDialog(parent, obj['name'], inset, fire, seconds, fps)
+    dialog = RoomFireDialog(parent, obj['name'], inset, fire, seconds, fps, camera)
     try:
         if dialog.exec():
             return dialog.fire

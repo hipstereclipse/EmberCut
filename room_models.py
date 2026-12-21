@@ -18,7 +18,10 @@ import room_stairs
 import room_shelving
 import room_pillows
 import room_throws
+import room_sofas
+import room_mantels
 import room_tree
+import room_rugs
 import room_life
 
 
@@ -32,7 +35,7 @@ MODELS = {
     'balcony': ('Balcony', 'Structure', 3.6, 1.55, 1.22, '#74503c'),
     'curtains': ('Linen curtains', 'Structure', 4.02, .4, 2.82, '#d8cabc'),
     'blinds': ('Venetian blinds', 'Structure', 2.2, .1, 1.8, '#ae8053'),
-    'fireplace': ('Marble hearth', 'Structure', 1.86, .76, 1.34, '#d4c4ad'),
+    'fireplace': ('Marble hearth', 'Structure', 1.86, .76, 1.34, room_mantels.STYLES['Marble hearth'][0]),
     'stove': ('Wood stove', 'Structure', .86, .82, 2.8, '#545c5d'),
     'sofa': ('Cove sofa', 'Seating', 2.36, .96, .89, '#d6c5ad'),
     'loveseat': ('Elm loveseat', 'Seating', 1.61, .94, .89, '#758774'),
@@ -59,7 +62,7 @@ MODELS = {
     'tablelamp': ('Ceramic lamp', 'Lighting', .34, .34, .53, '#488481'),
     'pendant': ('Opal pendant', 'Lighting', .43, .43, .82, '#bea062'),
     'candle': ('Pillar candle', 'Lighting', .16, .16, .24, '#f2d49a'),
-    'rug': ('Berber rug', 'Décor', 2.85, 1.96, .018, '#c6aa87'),
+    'rug': ('Area rug', 'Décor', 2.85, 1.96, .018, '#c6aa87'),
     'plant': ('Bird of paradise', 'Décor', 1.02, .96, 1.57, '#ae633e'),
     'pillow': ('Throw pillow', 'Décor', .48, .46, .181, '#b36449'),
     'vase': ('Stoneware vase', 'Décor', .24, .24, .35, '#cdc19c'),
@@ -74,13 +77,14 @@ SURFACES = {key: MODELS[key][4] for key in (
     'table', 'side', 'desk', 'dining', 'island', 'console', 'chest', 'shelf',
     'books', 'fireplace', 'bench', 'stool',
 )}
-SURFACES.update(gallery=0., balcony=0.)
+SURFACES.update(gallery=0., balcony=0., diningchair=.46)
 MODELS.update(room_stairs.MODELS)
 MODELS.update(room_balconies.MODELS)
 MODELS.update(room_chandelier.MODELS)
 SURFACES.update(dict.fromkeys(room_balconies.MODELS,room_balconies.DECK))
 MODELS.update(room_shelving.MODELS)
 MODELS.update(room_heritage.MODELS)
+MODELS.update(room_sofas.MODELS)
 MODELS.update(room_tree.MODELS)
 MODELS.update(room_holidays.MODELS)
 MODELS.update(room_life.MODELS)
@@ -88,8 +92,17 @@ SURFACES.update(room_heritage.SURFACES)
 SHELVES = ('shelf', *room_shelving.MODELS)
 UPHOLSTERED = (*room_pillows.SEATS, 'pillow', 'bench', 'stool')
 FABRICS = {'fabric': 'Linen', 'velvet': 'Velvet', 'leather': 'Leather', 'boucle': 'Bouclé'}
+WINDOW_STYLES = ('Casement', 'Picture', 'Double-hung', 'Georgian', 'Prairie', 'Fanlight', 'Diamond lattice')
+HEARTH_COLORS = {name: style[0] for name, style in room_mantels.STYLES.items()}
+HEARTH_STYLES = tuple(HEARTH_COLORS)
 DECOR = dict.fromkeys(room_throws.SOFAS, room_throws.OPTIONS)
-DECOR.update(glb=room_throws.IMPORTED, tree=room_tree.OPTIONS)
+DECOR['window'] = {'window_style': ('Window style', WINDOW_STYLES)}
+DECOR.update(glb=room_throws.IMPORTED, tree=room_tree.OPTIONS, rug=room_rugs.OPTIONS)
+DECOR['fireplace'] = {'hearth_style': ('Surround', HEARTH_STYLES),
+                      'hearth_shelf': ('Shelf', room_mantels.shelves.SHELVES),
+                      'hearth_base': ('Hearth', tuple(room_mantels.BASES)),
+                      'hearth_lining': ('Firebox lining', room_mantels.linings.LININGS),
+                      'hearth_grate': ('Grate', room_mantels.GRATES)}
 DECOR.update(room_stairs.OPTIONS)
 DECOR.update(dict.fromkeys(room_balconies.MODELS,room_balconies.OPTIONS))
 
@@ -109,6 +122,8 @@ def decor_options(obj):
     """Stable, hashable settings for both renderers, including older documents."""
     kind = obj['kind']
     settings = {k:obj.get(k,choices[0]) for k,(_,choices) in DECOR.get(kind,{}).items()}
+    if kind=='fireplace':
+        settings.update({k:obj[k] for k in room_mantels.TINTS if k in obj})
     if kind in ('fireplace','stove') and obj.get('live_grate'):
         settings['live_grate'] = True
     if kind in room_stairs.MODELS:
@@ -119,6 +134,10 @@ def decor_options(obj):
         settings['drop'] = local_dimensions(obj)[2]
     if room_throws.sofa(obj):
         settings.update({k:obj.get(k,v) for k,v in room_throws.COLORS.items()})
+    if kind == 'rug':
+        settings['rug_trim']=obj.get('rug_trim',room_rugs.TRIM)
+        if 'rug_outline' in obj:
+            settings['rug_outline']=tuple(map(tuple,obj['rug_outline']))
     if kind == 'pillow':
         settings.update(cut=room_pillows.settings(obj), trim=obj.get('trim',room_pillows.TRIM))
     if kind in UPHOLSTERED and obj.get('textile','fabric')!='fabric':
@@ -173,22 +192,30 @@ def parts(kind, color=None, detail=False, shelves=0, stocked=True, spin=0, empty
     model = _Model(detail)
     if kind in SHELVES:
         room_shelving.build(model, kind, color, shelves, stocked, empty, rows, seed)
+    elif kind == 'window':
+        _opening(model, kind, color, dict(decor).get('window_style', WINDOW_STYLES[0]))
     elif kind in room_stairs.MODELS:
         room_stairs.build(model,kind,color,dict(decor))
     elif kind in room_balconies.MODELS:
         room_balconies.build(model,kind,color,dict(decor))
     elif kind=='chandelier':
         room_chandelier.build(model,kind,color,dict(decor))
+    elif kind == 'rug':
+        _rug(model,color,dict(decor))
     elif kind == 'tree':
         room_tree.build(model, kind, color, dict(decor))
     elif kind in room_holidays.MODELS:
         room_holidays.build(model, kind, color)
+    elif kind in room_sofas.MODELS:
+        room_sofas.build(model,kind,color)
     elif kind in room_pillows.SEATS:
         _lounge(model, kind, color)
     elif kind in room_heritage.MODELS:
         room_heritage.build(model, kind, color)
-    elif kind in ('fireplace','stove') and dict(decor).get('live_grate'):
-        _BUILD[kind](model, kind, color, live=True)
+    elif kind == 'fireplace':
+        _hearth(model, color, dict(decor))
+    elif kind == 'stove':
+        _stove(model, color, dict(decor).get('live_grate', False))
     elif kind == 'globe':
         _globe(model, color, spin)
     else:
@@ -269,7 +296,60 @@ class _Model:
             self.rod(start, end, .007, color, 'fabric')
 
 
-def _opening(m, kind, color):
+def _window_sash(m, style, color):
+    """Fit alternate sashes inside the same reveal, leaving the glass plane clear."""
+    # The clear pane spans x = ±.99 and z = .10 to 1.69.
+    for side in (-1, 1):
+        m.box(side*1.01, .072, .895, .042, .09, 1.60, color)
+        m.box(0, .072, .895+side*.815, 2.06, .09, .042, color)
+        if m.detail:
+            m.box(side*.993, .031, .895, .016, .023, 1.59, color)
+            m.box(0, .031, .895+side*.798, 1.99, .023, .016, color)
+
+    if style in ('Double-hung', 'Georgian'):
+        m.box(0, .066, .895, 1.99, .098, .078, color)
+        m.box(0, .017, .925, 1.99, .026, .024, color)
+        m.box(0, .006, .887, .11, .024, .041, BRASS, 'metal')
+        m.drum(0, -.012, .887, .026, .026, .028, BRASS, 'metal', rot=(90,0,0))
+        m.rod((0, -.026, .887), (.072, -.026, .893), .015, BRASS, 'metal')
+        if style == 'Georgian':
+            for side in (-1, 1):
+                m.box(side*.33, .071, .895, .032, .062, 1.59, color)
+                m.box(0, .071, .895+side*.416, 1.99, .054, .032, color)
+    elif style == 'Prairie':
+        for side in (-1, 1):
+            for inset in (.19, .25):
+                m.box(side*(.99-inset), .07, .895, .025, .052, 1.59, color)
+                m.box(0, .07, .895+side*(.795-inset), 1.99, .044, .025, color)
+            for end in (-1, 1):
+                m.box(side*.77, .057, .895+end*.575, .061, .042, .061, BRASS, 'metal')
+    elif style == 'Fanlight':
+        m.box(0, .07, 1.12, 1.99, .086, .063, color)
+        for side in (-1, 1):
+            m.box(side*.56, .07, .61, .056, .081, 1.02, color)
+        # Elliptical arch with a central boss and seven radiating glazing bars.
+        count = 48 if m.detail else 24
+        for i in range(count+1):
+            angle = i*tau/(2*count)
+            point = (.98*cos(angle), .07, 1.12+.56*sin(angle))
+            if i:
+                m.rod(previous, point, .04, color)
+            if 0 < i < count and i % (count//8) == 0:
+                m.rod((0, .07, 1.12), point, .028, color)
+            previous = point
+        m.drum(0, .057, 1.12, .18, .18, .078, color, rot=(90,0,0))
+        m.drum(0, .014, 1.12, .098, .098, .022, BRASS, 'metal', rot=(90,0,0))
+    elif style == 'Diamond lattice':
+        # Clip each continuous strip of lead to an eight-by-six grid.
+        for side in (-1, 1):
+            for diagonal in range(1, 14, 2):
+                ends = [(side*(i/8-.5)*1.98, .07, .10+(diagonal-i)*1.59/6)
+                        for i in (max(0, diagonal-6), min(8, diagonal))]
+                m.rod(*ends, .018, IRON, 'metal')
+        m.box(0, .071, .895, .062, .094, 1.59, color)
+
+
+def _opening(m, kind, color, window_style='Casement'):
     """Recessed reveals, interior casings, sash or raised door panels."""
     _, _, w, d, h, _ = MODELS[kind]
     window = kind == 'window'
@@ -318,6 +398,9 @@ def _opening(m, kind, color):
         m.box(0, .08, .03, w, d, .06, color)
         m.box(0, .009, .021, w+.23, .295, .045, color, bevel=.008)
         m.box(0, -.015, -.04, w+.12, .03, .08, color)
+        if window_style != 'Casement':
+            _window_sash(m, window_style, color)
+            return
         for side in (-1, 1):
             x = side * .535
             m.box(x, .073, h/2, .061, .105, h-.13, color)
@@ -327,6 +410,10 @@ def _opening(m, kind, color):
             m.rod((x, -.021, .71), (x, -.035, .605), .012, BRASS, 'metal',1.35)
             for offset in (-.044,.044):
                 m.box(x+offset,.037,h/2,.009,.025,h-.133,color)
+            # Brass keep and screws on the casement latch.
+            for z in (.653,.728):
+                m.drum(x,-.007,z,.009,.009,.004,BRASS,'metal',rot=(90,0,0))
+                m.box(x,-.009,z,.006,.001,.0014,IRON,'metal',rot=(0,32,0))
             for z in (.212,1.175):
                 m.drum(side*1.023, .01,z,.018,.018,.101,BRASS,'metal')
         m.box(0, .073, 1.33, w-.14, .078, .052, color)
@@ -356,9 +443,19 @@ def _opening(m, kind, color):
     m.drum(.353, -.012, 1., .033, .033, .057, BRASS, 'metal', rot=(90, 0, 0))
     m.rod((.217, -.039, 1.), (.363, -.039, 1.), .021, BRASS, 'metal')
     if m.detail:
-        m.oval(.353, .005, .922, .018, .008, .028, IRON, 'metal')
+        # Pierced escutcheon, slotted brass screws and hinge knuckles.
+        _form(m,'patera',(.353,.006,.92),(.045,.012,.045),BRASS,'metal')
+        m.drum(.353,-.002,.924,.011,.011,.006,IRON,'metal',rot=(90,0,0))
+        m.box(.353,-.002,.915,.006,.006,.014,IRON,'metal',.001)
+        for z in (.884,1.036):
+            m.drum(.353,.006,z,.007,.007,.005,BRASS,'metal',rot=(90,0,0))
+            m.box(.353,.003,z,.005,.001,.001,IRON,'metal',rot=(0,z*92,0))
         for z in (.22, 1., 1.9):
-            m.drum(-.433, .02, z, .024, .024, .102, BRASS, 'metal')
+            m.drum(-.433, .02, z, .018, .018, .118, BRASS, 'metal')
+            for j in range(-2,3):
+                m.drum(-.433,.02,z+j*.021,.024,.024,.019,BRASS,'metal',bevel=.0015)
+            for side in (-1,1):
+                m.oval(-.433,.02,z+side*.058,.026,.026,.016,BRASS,'metal')
 
 
 @lru_cache(maxsize=4)
@@ -366,7 +463,7 @@ def drape(size, draft=False):
     """Pleated cloth in local coordinates. Face normals point towards -Y."""
     w, d, h = size
     vertices, faces = [], []
-    cols, rows = (60, 16) if draft else (120, 56)
+    cols, rows = (60, 16) if draft else (192, 94)
     for row in range(rows + 1):
         height = row/rows
         fall = 1 - height
@@ -381,6 +478,11 @@ def drape(size, draft=False):
             # Turned hems and the stitched header compress the pleats.
             y -= .0025*exp(-((height*h-.066)/.008)**2)
             y += .0028*exp(-((fall*h-.088)/.009)**2)
+            if not draft:
+                # Twin side hems and a slight diagonal pull at each heading tape.
+                hem = min(u,1.-u)*w
+                y += .0028*exp(-((hem-.019)/.005)**2)
+                y += .0021*cos(3*phase+fall*17)*exp(-fall*6)
             z = (height-.5)*h + (.004*sin(15*u)+.003*cos(phase))*fall**5
             vertices.append((x,y,z))
             if col and row:
@@ -392,7 +494,7 @@ def drape(size, draft=False):
 def _curtains(m, kind, color):
     m.rod((-1.959, 0, 2.761), (1.959, 0, 2.761), .033, BRASS, 'metal')
     for side in (-1, 1):
-        m.oval(side*1.967, 0, 2.761, .086, .086, .086, BRASS, 'metal')
+        _form(m,'andirons',(side*1.964,0,2.761),(.084,.084,.116),BRASS,'metal',(0,90*side,0))
         m.rod((side*1.882, .19, 2.761), (side*1.882, 0, 2.761), .026, BRASS, 'metal')
         x = side*1.675
         _form(m, 'drape' if m.detail else 'curtain', (x,0,1.363),
@@ -422,102 +524,51 @@ def _blinds(m, kind, color):
         m.drum(.997, -.048, .679, .021, .021, .067, color, taper=.5)
 
 
-def _hearth(m, kind, color, live=False):
-    # Stone plinth, recessed black iron liner and stepped mantel.
-    m.box(0, 0, .045, 1.86, .76, .09, color, 'stone', .009)
-    m.box(0, -.042, .093, 1.15, .63, .015, IRON, 'stone')
-    m.box(0, .348, .594, 1.49, .063, 1.035, IRON, 'stone')
-    for side in (-1, 1):
-        m.box(side*.681, .097, .545, .258, .56, .91, color, 'stone', .012)
-        m.box(side*.543, .063, .508, .036, .48, .818, IRON, 'metal')
-        for z,w,d,h in ((.235,.31,.598,.031),(.266,.271,.564,.022),(.918,.259,.562,.023)):
-            m.box(side*.688,.039,z,w,d,h,color,'marble',.006)
-        m.box(side*.688,-.191,.594,.209,.074,.673,color,'marble',.01)
-        for groove in (-.066,-.022,.022,.066):
-            m.drum(side*.688+groove,-.226,.59,.027,.027,.617,color,'marble')
-        m.box(side*.688, .311, 1.095, .242, .135, .297, color, 'stone')
-        m.box(side*.688, .045, .164, .302, .605, .152, color, 'stone', .008)
-        m.box(side*.688, -.178, .958, .277, .161, .104, color, 'stone', .014)
-        m.box(side*.522, -.175, .504, .014, .014, .816, BRASS, 'metal')
-        if m.detail:
-            for x in (-.053,0,.053):
-                m.drum(side*.688+x,-.26,.956,.029,.029,.007,color,'marble',rot=(90,0,0))
-    m.box(0, .086, 1.057, 1.62, .57, .297, color, 'stone', .008)
-    m.box(0, .064, .899, 1.105, .48, .037, IRON, 'metal')
-    m.box(0, .051, 1.212, 1.708, .624, .104, color, 'stone', .022)
-    m.box(0, .031, 1.299, 1.824, .696, .082, color, 'stone', .014)
-    m.box(0, -.208, 1.034, 1.038, .03, .177, _tone(color,.88), 'marble',.009)
-    m.box(0, -.223, 1.034, .991,.024,.136,color,'marble',.009)
-    m.box(0, -.207, 1.126, 1.604, .039, .022, color, 'marble', .009)
-    m.box(0, -.253, 1.248, 1.729, .055, .021, color, 'marble', .009)
-    m.box(0, -.175, .884, 1.057, .014, .014, BRASS, 'metal')
-    if m.detail:
-        for i in range(-14,15):
-            m.box(i*.053,-.205,1.149,.035,.049,.035,color,'marble')
-        m.box(0, -.261, 1.216, 1.675, .021, .026, color, 'stone', .008)
-        rng = Random(72)
-        for row in range(10):
-            for col in range(6 + row%2):
-                x = (col - (5 + row%2)/2)*.175
-                m.box(x, .298, .139+row*.078, .171, .043, .074,
-                      rng.choice(('#46332a', '#40322e', '#3d3431')), 'stone')
-    _fire(m, live)
+def _hearth(m, color, options):
+    style = options.get('hearth_style', HEARTH_STYLES[0])
+    room_mantels.build(m, style, color, options.get('hearth_base','As designed'),
+                       shelf=options.get('hearth_shelf','As designed'),
+                       lining=options.get('hearth_lining','As designed'),
+                       shelf_color=options.get('hearth_shelf_color'),
+                       base_color=options.get('hearth_base_color'))
+    grate = room_mantels.grate_type(style,options.get('hearth_grate','As designed'))
+    _fire(m, options.get('live_grate', False), grate, HEARTH_STYLES.index(style))
 
 
-def _fire(m, live=False):
+def _fire(m, live=False, grate='Brass andirons', seed=0):
     """Andirons, ember bed and stacked timber shared by both fireboxes."""
-    # Blackened iron grate and hot coals remain legible in the placement view.
-    for x in (-.352, .352):
-        m.drum(x, -.149, .24, .028, .028, .285, IRON, 'metal')
-        m.oval(x, -.149, .389, .052, .052, .052, BRASS, 'metal')
-        m.box(x, .011, .184, .026, .334, .038, IRON, 'metal')
-        m.drum(x,-.149,.345,.041,.041,.016,BRASS,'metal')
-    m.box(0, -.135, .175, .726, .03, .049, IRON, 'metal')
+    if grate!='Brass andirons':
+        room_mantels.basket(m, simple=grate=='Low basket')
+    else:
+        # Blackened iron grate and hot coals remain legible in the placement view.
+        for x in (-.352, .352):
+            m.drum(x, -.149, .24, .028, .028, .285, IRON, 'metal')
+            _form(m,'andirons',(x,-.149,.381),(.061,.061,.108),BRASS,'metal')
+            m.drum(x,-.149,.195,.048,.048,.038,IRON,'metal',.81,.004)
+            m.drum(x,-.149,.253,.042,.042,.016,BRASS,'metal',.87)
+            m.rod((x,-.149,.196),(x,-.23,.103),.024,IRON,'metal',1.32)
+            m.drum(x,-.232,.107,.051,.042,.019,IRON,'metal',.92,.004)
+            m.box(x, .011, .184, .026, .334, .038, IRON, 'metal')
+            m.drum(x,-.149,.345,.041,.041,.016,BRASS,'metal')
+        m.box(0, -.135, .175, .726, .03, .049, IRON, 'metal')
     if live:
         return
-    rng = Random(39)
-    for i in range(-5,6):
-        m.box(i*.063, .023, .179, .019, .325, .026, IRON, 'metal')
-        m.oval(i*.059, rng.uniform(-.127,-.084), .116, rng.uniform(.043,.089), .071,
-               rng.uniform(.024,.049),rng.choice(('#b33714','#ec4811','#731d0d')), 'flame',
-               (0,rng.uniform(-15,15),rng.uniform(-32,32)))
-    if m.detail:
-        for i in range(39):
-            pigment = rng.choice(('#bf3011', '#f76324')) if i%3 else IRON
-            m.oval(rng.uniform(-.33,.33), rng.uniform(-.142,.168), rng.uniform(.109,.123),
-                   rng.uniform(.03,.11), .064, .046, pigment, 'flame' if i%3 else 'stone')
-    rng = Random(32)
-    for start, end in (((-.39, -.043, .25), (.39, -.102, .254)),
-                       ((-.37, .136, .25), (.336, .06, .258)),
-                       ((-.313, -.05, .389), (.34, .014, .352))):
-        dx,dy,dz = (b-a for a,b in zip(start,end))
-        centre = tuple((a+b)*.5 for a,b in zip(start,end))
-        _form(m, 'split_log', centre, (.139,.139,hypot(dx,dy,dz)), '#40261a', 'charcoal',
-              (0,degrees(atan2(hypot(dx,dy),dz)),degrees(atan2(dy,dx))))
-        if m.detail:
-            for i in range(26):
-                # Broken facets of charred bark catch highlights along the grain.
-                t = rng.uniform(.085, .915)
-                x, y, z = (a + (b-a)*t for a, b in zip(start, end))
-                a = rng.uniform(-1.1, 2.7)
-                m.box(x, y-.062*cos(a), z+.062*sin(a), rng.uniform(.05, .145), .017, .034,
-                      rng.choice(('#281a15', '#352a25', '#38201a', IRON)), 'stone',
-                      bevel=.006, rot=(-degrees(a), rng.uniform(-9, 9), rng.uniform(-6, 5)))
-    rng = Random(109)
-    for i in range(32 if m.detail else 21):
+    room_mantels.fuel(m)
+    rng = Random(109+17*seed)
+    for i in range(34 if m.detail else 21):
         x = rng.uniform(-.315, .315)
         # Seat the root inside the timber, then curl forward over its edge.
         front = i%3==0
         y = rng.uniform(-.119,-.091) if front else rng.uniform(-.082,.11)
         base = .231 if front else .332
-        height = rng.uniform(.102, .35 if front else .428) * (1 - abs(x)*.89)
-        _form(m, 'fire_tongue', (x,y,base+height/2), (rng.uniform(.068,.159),.069,height),
+        height = rng.uniform(.085, .326 if front else .486) * (1 - abs(x)*1.15)
+        _form(m, 'fire_tongue', (x,y,base+height/2), (rng.uniform(.041,.133),.055,height),
               rng.choice(('#ff942b','#ff6320','#ffb23c')), 'flame',
               (rng.uniform(5,18) if front else rng.uniform(-9,9),
                rng.uniform(-17,17),rng.uniform(-28,28)))
 
 
-def _stove(m, kind, color, live=False):
+def _stove(m, color, live=False):
     m.box(0, 0, .022, .86, .82, .044, '#383739', 'stone', .012)
     for side in (-1, 1):
         for front in (-1, 1):
@@ -618,7 +669,7 @@ def cushion(size, draft=False):
     depth, thickness = (h,d) if upright else (d,h)
     padded = thickness > .19 and upright and depth > .47 and w > .56
     loose = max(w,depth) < .55 and min(w,depth) > .2
-    n = (16 if loose or padded else 10) if draft else 72 if loose or padded else 48
+    n = (16 if loose or padded else 10) if draft else 96 if loose or padded else 64
     phase = 157*w + 59*depth + 87*thickness
     vertices, faces = [], []
 
@@ -751,6 +802,11 @@ def _lounge(m, kind, color):
         m.box(0,0,.249,w,d,.139,color,'fabric',.049)
         m.box(0,d/2-.077,.525,w,.154,.537,color,'fabric',.061)
         m.piping(0,0,.218,w,d,.053,color)
+        # Individually domed upholstery tacks follow the timber rail.
+        _form(m,'nailheads',(0,-d/2+.034,.16),(w-.143,.009,.017),BRASS,'metal')
+        for side in (-1,1):
+            _form(m,'nailheads',(side*(w/2-.037),0,.16),(d-.133,.009,.017),BRASS,'metal',(0,0,90))
+            m.piping(side*(w-arm)/2,-.037,.546,arm,d-.104,.05,_tone(color,.81))
         for side in (-1,1):
             x = side*(w-arm)/2
             m.box(x,-.037,.415,arm,d-.104,.32,color,'fabric',.048)
@@ -807,6 +863,7 @@ def _table(m, kind, color):
     if kind == 'table':
         # A continuous reverse bevel leads into the inset mounting plates.
         profile(m, 'oval_top', 0, 0, h-.021, w, d, .042, color)
+        _form(m,'stringing',(0,0,h-.013),(w,d,.006),BRASS,'metal')
         for x in (-.332, .332):
             m.drum(x, 0, .34, .226, .38, .017, color, bevel=.003)
             profile(m, 'fluted_post', x, 0, .173, .184, .312, .318, color)
@@ -1015,10 +1072,9 @@ def _light(m, kind, color):
         _form(m, 'binding', (0,0,.016), (.16,.16,.009), BRASS, 'metal')
         _form(m, 'wax', (0,0,.0985), (.095,.095,.17), color, 'wax')
         m.drum(0,0,.165,.059,.059,.0017,_tone(color,.89),'wax')
-        for a, length in ((.49,.025),(4.74,.038),(4.89,.018),(5.05,.061),(3.08,.028)):
-            x,y = .047*cos(a),.047*sin(a)
-            m.oval(x,y,.178-length/2,.006,.006,length,color,'wax')
-            m.oval(x,y,.182-length,.007,.007,.011,color,'wax')
+        _form(m,'wax_lace',(0,0,.134),(.095,.095,.092),color,'wax')
+        _form(m,'fillet',(0,0,.017),(.131,.131,.006),_tone(BRASS,.67),'metal')
+        _form(m,'fillet',(0,0,.019),(.109,.109,.011),BRASS,'metal')
         m.drum(0, 0, .174, .0035, .0035, .023, '#392a1e', 'fabric', rot=(0,-7,0))
         _form(m, 'flame_tip', (-.001,0,.208), (.023,.022,.064), '#ffc15b', 'flame')
         return
@@ -1073,27 +1129,35 @@ def _light(m, kind, color):
     x = -.083 if kind == 'lamp' else -.14
     m.rod((0,0,low+.023), (x,0,low+.023), .005, BRASS, 'metal')
     m.drum(x,0,low-.041,.002,.002,.128,BRASS,'metal')
-    m.oval(x,0,low-.106,.011,.011,.019,BRASS,'metal')
+    _form(m,'andirons',(x,0,low-.113),(.016,.016,.031),BRASS,'metal',(180,0,0))
     if m.detail:
         for i in range(17):
             m.oval(x,0,low+.017-i*.007,.004,.004,.004,BRASS,'metal')
 
 
-def _rug(m, kind, color):
+def _rug(m, color, options):
+    if 'rug_outline' in options:
+        _form(m, 'rug_cut', (0.,0.,.009), MODELS['rug'][2:5], color, 'rug')
+        return
+    trim = options.get('rug_trim',LINEN)
     if m.detail:
-        m.box(0, 0, .009, 2.75, 1.96, .018, color, 'rug', .008)
-    else:
-        m.box(0, 0, .007, 2.75, 1.96, .014, color, 'fabric', .007)
+        _form(m, 'rug_pile', (0,0,.009), (2.75,1.96,.018), color, 'rug')
+        if options.get('rug_edge') != 'Bound':
+            for sign in (-1,1):
+                _form(m, 'rug_fringe', (sign*1.395,0,.004), (.060,1.94,.008),
+                      trim, 'weave', (0,0,180 if sign<0 else 0))
+        return
+    m.box(0, 0, .007, 2.75, 1.96, .014, color, 'fabric', .007)
+    if options.get('rug_edge') == 'Bound':
+        return
     # Bound edges, small variations in the length and twist of each tassel.
     rng = Random(48)
     for sign in (-1, 1):
-        count = 72 if m.detail else 38
+        count = 38
         for i in range(-count,count+1):
             m.box(sign*1.393, .945*i/count, .004, rng.uniform(.046,.064),
-                  rng.uniform(.48,.72)/count, .007, LINEN, 'fabric',
+                  rng.uniform(.48,.72)/count, .007, trim, 'fabric',
                   rot=(0,0,rng.uniform(-15,15)))
-        if m.detail:
-            continue
         for inset, width, dye in ((.022,.018,_tone(color,.72)), (.062,.027,LINEN),
                                   (.11,.014,WALNUT), (.148,.01,WALNUT)):
             m.box(sign*(1.375-inset), 0, .015, width, 1.96-2*inset, .004, dye, 'fabric')
@@ -1101,8 +1165,6 @@ def _rug(m, kind, color):
         for j in range(-9,10):
             m.box(j*.12, sign*.741, .015, .047, .047, .004,
                   CLAY if j%2 else LINEN, 'fabric', rot=(0,0,45))
-    if m.detail:
-        return  # The Cycles wool shader weaves these motifs into the pile.
     for x in (-.728, 0, .728):
         for sx in (-1, 1):
             for sy in (-1, 1):
@@ -1260,6 +1322,7 @@ def _frame(m, kind, color):
         front = (90,0,0)
         m.drum(0, .017, .435, .848, .848, .017, WALNUT, rot=front)
         _form(m, 'mirror_rim', (0,0,.435), (.87,.87,.055), color, 'metal', front)
+        _form(m,'pearling',(0,-.016,.435),(.851,.016,.851),_tone(color,.87),'metal')
         # A dark reveal and gilt slip separate the polished bevel from the rim.
         m.drum(0, -.004, .435, .821, .821, .024, _tone(color,.35), 'metal', rot=front)
         m.drum(0, -.015, .435, .812, .812, .005, color, 'metal', rot=front)
@@ -1532,13 +1595,13 @@ def _study(m, kind, color):
 _BUILD = {
     'gallery': _deck, 'balcony': _deck, 'ladder': _ladder,
     'blackboard': _blackboard, 'inkwell': _study, 'atlas': _study,
-    'curtains': _curtains, 'blinds': _blinds, 'stove': _stove, 'island': _island,
-    'window': _opening, 'door': _opening, 'fireplace': _hearth,
+    'curtains': _curtains, 'blinds': _blinds, 'island': _island,
+    'door': _opening,
     'bench': _seat, 'stool': _seat,
     'diningchair': _seat, 'table': _table, 'side': _table,
     'dining': _table, 'desk': _table, 'console': _cabinet,
     'chest': _cabinet, 'bed': _bed, 'lamp': _light, 'tablelamp': _light,
-    'pendant': _light, 'candle': _light, 'rug': _rug, 'plant': _plant,
+    'pendant': _light, 'candle': _light, 'plant': _plant,
     'vase': _vase, 'books': _books, 'art': _frame, 'mirror': _frame,
     'pillow': _pillow, 'screen': _screen, 'glassdoor': _opening, 'opening': _opening,
 }

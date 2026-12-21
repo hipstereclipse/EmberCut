@@ -194,16 +194,34 @@ Args source(const fs::path& name,string vf,int frames,bool loop){
         "-pix_fmt","rgb24","-f","rawvideo","pipe:1"});
     return a;
 }
-string framing(fs::path bg,Gate g,bool still){
+struct Framing {float zoom=1,x=0,y=0;};
+string framing(fs::path bg,Gate g,bool still,Framing view){
     // Crop to fill. Place the existing subjects in the glass instead of behind
     // a mullion or the armchair. Unknown images and clips are centre framed.
-    string s=lower(bg.stem().u8string()),x="(iw-ow)/2";
-    if(s=="rose")x=g.cabin?"383":"478";
-    else if(s=="aurora")x=g.cabin?"407":"464";
-    else if(s=="dawn")x=g.cabin?"29":"17";
-    else if(s=="peaks")x=g.cabin?"297":"373";
+    string s=lower(bg.stem().u8string());
+    int anchor=-1;
+    if(s=="rose")anchor=g.cabin?383:478;
+    else if(s=="aurora")anchor=g.cabin?407:464;
+    else if(s=="dawn")anchor=g.cabin?29:17;
+    else if(s=="peaks")anchor=g.cabin?297:373;
     string dims=to_string(g.w)+":"+to_string(g.h);
     string fps=still?"":"fps=24,";
+    string x=anchor<0?"(iw-ow)/2":to_string(anchor);
+    if(view.zoom!=1||view.x||view.y){
+        // Crop from the native source before scaling to keep the detail in
+        // close-ups. One gate pixel spans "unit" source pixels at 1x.
+        string unit="min(iw/"+to_string(g.w)+",ih/"+to_string(g.h)+")";
+        auto size=[&](int n){return "max(1,"+unit+"*"+to_string(n/view.zoom)+")";};
+        // Zoom around the existing hand-picked center. Pan from there to
+        // either edge, including the areas hidden by the original crop.
+        if(anchor>=0){
+            string width=to_string(g.w)+"*"+unit;
+            x="min("+x+"*"+unit+",iw-"+width+")+("+width+"-ow)/2";
+        }
+        x="("+x+")*"+to_string(1-abs(view.x))+"+(iw-ow)*"+to_string(max(0.f,-view.x));
+        return fps+"crop=w='"+size(g.w)+"':h='"+size(g.h)+"':x='"+x+
+            "':y='(ih-oh)*"+to_string(.5f*(1-view.y))+"':exact=1,scale="+dims+":flags=lanczos,setsar=1";
+    }
     return fps+"scale="+dims+":force_original_aspect_ratio=increase:flags=lanczos,"
         "crop="+dims+":x="+x+":y=(ih-oh)/2,setsar=1";
 }

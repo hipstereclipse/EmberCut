@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QWidget
 import controls
 import engine
 
@@ -111,17 +112,42 @@ class ExportTests(unittest.TestCase):
 
 
 class ProgressTests(unittest.TestCase):
+    """The export dialog only collects settings. ExportQueue renders in the background."""
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        self.holder = QWidget()
+        self.addCleanup(self.holder.deleteLater)
+        self.queue = controls.ExportQueue(self.holder)
+        self.holder.exports = self.queue
+        self.status = controls.ExportStatus(self.queue)
+        self.status.setParent(self.holder)
         p = dict(title='Film', width=1920, height=1080, fps=30, clips=[dict(duration=90)])
-        self.dialog = controls.FormatDialog(None, p, True)
+        self.dialog = controls.FormatDialog(self.holder, p, True)
         self.addCleanup(self.dialog.deleteLater)
         self.enterContext(patch.object(controls.QFileDialog, 'getSaveFileName',
                                        return_value=('Film.mp4', '')))
-        self.enterContext(patch.object(controls.Job, 'start'))
+        self.start = self.enterContext(patch.object(controls.Job, 'start'))
+
+    def queued(self):
+        d = self.dialog
+        d.submit()
+        self.assertEqual(d.result(), controls.QDialog.Accepted)
+        return self.queue.add(d.project, d.output, d.seconds)
+
+    def test_submit_closes_without_rendering(self):
+        d = self.dialog
+        d.submit()
+        self.assertEqual(d.result(), controls.QDialog.Accepted)
+        self.start.assert_not_called()
+        self.assertTrue(self.status.isHidden())
+        entry = self.queue.add(d.project, d.output, d.seconds)
+        self.start.assert_called_once()
+        self.assertEqual(entry['status'], 'Rendering')
+        self.assertEqual(entry['path'], str(Path('Film.mp4').absolute()))
+        self.assertFalse(self.status.isHidden())
 
     def test_repeat_phases_have_independent_estimates(self):
         d = self.dialog
@@ -131,39 +157,71 @@ class ProgressTests(unittest.TestCase):
         d.custom.setValue(600)
         self.assertIn('Output  00:10:00', d.summary.text())
         with patch('controls.monotonic', return_value=1) as clock:
-            d.submit()
-            p = d.progress
-            p.advance(.1)
+            entry = self.queued()
+            self.assertEqual(entry['seconds'], 600)
+            p, q = self.status.progress, self.queue
+            q.advance(.1)
             clock.return_value = 5
-            p.advance(.2)
+            q.advance(.2)
             self.assertIn('00:00:16', p.remaining.text())
             self.assertIn('00:00:04', p.elapsed.text())
-            p.advance(engine.TIMELINE_DONE)
+            self.assertIn('20%', self.status.text())
+            q.advance(engine.TIMELINE_DONE)
             self.assertEqual(p.remaining.text(), '')
             self.assertIn('audio', p.stage.text())
-            p.advance(engine.MIX_DONE)
+            q.advance(engine.MIX_DONE)
             self.assertIn('MP4', p.stage.text())
-            d.reject()
-            p.advance(.9)
-            self.assertTrue(d.job.cancel)
+            q.cancel(entry)
+            q.advance(.9)
+            self.assertTrue(q.job.cancel)
             self.assertIn('Cancelling', p.stage.text())
-            d.failed('Export cancelled.')
+            q.failed('Export cancelled.')
+            self.assertEqual(entry['status'], 'Cancelled')
             self.assertFalse(p.timer.isActive())
 
-    def test_error_with_cancel_in_name_can_be_retried(self):
-        d = self.dialog
-        d.submit()
-        d.progress.advance(.3)
+    def test_queue_runs_in_order_and_failures_can_be_retried(self):
+        q = self.queue
+        first = self.queued()
+        second = q.add(self.dialog.project, 'Second.mp4')
+        self.assertEqual(second['status'], 'Waiting')
+        self.assertIn('1 queued', self.status.text())
+        q.failed('Cannot open cancelled-take.mp4')
+        self.assertEqual(first['status'], 'Failed')
+        self.assertEqual(second['status'], 'Rendering')
+        q.done(None)
+        self.assertEqual(second['status'], 'Done')
+        self.assertEqual(self.status.text(), 'Video ready')
+        self.status.open()
+        self.assertEqual(self.status.text(), 'Exports')
+        self.status.panel.hide()
+        q.retry(first)
+        self.assertEqual(first['status'], 'Rendering')
+        self.assertEqual(self.start.call_count, 3)
+        q.done(None)
+        q.clear_finished()
+        self.assertEqual(q.entries, [])
+        self.assertTrue(self.status.isHidden())
+
+    def test_queued_destination_cannot_be_reused(self):
+        self.queue.add({}, 'Film.mp4')
         with patch.object(controls.QMessageBox, 'warning') as warning:
-            d.failed('Cannot open cancelled-take.mp4')
+            self.dialog.submit()
         warning.assert_called_once()
-        self.assertTrue(d.run.isEnabled())
-        self.assertIsNone(d.output)
-        d.submit()
-        self.assertEqual(d.progress.bar.value(), 0)
-        d.render_finished(None)
-        self.assertEqual(d.result(), controls.QDialog.Accepted)
-        self.assertFalse(d.progress.timer.isActive())
+        self.assertNotEqual(self.dialog.result(), controls.QDialog.Accepted)
+
+    def test_quitting_asks_and_stops_the_render(self):
+        q = self.queue
+        self.assertTrue(q.close())
+        entry = self.queued()
+        later = q.add({}, 'Later.mp4')
+        with patch.object(controls.QMessageBox, 'question', return_value=controls.QMessageBox.No):
+            self.assertFalse(q.close())
+        self.assertEqual(entry['status'], 'Rendering')
+        QTimer.singleShot(0, lambda: q.failed('Export cancelled.'))
+        with patch.object(controls.QMessageBox, 'question', return_value=controls.QMessageBox.Yes):
+            self.assertTrue(q.close())
+        self.assertEqual((entry['status'], later['status']), ('Cancelled', 'Cancelled'))
+        self.assertIsNone(q.job)
 
 
 if __name__ == '__main__':

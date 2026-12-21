@@ -22,8 +22,10 @@ import room_curves
 from room_models import LIGHTS, MODELS, parts, decor_options, local_dimensions
 from room_mesh import GENERATORS
 import room_pillows
+import room_rugs
 import room_throws
 import room_life
+import room_mantels
 
 ROOT = Path(__file__).resolve().parent
 
@@ -60,6 +62,7 @@ def _renderer():
     draw.lit = draw.scene or hasattr(lib, 'room_draw_lit')
     i, p = ctypes.c_int, ctypes.c_void_p
     draw.coats = hasattr(lib,'room_coats')
+    draw.mantels = hasattr(lib,'room_mantels')
     draw.optics = hasattr(lib,'room_optics')
     draw.sky_fields = hasattr(lib,'room_sky_v2')
     if draw.sky_fields or hasattr(lib,'room_sky'):
@@ -70,6 +73,10 @@ def _renderer():
             draw.garden = lib.room_sky_v3
             draw.garden.argtypes = [*draw.sky.argtypes, p]
             draw.garden.restype = None
+        if hasattr(lib,'room_sky_v4'):
+            draw.framed_sky = lib.room_sky_v4
+            draw.framed_sky.argtypes = [*draw.sky.argtypes, p, p]
+            draw.framed_sky.restype = None
     draw.argtypes = [i, i, p, i, p, i, p, p] + [i,p] * (draw.lit + draw.scene)
     if draw.interactive:
         draw.prepare = lib.room_prepare
@@ -123,9 +130,22 @@ def solid(shape, taper=1):
 # The first 14 columns are the original room_draw ABI. New renderers also
 # receive a material number and three compact signed XYZ vertex normals.
 FINISH = {'wood':4, 'fabric':7, 'weave':7, 'velvet':8, 'leather':9, 'boucle':10,
+          'limestone':17, 'travertine':13, 'fireclay':17, 'fieldstone':17, 'plaster':17,
           'metal':11, 'ceramic':12, 'marble':13, 'stone':13, 'mirror':14,
           'leaf':15, 'paint':16, 'concrete':17, 'slate':18, 'wax':19, 'shade':20,
-          'flame':21, 'paper':22, 'charcoal':23, 'rug':47}
+          'flame':21, 'paper':22, 'charcoal':23, 'rug':47,
+          'knit':58, 'satin':59, 'felt':60, 'lacquer':61, 'rind':62,
+          'bauble':63, 'giftwrap':64, 'kraft':65}
+
+# Keep the stock finish IDs for older native renderers. Each of the three
+# timber axes gets its own ID. Other objects retain their existing finishes.
+_MANTEL_FINISH = {'fieldstone':66, 'limestone':67, 'travertine':68, 'fireclay':69,
+                   'wood':70, 'ceramic':73, 'slate':74, 'marble':75, 'metal':76}
+
+# Extra trim is instanced on top of the economical navigation meshes.
+# Keep the whole room inside the placement renderer's triangle budget.
+_CLOSE_DECOR = frozenset(('wreath', 'garland', 'stocking', 'nutcracker', 'snowman',
+                           'gifts', 'advent', 'witchhat', 'ghost', 'jackolantern', 'pumpkin'))
 
 
 def triangles(vertices, color, idx=-2, glow=0, finish=0, normals=None):
@@ -251,14 +271,16 @@ def _globe(pos, size, angles, paint, miniature):
     return mesh[valid]
 
 
-def blanket(kind, options, source=None):
-    vertices, faces, slots = room_throws.mesh(options['throw'], options['drape'], kind=kind)
+def blanket(kind, options, source=None, fine=False):
+    vertices, faces, slots = room_throws.mesh(options['throw'], options['drape'], detail=fine, kind=kind)
     if kind == 'glb':
         import room_throw_fit
         vertices = room_throw_fit.fit(vertices, source, options['drape'], options['sofa_front'])
-    quads = np.asarray(vertices)[np.asarray(faces)]
+    indices = np.asarray(faces)[:,[0,1,2,0,2,3]].reshape(-1,3)
+    points = np.asarray(vertices)[indices]
     colors = np.asarray([rgb(c) for c in room_throws.palette(options)])[slots]
-    return triangles(quads[:,[0,1,2,0,2,3],:].reshape(-1,3,3), colors.repeat(2, axis=0),finish=FINISH['weave'])
+    return triangles(points,colors.repeat(2,axis=0),finish=FINISH['weave'],
+                     normals=vertex_normals(points,indices))
 
 
 @lru_cache(maxsize=16)
@@ -268,13 +290,13 @@ def fitted_blanket(path, stamp, decor):
 
 
 @lru_cache(maxsize=512)
-def _piece(shape, size):
+def _piece(shape, size, fine=False):
     """Cache draft geometry before pose and tint. Reuse small shelf parts."""
     flags = None
     ribs = None
     if shape == 'cushion':
         from room_models import cushion
-        points, faces = cushion(size, draft=True)
+        points, faces = cushion(size, draft=not fine)
     elif shape in ('lampbody','stoneware','urn_bowl','lampshade'):
         # Resolve the sides of each flute, not only its peaks and valleys.
         # Keep the simpler draft profile between rings.
@@ -294,7 +316,7 @@ def _piece(shape, size):
         # Use the same fine curve as Cycles for a chart. One row spans
         # the page since the native renderer handles the print.
         chart = shape in ('chart_west','chart_east') and _interactive_renderer()
-        points, faces, *extra = GENERATORS[shape](shape, size, draft=not chart)
+        points, faces, *extra = GENERATORS[shape](shape, size, draft=not (chart or fine))
         if extra:
             flags = np.asarray(extra[0], bool)
     indices = np.asarray(faces)
@@ -325,11 +347,11 @@ def _cylinder_normals(size, taper):
 
 
 @lru_cache(maxsize=144)
-def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, decor=()):
+def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, decor=(), fine=False):
     meshes = []
     options = dict(decor)
     if kind=='pillow':
-        vertices, faces, slots = room_pillows.mesh(*options['cut'], draft=True)
+        vertices, faces, slots = room_pillows.mesh(*options['cut'], draft=not fine)
         palette = room_pillows.palette(color,options['trim'])
         colors = np.asarray([rgb(c) for c in palette])[slots]
         indices = np.asarray(faces)[:,[0,1,2,0,2,3]].reshape(-1,3)
@@ -337,10 +359,12 @@ def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, dec
         return triangles(points,colors.repeat(2,axis=0),finish=FINISH[options.get('textile','fabric')],
                          normals=vertex_normals(points,indices))
     if kind in room_throws.SOFAS and options.get('throw','None') != 'None':
-        meshes.append(blanket(kind, options))
+        meshes.append(blanket(kind, options, fine=fine))
+    mantel = kind=='fireplace' and (os.name!='nt' or getattr(_renderer(),'mantels',False))
+    walnut = mantel and options.get('hearth_style') in room_mantels.WALNUT
     elements = parts(
             kind, color, shelves=rows, stocked=stocked, spin=spin, empty=empty, rows=styles,
-            seed=seed, decor=decor, detail=kind in ('rug','fireplace','lamp','tablelamp',
+            seed=seed, decor=decor, detail=fine or kind in ('rug','fireplace','lamp','tablelamp',
                                                     'candle','art','globe','atlas','hourglass') or
                                      (kind in ('clockcase','stove') and _interactive_renderer()))
     books = kind in data.SHELVES and _interactive_renderer()
@@ -367,16 +391,50 @@ def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, dec
         if mat=='globe':
             meshes.append(_globe(pos,size,angles,paint,kind!='globe'))
             continue
-        if mat=='wood' and finish!='original':
+        veneer = mat if mat in room_mantels.shelves.WOODS else ''
+        if veneer:
+            mat = 'wood'
+        elif mat=='wood' and finish!='original':
             paint=data.WOODS[finish]
         normals = None
         surface = FINISH.get(mat,0)
+        if mantel:
+            surface = _MANTEL_FINISH.get(mat, surface)
+        if shape == 'rug_fringe':
+            surface = 7.5  # Woven cloth with twisted cords and floor contact.
+        if mat=='rug':
+            # 8 bits per dye in each float channel. Keep the integer part of
+            # the material ID for the existing floor and contact shadow pass.
+            trim = options.get('rug_trim', room_rugs.TRIM)
+            paint = np.asarray(rgb(paint))+np.asarray(rgb(trim))/256
+            design = options.get('rug_pattern','Berber')
+            # Photograph IDs select a per-object texture in room_prints.
+            pattern = room_rugs.PATTERNS.index('Solid' if design in room_rugs.PHOTOS else design)
+            fibre = room_rugs.FIBRES.index(options.get('rug_fibre','Knotted wool'))
+            surface += (pattern + 8*fibre)/32
         if mat=='glass' and _interactive_renderer():
             surface = 24
         if mat=='wood':
-            surface += size.index(max(size))
-        if shape in GENERATORS or shape in ('leaf_blade','cushion'):
-            points, normals, ribs = _piece(shape,tuple(size))
+            if mantel:
+                if veneer:
+                    surface = 77 if veneer=='walnut_veneer' else 70
+                elif finish!='original':
+                    surface = FINISH['wood']
+                elif walnut:
+                    surface = 77
+                surface += room_mantels.grain_axis(size)
+            else:
+                surface += size.index(max(size))
+        if shape == 'rug_cut':
+            coords,faces = room_rugs.mesh(options['rug_outline'],size,soft=True)
+            vertices = np.asarray(coords)[faces]+pos
+        elif shape in GENERATORS or shape in ('leaf_blade','cushion'):
+            # Fine relief and raised embroidery are visible at close range.
+            embroidery = ((kind == 'stocking' and shape != 'sock_loop')
+                          or shape in ('guard_locks', 'guard_beard', 'ilex_fruit'))
+            refine = embroidery or shape.startswith(('sofa_', 'mantel_', 'rug_')) or shape in (
+                'patera','laurel','cushion','pearling','nailheads')
+            points, normals, ribs = _piece(shape,tuple(size), fine and refine)
             if ribs is not None:
                 paint = np.asarray([rgb(paint),rgb('#779145')])[ribs].repeat(2, axis=0)
             elif shape in ('chart_west','chart_east'):
@@ -406,8 +464,18 @@ def prototype(kind, color, rows, stocked, spin, empty, styles, seed, finish, dec
             elif shape=='sphere' and max(size)>.017:
                 normals = (unit/size) @ rot
                 normals /= np.maximum(1e-12,np.linalg.norm(normals,axis=2,keepdims=True))
-        mesh = triangles(vertices, paint, glow={'flame':1.4,'shade':.4}.get(mat,0),
-                         finish=surface,normals=normals)
+        glow = {'flame':1.4, 'shade':.4}.get(mat,0)
+        if shape=='mantel_coal' and mat=='flame':
+            glow = .42
+        if shape == 'fairy_light':
+            glow = 1.8
+        elif shape == 'lantern_glow':
+            glow = 1.17
+        mesh = triangles(vertices, paint, glow=glow, finish=surface, normals=normals)
+        if shape == 'rug_cut':
+            # Mark one directed edge per side, below the five style bits.
+            edges = len(options['rug_outline'])
+            mesh[-2*edges::2,14] += (3 if options['rug_edge']=='Fringe' else 2)/128
         if shape in ('chart_west','chart_east') and _interactive_renderer():
             _print_grid(mesh,len(mesh)//2,1,34 if shape=='chart_west' else 35)
         meshes.append(mesh)
@@ -714,7 +782,7 @@ def furniture(obj, idx, elapsed=0., fine=False):
         size /= local_dimensions(obj)
         mesh = prototype(kind, obj['color'], obj.get('shelves',0),obj.get('stocked',True),
                          obj.get('spin',0),tuple(obj.get('empty',[])),tuple(obj.get('rows',())),
-                         obj.get('seed',0),obj.get('finish','original'),decor_options(obj)).copy()
+                         obj.get('seed',0),obj.get('finish','original'),decor_options(obj),fine).copy()
     p = mesh[:,:9].reshape(-1,3,3)
     if obj.get('taper') or obj.get('lean'):
         t=p[:,:,2]*size[2]/obj['h']
@@ -886,6 +954,8 @@ class Projection:
                     h/((width*abs(math.cos(a))+depth*abs(math.sin(a)))*math.sin(b)+room['height']*math.cos(b)))
             if focus is not None:
                 obj=room['objects'][focus]
+                if obj['kind']=='fireplace' and level is None:
+                    obj=room_mantels.footprint(obj)
                 center=obj['x'],obj['y']
                 elevation=obj['z']+obj['h']*.52
                 angle=a-math.radians(obj['angle'])
@@ -963,7 +1033,9 @@ class _Prepared:
                 and all(a is b for a,b in zip(items,self.items)))
 
 
-def draw(room, view, mode, selected=-1, focus=None, cache=None, motion=False, transparent=False, elapsed=0.):
+def draw(room, view, mode, selected=-1, focus=None, cache=None, motion=False, transparent=False, elapsed=0.,
+         *, highlight=True, high_detail=False):
+    """A swap preview prioritizes the selected mesh without tinting its materials."""
     w,h = view.w,view.h
     image = QImage(w,h,QImage.Format_RGB32)
     image.fill(QColor('#1a1d23'))
@@ -1003,6 +1075,12 @@ def draw(room, view, mode, selected=-1, focus=None, cache=None, motion=False, tr
         fine=(obj['kind'] in room_life.MODELS and not motion and
               (idx==focus or (mode=='camera' and view.scale*max(obj['w'],obj['h']) >
                                270*max(.1,view.front@(np.array([obj[k] for k in 'xyz'])-view.eye)))))
+        if obj['kind'] in _CLOSE_DECOR and not motion and (idx == focus or budget > 135000):
+            depth = view.front @ (np.array([obj[k] for k in 'xyz'])-view.eye) if mode=='camera' else 1.
+            span = view.scale * max(obj['w'], obj['h']) / max(.1,depth)
+            fine = idx == focus or (mode != 'plan' and span > (135 if obj['kind']=='stocking' else 60))
+        if high_detail and idx==selected:
+            fine=True
         if budget<=0 and idx!=selected and idx!=focus and obj['kind'] not in room_life.MODELS:
             proxy=dict(obj,kind='glb',path='')
             mesh=furniture(proxy,idx)
@@ -1017,13 +1095,13 @@ def draw(room, view, mode, selected=-1, focus=None, cache=None, motion=False, tr
     if cache is not None:
         dict.clear(cache)
         cache.update(current)
-    image,ids=raster(image,items,view,room,selected,mode=='plan',cache,motion,mask)
+    image,ids=raster(image,items,view,room,selected if highlight else -1,mode=='plan',cache,motion,mask)
     if mode=='camera' and transparent:
         image = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
         np.frombuffer(image.bits(),np.uint32).reshape(h,w)[ids==-1] = 0
     elif mode=='camera' and hasattr(renderer,'sky'):
         import room_outside
-        phase=(elapsed/room_life.PERIOD)%1 if room.get('weather_loop') else 0.
+        phase=(elapsed/room_life.PERIOD)%1 if room.get('weather_loop',True) else 0.
         room_outside.fill(image,room,view,ids,renderer,phase=phase,elapsed=elapsed)
         if motion and room.get('look','Neutral')!='Neutral':
             image = grade_motion(image,room)

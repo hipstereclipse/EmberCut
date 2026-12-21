@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 import numpy as np
@@ -26,6 +27,47 @@ import util
 
 
 class Plans(unittest.TestCase):
+    def test_preview_cost_and_reuse(self):
+        room=data.default_room()
+        size=(1280,720)
+        job=Job(None)
+        self.assertEqual(room_render.preview_settings((1080,1920),12),(360,640,3))
+        self.assertEqual(room_render.preview_settings(size,48),(800,450,8))
+        self.assertEqual(room_render.preview_settings((320,180),128),(320,180,8))
+        def render(scene,path,w,h,samples,job):
+            image=QImage(w,h,QImage.Format_RGB32)
+            image.fill(0xff503020 if samples==3 else 0xff904010)
+            self.assertTrue(image.save(str(path)))
+        with tempfile.TemporaryDirectory() as tmp, patch('room_render.DATA',Path(tmp)), \
+                patch('room_render._previews',{}), patch('room_render.trace',side_effect=render) as trace:
+            proof=room_render.preview(room,size,4,job)
+            self.assertEqual((proof.width(),proof.height()),(640,360))
+            self.assertEqual(proof.pixel(0,0),0xff503020)
+            self.assertEqual(proof,room_render.preview(dict(room,look='Blue hour'),size,4,job))
+            trace.assert_called_once()
+            # A proof must never be promoted to a timeline plate. Once there's
+            # a full-resolution still it takes precedence over the proof.
+            project=room_render.shots(room,[0],size,4,1,job)
+            self.assertEqual(project['clips'][0]['room_samples'],4)
+            self.assertEqual(room_render.preview(room,size,4,job).pixel(0,0),0xff904010)
+            self.assertEqual(trace.call_count,2)
+            room['cameras'][0]['lens']+=1
+            room_render.preview(room,size,4,job)
+            self.assertEqual(trace.call_count,3)
+
+    def test_repeat_poses_keep_the_whole_weather_loop(self):
+        room=data.default_room(False)
+        cat=data.model('wildlife-cat',3,2,action='tail-flick',pace=2)
+        room['objects']=[cat]
+        self.assertEqual(room_render.motion_frames(room,12),(144,72))
+        self.assertEqual(room_render.motion_frames(room,.25),(6,6))
+        cat['pace']=3
+        self.assertEqual(room_render.motion_frames(room,12),(144,48))
+        room['objects'].append(dict(cat,pace=2,x=4))
+        self.assertEqual(room_render.motion_frames(room,12),(144,144))
+        cat['pace']=.5
+        self.assertEqual(room_render.motion_frames(room,12),(288,288))
+
     def test_polygons_and_anchoring(self):
         for name,outline in data.SHAPES.items():
             with self.subTest(name=name):
@@ -112,6 +154,42 @@ class Editor(unittest.TestCase):
     def setUpClass(cls):
         cls.app=embercut.app_init()
         room_view._renderer()
+
+    def test_quality_defaults_and_saved_choice(self):
+        with patch('room_render.blender',return_value='blender'):
+            dialog=room_ui.RoomBuilder()
+            self.addCleanup(dialog.deleteLater)
+            self.assertEqual(dialog.quality.currentText(),'Cycles · quick')
+            room=data.default_room(False)
+            room['objects']=[data.model('wildlife-cat',3,2,action='tail-flick')]
+            dialog.record_open(room)
+            self.assertEqual(dialog.quality.currentText(),'Draft · placement')
+            dialog.quality.setCurrentText('Cycles · fast')
+            dialog.duration.setValue(.5)
+            self.assertIn('12 Cycles frames',dialog.info.text())
+            dialog.refresh()
+            self.assertEqual(dialog.quality.currentText(),'Cycles · fast')
+            clip=dict(room3d=room,room_samples=48,duration=2.)
+            saved=room_ui.RoomBuilder(clip=clip)
+            self.addCleanup(saved.deleteLater)
+            self.assertEqual(saved.quality.currentText(),'Cycles · fine')
+            QThreadPool.globalInstance().waitForDone(10000)
+            self.app.processEvents()
+
+    def test_draft_preview_without_blender(self):
+        with patch('room_render.blender',return_value=None), patch('room_render.trace') as trace:
+            dialog=room_ui.RoomBuilder(dimensions=(320,180))
+            self.addCleanup(dialog.deleteLater)
+            dialog.proof.click()
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(15000))
+            self.app.processEvents()
+            trace.assert_not_called()
+            self.assertIsNotNone(dialog.canvas.photo)
+            self.assertIn('Draft preview',dialog.message.text())
+            self.assertFalse(dialog.render_timer.isActive())
+            self.assertIsNone(dialog.result_scene)
+            dialog.quality.setCurrentText('Cycles · fine')
+            self.assertIsNone(dialog.canvas.photo)
 
     def test_interaction_and_history(self):
         dialog=room_ui.RoomBuilder(dimensions=(320,180))

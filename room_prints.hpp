@@ -14,12 +14,22 @@ struct PrintImage {
         auto row=[&](int j){return rgb(pixels[j*w+ix])*(1-tx)+rgb(pixels[j*w+next])*tx;};
         return row(iy)*(1-ty)+row(std::min(iy+1,h-1))*ty;
     }
+
+    // Blend adjacent resolutions as the camera moves toward a print.
+    V filtered(float u,float v,float footprint) const {
+        float lod=footprint>1 ? std::min(8.f,.5f*std::log2(footprint)) : 0.f;
+        int l=int(lod);
+        V ink=this[l].sample(u,v);
+        return lod>l ? ink*(1-(lod-l))+this[l+1].sample(u,v)*(lod-l) : ink;
+    }
 };
 struct PrintSet {
     const PrintImage* landscape;
     const PrintImage* chart;
     const uint32_t* dyes;
     int count;
+    const PrintImage* const* rugs;
+    const PrintImage* mantel[4];  // rock, marble, oak, walnut
 };
 
 inline V print_color(const PrintSet* prints,const Triangle& tri,V pos,float pixel) {
@@ -48,10 +58,7 @@ inline V print_color(const PrintSet* prints,const Triangle& tri,V pos,float pixe
     // print. Blend levels so the fine type and foliage fade continuously.
     float su=du*levels->w, sv=dv*levels->h;
     float footprint=pixel*pixel*inv*std::max(su*su*y.dot(y),sv*sv*x.dot(x));
-    float lod=footprint>1 ? std::min(8.f,.5f*std::log2(footprint)) : 0.f;
-    int l=int(lod);
-    V ink=levels[l].sample(u,v);
-    if(lod>l) ink=ink*(1-(lod-l))+levels[l+1].sample(u,v)*(lod-l);
+    V ink=levels->filtered(u,v,footprint);
     if(kind==32 || (kind==33 && ink.x>=ink.y)) return ink;
 
     // Match the blue-green sea dye and the warmer paper in room_shading.

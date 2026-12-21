@@ -1419,6 +1419,2776 @@
         }
       }
     },
+    "interiors": {
+      "bytes": 1576015333,
+      "sha256": "83a41856ac5c25c9dca38beca779458deb36e65f3ef7492a6e97b47431869ed9",
+      "files": {
+        "mantel_materials/oak_veneer_01.jpg": {
+          "bytes": 2831117,
+          "sha256": "0718c2e1a209afe6138ccb41d70e1a18cd825d1e73db33ad7cf80806fa9ce5a4"
+        },
+        "mantel_materials/rock_01.jpg": {
+          "bytes": 3020379,
+          "sha256": "fe9013368539b5604602e64bfa48bef1a2a4c452fcb6894868fb556d0b14501c"
+        },
+        "mantel_materials/rock_01_disp.jpg": {
+          "bytes": 747303,
+          "sha256": "5e6dadb099cf98fc4e5bc58ac9cfc449e05db76068ce81ef75e893eb2c1b0bdc"
+        },
+        "mantel_materials/walnut_veneer.jpg": {
+          "bytes": 2060618,
+          "sha256": "66c73defcc62ac090cb838e8455b8c1febbfea29a15c8f40a5e2d398b2ba4733"
+        },
+        "mantel_materials/white_marble.jpg": {
+          "bytes": 1685733,
+          "sha256": "586ac11e771d907b228d250a352dbf51aa47c6d5ac006fe5b8dea7294494d4b5"
+        },
+        "scenes/floors/aerie.png": {
+          "bytes": 1001204,
+          "sha256": "199681eb9bb4808a6b9d33d6502bbc0e0ddab9bdb17b65d5b1f459639c7f8ee1"
+        },
+        "scenes/floors/atrium.png": {
+          "bytes": 1109232,
+          "sha256": "8788b0ee04403330155ddc58e208693b59df51f7b55d04d6b307868c1056007d"
+        },
+        "scenes/floors/bedchamber.png": {
+          "bytes": 1060202,
+          "sha256": "4a14f62750ecd8e667b9750e799dad9ea527334234fe1131f9a8dcf4edb5061f"
+        },
+        "scenes/floors/boathouse.png": {
+          "bytes": 1111401,
+          "sha256": "f5d1a31b4aa16b3127f04b1757724fd1947e146dbfd19dba1bf7569fddd0ef91"
+        },
+        "scenes/floors/brownstone.png": {
+          "bytes": 982674,
+          "sha256": "05933268d8fed34b5ed4b1d311890bc9282632b12c38156c066d16652ab3d79d"
+        },
+        "scenes/floors/cabin.png": {
+          "bytes": 1153131,
+          "sha256": "cc7e5028e6c33c8e3253dc76fa3a7d22a1072d280e6e94b18242dcbbc3240367"
+        },
+        "scenes/floors/captain.png": {
+          "bytes": 1022103,
+          "sha256": "b437467505720027a12785d6cdffe98e64f1456d62190ed0cec8815ffe3fde74"
+        },
+        "scenes/floors/chalet.png": {
+          "bytes": 1139442,
+          "sha256": "67c94275e748e157f80a6d079a1c2875c7381e0bd8e5ea6d4a0ee6ef70db3f93"
+        },
+        "scenes/floors/coast.png": {
+          "bytes": 1044573,
+          "sha256": "96a6ac6604b236c42992048f02f0672ad3b05df9a65e58d9f688f1915fa76faf"
+        },
+        "scenes/floors/desert.png": {
+          "bytes": 1082114,
+          "sha256": "187b9b32075abc69453efa12a1b4581e5bcda0dfba9935c9e250df35b5b1faf1"
+        },
+        "scenes/floors/elven.png": {
+          "bytes": 1041871,
+          "sha256": "20f284b55596270247afd72f2bc4ce87ad239f123efa1708b8a2cce87023f64a"
+        },
+        "scenes/floors/executive.png": {
+          "bytes": 909152,
+          "sha256": "f150c04b45abb3d3ecc23f9e841c3bc90f2e943d08b4974e2206466a11f2e0b9"
+        },
+        "scenes/floors/fjordlodge.png": {
+          "bytes": 1192658,
+          "sha256": "3dca24d90b1aa3ee5c746d6eadd427d89e491860492b39b944e15f272b379ced"
+        },
+        "scenes/floors/hacienda.png": {
+          "bytes": 1049815,
+          "sha256": "bbe7b8060a94a8d750588ba626da27ad1797119502a72390eb074ca794d0d3c8"
+        },
+        "scenes/floors/jardin.png": {
+          "bytes": 1029571,
+          "sha256": "619c4778f2c8d1be5fa5d68d5b9196c6bb512b701c366516ce8d1fd47c151570"
+        },
+        "scenes/floors/libraryhall.png": {
+          "bytes": 1054118,
+          "sha256": "dd09f026039dbc8b6fe6f5854eb769afa88f0bc6d58543d744dc2dc556cfe602"
+        },
+        "scenes/floors/loft.png": {
+          "bytes": 932908,
+          "sha256": "4dc8395b326e20e833b22f60ba56151a0228f4452a4d12b62600c52a03cc4aa1"
+        },
+        "scenes/floors/longhall.png": {
+          "bytes": 1129158,
+          "sha256": "fd5e8a5c49308be7a363cbe03c04b22a584876ca2028a18e9bc963546df01ead"
+        },
+        "scenes/floors/manor.png": {
+          "bytes": 992122,
+          "sha256": "e3c28df8283936e3af0585f2b805be59aea6109319a4236d55e5d750e19c6648"
+        },
+        "scenes/floors/mariner.png": {
+          "bytes": 1020048,
+          "sha256": "9cfb3af7fa44ce65bd7185d89a75f02302c2cdf75e395284717c7926bcf48d6b"
+        },
+        "scenes/floors/newsroom.png": {
+          "bytes": 829688,
+          "sha256": "bf1c2dc4aeff9661880d301b795388cbacecceb2a07cb28db62b74a9a54eb35d"
+        },
+        "scenes/floors/noel.png": {
+          "bytes": 993133,
+          "sha256": "99a0931a2a041071fe0f42b7ed1c7a1fcadae59a705d61cbd25cede12348c70b"
+        },
+        "scenes/floors/nordic.png": {
+          "bytes": 959794,
+          "sha256": "604f2d219afd637c776139dd64d9603e0784eaf98bb3d52acd08023319f29414"
+        },
+        "scenes/floors/observatory.png": {
+          "bytes": 1169566,
+          "sha256": "8cc570118b1285362d631c7ee27d0895510df2e94e29b001dfddc82a16edfeed"
+        },
+        "scenes/floors/parlor.png": {
+          "bytes": 1101157,
+          "sha256": "2aca46fd8da10cdf1bf89744ce00f6db9a8d09c92d659d95b99e3526dfd358eb"
+        },
+        "scenes/floors/penthouse.png": {
+          "bytes": 1177406,
+          "sha256": "7c0daf54b636ca087cb2a74913911d6039e036c7c9b34f330cf56416e84296d6"
+        },
+        "scenes/floors/piano.png": {
+          "bytes": 840014,
+          "sha256": "2ba8775a52002df6a94d459d55060d84c8b8b8cf35f0bc09c7980e3475b4f28f"
+        },
+        "scenes/floors/riad.png": {
+          "bytes": 1286480,
+          "sha256": "ee3fb43ddcb5b18190c731f9aade41fcf99582a7fb35a0fdf2fd1c4f83473a9d"
+        },
+        "scenes/floors/room.png": {
+          "bytes": 1075537,
+          "sha256": "50bc2fa0bb3f9c0905841e81a605ae7d07b1e95c9e9f3a05159cf911281d39d5"
+        },
+        "scenes/floors/ryokan.png": {
+          "bytes": 1073687,
+          "sha256": "3fa19f18307ea6391dd21478e3417855e80b897d76fe76db310de279b15ac38f"
+        },
+        "scenes/floors/shire.png": {
+          "bytes": 1113162,
+          "sha256": "2ea556ea4a6f8e3fc0fa4e7605a2c80a5b0b1f4663f8fafddb3d4029f1010236"
+        },
+        "scenes/floors/snowbarn.png": {
+          "bytes": 1233804,
+          "sha256": "e984d36b81cc71eebedeadcede47245c411276df87ced904e363d1cec8a87deb"
+        },
+        "scenes/floors/studio.png": {
+          "bytes": 949578,
+          "sha256": "9d25d438138dc0aed3fd4a7c1acea149a2dd9772096749648c0e3dbc6ea25243"
+        },
+        "scenes/floors/study.png": {
+          "bytes": 1079031,
+          "sha256": "ebb6aa8e76b70c07499825d35184dc270a5007efd805fc86b41638b62b7579f1"
+        },
+        "scenes/floors/tea.png": {
+          "bytes": 941745,
+          "sha256": "b518c0a9beed3cdb67b9a78460b74a5b4c405f3495eae20ce422049f4d88e3f2"
+        },
+        "scenes/floors/tower.png": {
+          "bytes": 1109467,
+          "sha256": "577c44fd333345f211f50edfc872cf660b0684e0ccdd10ca2f2899d6baf100c2"
+        },
+        "scenes/mantels/adobe-alhambra.png": {
+          "bytes": 2492988,
+          "sha256": "56ca000f6d0c77f3c2c1ae5a6a72b7dadc952b938cd83218eb9bab86a8b884f0"
+        },
+        "scenes/mantels/adobe-artdeco.png": {
+          "bytes": 2232863,
+          "sha256": "9f1e36fcaf92ba2bb19eea9a0cc7f44887c52bd5648fbb6ba9bf17e1535b3da7"
+        },
+        "scenes/mantels/adobe-delft.png": {
+          "bytes": 2453593,
+          "sha256": "5c0f4360c2ee4a65e902ea346f48ebda9fd8c7a963c2b9cf59d2f308f0851541"
+        },
+        "scenes/mantels/adobe-dragonoak.png": {
+          "bytes": 2352095,
+          "sha256": "ac1fa7405c6a267e0bc1caada497c0338a83c247b44f20570e024ef12a682335"
+        },
+        "scenes/mantels/adobe-gothic.png": {
+          "bytes": 2324705,
+          "sha256": "f01c84befd89c4b15f6ec72dadc2a1b5d745ee65552f114401a6e3eca9298d1a"
+        },
+        "scenes/mantels/adobe-lodge.png": {
+          "bytes": 2323805,
+          "sha256": "312a5c9b9ccd0838e692fd6cf73b616698868f858c49e369831962e6824ba254"
+        },
+        "scenes/mantels/adobe-marble.png": {
+          "bytes": 2329372,
+          "sha256": "a1335d3d9b877c80c22f7ec62a8f0c313f5558000e465c75576e1526f4aadf16"
+        },
+        "scenes/mantels/adobe-rocaille.png": {
+          "bytes": 2315317,
+          "sha256": "f025ef0253d4ee47c85b69a905ec1fffc70d74f1a8f1017bdb5823fe8f1a9899"
+        },
+        "scenes/mantels/adobe-stone.png": {
+          "bytes": 2307522,
+          "sha256": "6aa912dfb7d5b57dd5358e1de08fc4e25c980b9ba5b105485e03ef9b0f566cf6"
+        },
+        "scenes/mantels/adobe-timber.png": {
+          "bytes": 2305228,
+          "sha256": "f4cf19cca924ab87bfa43e20e064a9434d9aedfaa7970b223cedfea55b2aca7e"
+        },
+        "scenes/mantels/adobe-verdigris.png": {
+          "bytes": 2416021,
+          "sha256": "1e79ae16fca042e901a9ff66190e6c6ee89d72d8cf393b76c51cf86c999cbe7f"
+        },
+        "scenes/mantels/adobe-walnut.png": {
+          "bytes": 2169987,
+          "sha256": "acb8eb0611ccb0c41cd847fe61d48c7373618ff5a141054fbf349c09dd523c78"
+        },
+        "scenes/mantels/aerie-alhambra.png": {
+          "bytes": 2372065,
+          "sha256": "80f677ae245cece60270f60db4cb3a584483a3127e88145ecfa40f31fe14f09c"
+        },
+        "scenes/mantels/aerie-artdeco.png": {
+          "bytes": 2356820,
+          "sha256": "c650fdefca2b3e04c2d2f2536575f37848cce016c100a34ea6c6dbbbe51ed257"
+        },
+        "scenes/mantels/aerie-delft.png": {
+          "bytes": 2333409,
+          "sha256": "dc07621524d89c142fc403bf1875b281be4d38edb8140fbb5fff404ae5b9d8cf"
+        },
+        "scenes/mantels/aerie-dragonoak.png": {
+          "bytes": 2334428,
+          "sha256": "4261aa9b8f4445fd6fba4ee2c291204fe271943caf8d3170807b6eb0b4d6665f"
+        },
+        "scenes/mantels/aerie-gothic.png": {
+          "bytes": 2333064,
+          "sha256": "f047500c3f260fe430771232806cc6b851fd12f0d3527ce1cdf11b93aeccbbe4"
+        },
+        "scenes/mantels/aerie-lodge.png": {
+          "bytes": 2311306,
+          "sha256": "55d925357067550b34957e5121ec47e66c642657477659e6fbba71fbd7bf60ef"
+        },
+        "scenes/mantels/aerie-marble.png": {
+          "bytes": 2350510,
+          "sha256": "ae71f3abb7bc7727be119e07567599f74187cc33b6b8eb6e9a1047d5fd8f96e7"
+        },
+        "scenes/mantels/aerie-rocaille.png": {
+          "bytes": 2336534,
+          "sha256": "cbc9c6c4d5682a2dae2d447672d5d398e254afdab50e08d6150fdf6fe9877316"
+        },
+        "scenes/mantels/aerie-stone.png": {
+          "bytes": 2330238,
+          "sha256": "a28f5e694695ed6fd2d57bcaa73bcd67d9756e301f5163d9776373f6b5e07d73"
+        },
+        "scenes/mantels/aerie-timber.png": {
+          "bytes": 2362822,
+          "sha256": "089db9db204ef4f0a60148d692bbd96e118842cddc717546ff2390f5e29167ec"
+        },
+        "scenes/mantels/aerie-verdigris.png": {
+          "bytes": 2330160,
+          "sha256": "dadd5f31d8a3e2337c38e252abb2a2e49edad25df7df5a7d5674396e6a0780cd"
+        },
+        "scenes/mantels/aerie-walnut.png": {
+          "bytes": 2287741,
+          "sha256": "f5fa469a8608a71cf3d16f1487546b6a3d3e657c54dc68776a1be1c678d48892"
+        },
+        "scenes/mantels/atrium-alhambra.png": {
+          "bytes": 3313432,
+          "sha256": "07117059aac474b967a3aefbe2a6c2144799670656efdd094615c170124501a7"
+        },
+        "scenes/mantels/atrium-artdeco.png": {
+          "bytes": 3279018,
+          "sha256": "cd939d57e02c0e6918d60babc2889bae9c8a945c369d1f20e046de17b7f2961d"
+        },
+        "scenes/mantels/atrium-delft.png": {
+          "bytes": 3334368,
+          "sha256": "1b7fa132ba6a809a81bfa8ec9f2b9db5c360a87580312351fb8ebe7e29bf173f"
+        },
+        "scenes/mantels/atrium-dragonoak.png": {
+          "bytes": 3306241,
+          "sha256": "8d9f3892b063dab309f8f3fc1e88e2fdb85f45deb1aa4be0288703aa3c057e28"
+        },
+        "scenes/mantels/atrium-gothic.png": {
+          "bytes": 3261884,
+          "sha256": "9cb0bf7e90aaa22aeaabaa4421c2cfa7e55512b8c649dca6c14cd3527fcdd40d"
+        },
+        "scenes/mantels/atrium-lodge.png": {
+          "bytes": 3261653,
+          "sha256": "612ac2e8a871e92f54ae13db45c9c0eca2895a98c76151aa7e244919e0114a63"
+        },
+        "scenes/mantels/atrium-marble.png": {
+          "bytes": 3218056,
+          "sha256": "daf4393da97435c41957a9da4e274ce80e3184367d7d93da88773560bc6ddeb7"
+        },
+        "scenes/mantels/atrium-rocaille.png": {
+          "bytes": 3321523,
+          "sha256": "f242a7ff90991cd8a4347d431b9c14f7da8b83ffbd57daf56afc00fbfed4205a"
+        },
+        "scenes/mantels/atrium-stone.png": {
+          "bytes": 3338669,
+          "sha256": "5625820a72a1b6834b82fc804c867a8f563889cb2ea7c2491d87ec9c2a65f02a"
+        },
+        "scenes/mantels/atrium-timber.png": {
+          "bytes": 3247482,
+          "sha256": "aef57ca684af1cd4d19062eaec82439160ec3738f89a539f7eabe0b29b7238ce"
+        },
+        "scenes/mantels/atrium-verdigris.png": {
+          "bytes": 3257632,
+          "sha256": "8e1bcfa4b8d75bdc4b6f1e5a6a2299c6de533483d06e0653f33982e4819c54be"
+        },
+        "scenes/mantels/atrium-walnut.png": {
+          "bytes": 3197438,
+          "sha256": "ffd71ab26b3e8a3b3bea0b28fa8607738c8b34d7a4fce92745ebcd386b7e578d"
+        },
+        "scenes/mantels/bakery-alhambra.png": {
+          "bytes": 2706841,
+          "sha256": "2accfb0662e3d6523b4efeed93f95f5a31636076510de291ce33cc1c64d17a01"
+        },
+        "scenes/mantels/bakery-artdeco.png": {
+          "bytes": 2549699,
+          "sha256": "5f1a130d3f4e9961f3ba3c7fccae10d1e2ce206079e95b0fa0b38a22ff5dfb87"
+        },
+        "scenes/mantels/bakery-delft.png": {
+          "bytes": 2597203,
+          "sha256": "fe9aa51215c83dba05122e4b3786ceef5884fcaf89898284e0b17e5be2287c97"
+        },
+        "scenes/mantels/bakery-dragonoak.png": {
+          "bytes": 2647734,
+          "sha256": "148822cde75177d049d9c6786929e2a53889b37a68be819e65d64ba60af01ee2"
+        },
+        "scenes/mantels/bakery-gothic.png": {
+          "bytes": 2554018,
+          "sha256": "0b6cdfe7029a1ea950ecb76e1e5dd4c62461c93bfdb8f39563f472f209c9e92c"
+        },
+        "scenes/mantels/bakery-lodge.png": {
+          "bytes": 2664952,
+          "sha256": "249d4c87e49e435aa3b881c9f8902ca9ac35f9673b9df4410234b3cf57d9c61d"
+        },
+        "scenes/mantels/bakery-marble.png": {
+          "bytes": 2499439,
+          "sha256": "c1b885fe09baaaf152c47a9036c5c1c1e7d77145bf12f7573fa28affb28fa8b4"
+        },
+        "scenes/mantels/bakery-rocaille.png": {
+          "bytes": 2608776,
+          "sha256": "eef5d31d7c27cd53b59eb784612b05d76fba2f47d3f287b493c0e28be32f4c61"
+        },
+        "scenes/mantels/bakery-stone.png": {
+          "bytes": 2609414,
+          "sha256": "229f53fd4ab0d959495ff2cbafa773f40ed9fded7b55d5f1a004ab2b7b596044"
+        },
+        "scenes/mantels/bakery-timber.png": {
+          "bytes": 2639906,
+          "sha256": "e8b6cf319442c3057da7d0091e7253fe6ba8b1cacbcca6d447bd9c18873562ab"
+        },
+        "scenes/mantels/bakery-verdigris.png": {
+          "bytes": 2628246,
+          "sha256": "ae6189ebe8b30c7130accf1fe6850407848b8a23222b54bbffd0ff51d65c3e64"
+        },
+        "scenes/mantels/bakery-walnut.png": {
+          "bytes": 2413516,
+          "sha256": "1d7922efe3f5fc2de13e15de71b445a1eec8dbd31e51b7e4bc5fef9955e95953"
+        },
+        "scenes/mantels/bedchamber-alhambra.png": {
+          "bytes": 2746507,
+          "sha256": "5076e0ea61cadda1de40744fa630b6a366de43424afad454d96984eaca03a529"
+        },
+        "scenes/mantels/bedchamber-artdeco.png": {
+          "bytes": 2598432,
+          "sha256": "1a685474801a3967ab3c62d77ca367154abf8b4b2e9926bd0a210838523e80c1"
+        },
+        "scenes/mantels/bedchamber-delft.png": {
+          "bytes": 2627303,
+          "sha256": "99dff90a89c98f48f6c489c3e2669c7b6e52ae49d2ec2151f0146ec864bfdd86"
+        },
+        "scenes/mantels/bedchamber-dragonoak.png": {
+          "bytes": 2576887,
+          "sha256": "dba2f6c2b11063d14c16c0d1830155e6756a79bac47221640892bc76550be2e2"
+        },
+        "scenes/mantels/bedchamber-gothic.png": {
+          "bytes": 2621934,
+          "sha256": "1671b4832d661ee7e34e835ab7c95a528cda2e9d8e2358abe19c6810d3c51e18"
+        },
+        "scenes/mantels/bedchamber-lodge.png": {
+          "bytes": 2589551,
+          "sha256": "bd49a3fdbc74cb46f97e175499ae15454b44e1c06fedaf1c6e639ac02362ba8d"
+        },
+        "scenes/mantels/bedchamber-marble.png": {
+          "bytes": 2557870,
+          "sha256": "bf35c0ae72cd585a7ab761dbd25d4dd6b69bd996defec8411d7292531fbd7860"
+        },
+        "scenes/mantels/bedchamber-rocaille.png": {
+          "bytes": 2496171,
+          "sha256": "2a7f76c2aeb7564012fae7ffd8e096388e37df1745affef34adc1f789cae0858"
+        },
+        "scenes/mantels/bedchamber-stone.png": {
+          "bytes": 2611095,
+          "sha256": "ecba5f7db68fb3632f0a7f0d2d55a8c0ec3b4339ec4a5ba724a43479312f67ef"
+        },
+        "scenes/mantels/bedchamber-timber.png": {
+          "bytes": 2626781,
+          "sha256": "6789b55eee565bfcc081de238defe82a6b5d641fdbf411268939ea08387a089f"
+        },
+        "scenes/mantels/bedchamber-verdigris.png": {
+          "bytes": 2633245,
+          "sha256": "2c5ef2a93c8e2e70685957f4c62fc5b24719221a5872b550894a602f71c41d81"
+        },
+        "scenes/mantels/bedchamber-walnut.png": {
+          "bytes": 2506635,
+          "sha256": "86e008aa542cc6d612270cad9d3fcff092166183ff4b9c971a8a37b444f9d26f"
+        },
+        "scenes/mantels/boathouse-alhambra.png": {
+          "bytes": 2573673,
+          "sha256": "b741e9ef8c50cf8c264ce91370b25cb3f38dd5d91ca218ec79c16b51703599a4"
+        },
+        "scenes/mantels/boathouse-artdeco.png": {
+          "bytes": 2535574,
+          "sha256": "0d210a8403f1d2c45f03ea7e68a2e60c74bda118397f8ca8d19bbacf0805bb04"
+        },
+        "scenes/mantels/boathouse-delft.png": {
+          "bytes": 2613972,
+          "sha256": "783ef2ee022c0f151874749216895e166a57273fc886e394ccb78e1c574fa9df"
+        },
+        "scenes/mantels/boathouse-dragonoak.png": {
+          "bytes": 2615188,
+          "sha256": "578bc7d1d1077701caf6ef3727a45d24b197409ed20629b573ba9500e35185f8"
+        },
+        "scenes/mantels/boathouse-gothic.png": {
+          "bytes": 2629753,
+          "sha256": "13844049cae2454db418d6b24658ed3d1d1c1a8da50bb0731920a1329ec356e8"
+        },
+        "scenes/mantels/boathouse-lodge.png": {
+          "bytes": 2619984,
+          "sha256": "692a9a820f20f1423ca50f3d7e6bdf2af9212d01a0f543e56417f21fd557ea6b"
+        },
+        "scenes/mantels/boathouse-marble.png": {
+          "bytes": 2587639,
+          "sha256": "f00f8ad9a2ae7874c28d6c1768c5271ea7cc3468baedc0fdb1727b743508d9d8"
+        },
+        "scenes/mantels/boathouse-rocaille.png": {
+          "bytes": 2473468,
+          "sha256": "dcc9808ef273816bb858650ac3d954cb9d5d550a848282256156c3c461ba42fb"
+        },
+        "scenes/mantels/boathouse-stone.png": {
+          "bytes": 2563660,
+          "sha256": "0f05bb8b919c790f5dd6fe2f404ae4b38c7271fe7dc26836b7f8193038f84603"
+        },
+        "scenes/mantels/boathouse-timber.png": {
+          "bytes": 2615267,
+          "sha256": "8211e9fd11c8ce5a167a6d8f1d820127481f548d5353c72093c96ad80331f39d"
+        },
+        "scenes/mantels/boathouse-verdigris.png": {
+          "bytes": 2589517,
+          "sha256": "ab5ed21c88d78f8375d1dfaa9eea925e2866b21df31c23f7a452d3ee6643c4ee"
+        },
+        "scenes/mantels/boathouse-walnut.png": {
+          "bytes": 2523892,
+          "sha256": "c35ed0726b5cfdbe759f39e7fd0d2e146b11a6890f0b67d8a459be3ec2866917"
+        },
+        "scenes/mantels/brownstone-alhambra.png": {
+          "bytes": 2601902,
+          "sha256": "b02ed88c9d701b1302e759a7c626ae1aa2e1461c757c2da4a9a2872cab20b9d3"
+        },
+        "scenes/mantels/brownstone-artdeco.png": {
+          "bytes": 2509568,
+          "sha256": "ab4fa1818ed8e502478ee6fca3ee348b47c21ee28f0d89d2d562c48fc0ca4036"
+        },
+        "scenes/mantels/brownstone-delft.png": {
+          "bytes": 2563961,
+          "sha256": "fc06ae585b3445d42fe913d11997a921d520d77d1313f82e106bdbd626c43781"
+        },
+        "scenes/mantels/brownstone-dragonoak.png": {
+          "bytes": 2604266,
+          "sha256": "9acc0ad55b9de19dff0a2625235b3dc11f3aa4a391fc4e62512121a83c9d5508"
+        },
+        "scenes/mantels/brownstone-gothic.png": {
+          "bytes": 2517423,
+          "sha256": "411f1f12bef4ceef3a11dd606a46e0818df3f72c927635b6d2e5cad592d1017a"
+        },
+        "scenes/mantels/brownstone-lodge.png": {
+          "bytes": 2561075,
+          "sha256": "b1b0aad87afa1ffb789791ec90e8f57e83d24f1545b43f2f90984cc159b26d5a"
+        },
+        "scenes/mantels/brownstone-marble.png": {
+          "bytes": 2462006,
+          "sha256": "d6c3c3563e3b9476667531b88ee33489974b71b05820a0470aceccaccda486c1"
+        },
+        "scenes/mantels/brownstone-rocaille.png": {
+          "bytes": 2559401,
+          "sha256": "f2e9dbcee2c9f5daa6d824a6f24dcdcf75475b5f4d53f6cf2f8ee3987a5a4068"
+        },
+        "scenes/mantels/brownstone-stone.png": {
+          "bytes": 2535300,
+          "sha256": "8e6a26978f894de53794e7481aa52cfb65ec0e38d6a74331f77780cc11499bf7"
+        },
+        "scenes/mantels/brownstone-timber.png": {
+          "bytes": 2502437,
+          "sha256": "d2d8317a4788d6583abbd6adba806a16cff233c0ede88a9e0658b53e3aa8f6a5"
+        },
+        "scenes/mantels/brownstone-verdigris.png": {
+          "bytes": 2526177,
+          "sha256": "95780d622fdedfb73adbdc6526d4571b5e48b4a95fb78ec5761e32453431f250"
+        },
+        "scenes/mantels/brownstone-walnut.png": {
+          "bytes": 2413349,
+          "sha256": "48fac5d18b026bcd6b356f3922f11ae60d45172658c778d65f0496ee7a459738"
+        },
+        "scenes/mantels/captain-alhambra.png": {
+          "bytes": 2474591,
+          "sha256": "c4383cfdfcb016c17982f243ff0b906ce3e1110067e02037ca500b63e0df8657"
+        },
+        "scenes/mantels/captain-artdeco.png": {
+          "bytes": 2363389,
+          "sha256": "bd9b2325195581770cad30521c574f536f670140cb2fabad8d54e6969d549a45"
+        },
+        "scenes/mantels/captain-delft.png": {
+          "bytes": 2494151,
+          "sha256": "7e89c0f593e43eeb535c5f3485de7957578362584c94c16d004448a4aff7df35"
+        },
+        "scenes/mantels/captain-dragonoak.png": {
+          "bytes": 2440368,
+          "sha256": "d1e0774a7a688a5d3b072723db88f82156e2860f10890ca47d61aa8dc604f899"
+        },
+        "scenes/mantels/captain-gothic.png": {
+          "bytes": 2409903,
+          "sha256": "38fba08484b1e6432c498163375a7ac148fdd28d98b36641ebfa33136f796097"
+        },
+        "scenes/mantels/captain-lodge.png": {
+          "bytes": 2432774,
+          "sha256": "a77afc261b4c1a62b68fa3076dbe053abaa1d2b2da9a3006d1695d36350e540d"
+        },
+        "scenes/mantels/captain-marble.png": {
+          "bytes": 2337791,
+          "sha256": "84d83ca4971ae692b8ed13eb2f5cead116d962e268e8550b35bfbf16dc553f5f"
+        },
+        "scenes/mantels/captain-rocaille.png": {
+          "bytes": 2433059,
+          "sha256": "fc4dcd388b0429a083868c562d272641c936c3af7a8e8fc393cc9905682a4d8d"
+        },
+        "scenes/mantels/captain-stone.png": {
+          "bytes": 2358740,
+          "sha256": "91652cf90fed51af919cf47476153ad01092d6e390387cfec24959f89572db66"
+        },
+        "scenes/mantels/captain-timber.png": {
+          "bytes": 2427732,
+          "sha256": "c41e46bcf09ec04af8463dbcf44d0e3ca216935679fbdd27bd783399fa5e16d8"
+        },
+        "scenes/mantels/captain-verdigris.png": {
+          "bytes": 2458474,
+          "sha256": "e5832abf735874a8b1cbfee46280ac8d6792ad04b1e2cdeb5ef103e4978fa331"
+        },
+        "scenes/mantels/captain-walnut.png": {
+          "bytes": 2316740,
+          "sha256": "8cbe645d2445f80592eb08ad7b59b5984a37a23d061d82685c5e8f868ebfcad4"
+        },
+        "scenes/mantels/chalet-alhambra.png": {
+          "bytes": 2722898,
+          "sha256": "8290a898290a9cce9dbe32f5fada4390672e152baf1774d73cd419e1af3bb26e"
+        },
+        "scenes/mantels/chalet-artdeco.png": {
+          "bytes": 2667211,
+          "sha256": "28c542de6f6afc971a88fd00506a6cc734368cc52da74da30a59b009b0792e8b"
+        },
+        "scenes/mantels/chalet-delft.png": {
+          "bytes": 2679102,
+          "sha256": "16d4cc3d72ca390b60cef5c6989d968b3a01ca11049e4b06d49ba074c6c87e69"
+        },
+        "scenes/mantels/chalet-dragonoak.png": {
+          "bytes": 2523942,
+          "sha256": "d515b20eb71b748889fea5906599de0a6df1e3507c5b68dcbf37910718dc5fa9"
+        },
+        "scenes/mantels/chalet-gothic.png": {
+          "bytes": 2514375,
+          "sha256": "fc85a0ed8e96a6fa5b24c6e5b8b8f7076ee7d0ceb1c2fbb7f50d77f12dcbab22"
+        },
+        "scenes/mantels/chalet-lodge.png": {
+          "bytes": 2696495,
+          "sha256": "4fece56023989c2dc9a67edbb616bdce97061fbe78f7024f90ff2d2750bad0a0"
+        },
+        "scenes/mantels/chalet-marble.png": {
+          "bytes": 2479784,
+          "sha256": "ee1da3c3126e18c9de8beb27393bb9db440d136b91c8682a823c790ae8d64361"
+        },
+        "scenes/mantels/chalet-rocaille.png": {
+          "bytes": 2542502,
+          "sha256": "23f05200446662200750bd6bd9f123771a22716ff2b4249b7ca3ae3cb9c9ebc0"
+        },
+        "scenes/mantels/chalet-stone.png": {
+          "bytes": 2556250,
+          "sha256": "37a440098c549fd003b89872f83941ec26c1498fc095dd6930b05e170804b2c3"
+        },
+        "scenes/mantels/chalet-timber.png": {
+          "bytes": 2596541,
+          "sha256": "bda8a966f2acdc04254937dc11e1fc1761928bb35a6c9db87e018589081abb49"
+        },
+        "scenes/mantels/chalet-verdigris.png": {
+          "bytes": 2628295,
+          "sha256": "95ee37645c22047d1a329472b6189e4c73cf283bb18f1a476f392f257d3e74b5"
+        },
+        "scenes/mantels/chalet-walnut.png": {
+          "bytes": 2464817,
+          "sha256": "5fc11a6795ef6d8e1c82bf1f2d4a9a1a9230d5db775d13479fde3f5c7ca8804c"
+        },
+        "scenes/mantels/chapel-alhambra.png": {
+          "bytes": 2825116,
+          "sha256": "fadb1e470de69399b8baa7cb2da2e46868cb93be3f4e1b61a27b2c02c1e8f7e4"
+        },
+        "scenes/mantels/chapel-artdeco.png": {
+          "bytes": 2675182,
+          "sha256": "f806df530f87c959cc7880d1842c84d97506893e6c52ac859a5a704176fdfa31"
+        },
+        "scenes/mantels/chapel-delft.png": {
+          "bytes": 2738679,
+          "sha256": "871ef039563653f0cf48d5e3f7fa3039e0e65e40859164cbd7e4449fe79b1d75"
+        },
+        "scenes/mantels/chapel-dragonoak.png": {
+          "bytes": 2791467,
+          "sha256": "1ed53ca3adb2e9a4e0253017680dca1b2e645c7eada33fb0ea5b4aa10f75083f"
+        },
+        "scenes/mantels/chapel-gothic.png": {
+          "bytes": 2673547,
+          "sha256": "2c7f455c7419d850ac6b44390b122f6371a0fd45d2e1b5ead19f87043bea699f"
+        },
+        "scenes/mantels/chapel-lodge.png": {
+          "bytes": 2687615,
+          "sha256": "146090755db1757379b1b0efbad6b383dc7c1af1be1526e9c7f36bc74c25fc69"
+        },
+        "scenes/mantels/chapel-marble.png": {
+          "bytes": 2626705,
+          "sha256": "b97ffbf43df75f2d497e2631f346421921dc4e7023461d7fe0618f255e4e8354"
+        },
+        "scenes/mantels/chapel-rocaille.png": {
+          "bytes": 2719760,
+          "sha256": "aa4574e8c3784cda129e53db2d2b6a2330fc5bf71c18c8229c08bbde725a855d"
+        },
+        "scenes/mantels/chapel-stone.png": {
+          "bytes": 2771644,
+          "sha256": "83fcfe1055cccac50a3286bdd10e85a0967ea115d38ee8709b1ca5caa3fd6ad1"
+        },
+        "scenes/mantels/chapel-timber.png": {
+          "bytes": 2717448,
+          "sha256": "40a83462ee9788e97df29a9018f57324506173c8d299084694ac37bf93293b0a"
+        },
+        "scenes/mantels/chapel-verdigris.png": {
+          "bytes": 2752219,
+          "sha256": "ad6c09aa8d001a684b7dfe4cb5174ef340317f8c888c7ee95a67f1c26e3f9f93"
+        },
+        "scenes/mantels/chapel-walnut.png": {
+          "bytes": 2618071,
+          "sha256": "85b5748abf48fabb1a019036372cb034be29bf94ae3739e386181741b1af0392"
+        },
+        "scenes/mantels/coast-alhambra.png": {
+          "bytes": 2408025,
+          "sha256": "41d39357f6941bcfc29eb611568e7a5924be32753cd8189075927316a9510ea2"
+        },
+        "scenes/mantels/coast-artdeco.png": {
+          "bytes": 2272399,
+          "sha256": "dc609c1307685130cb513359e838935962e43e1d146550490cae48072508f98b"
+        },
+        "scenes/mantels/coast-delft.png": {
+          "bytes": 2391187,
+          "sha256": "b42c36bd9bf42067d9433dd38a521f9a43804b8177f9368b733a3900704c0785"
+        },
+        "scenes/mantels/coast-dragonoak.png": {
+          "bytes": 2315897,
+          "sha256": "eb641256c3eca5dd9dede2402f8a79ce39edaa696462caa86c8fcb683c326b23"
+        },
+        "scenes/mantels/coast-gothic.png": {
+          "bytes": 2275875,
+          "sha256": "30dead5ec99cbc426e96136ad08d271c33833648fe347af2f7c77901c6ba12f8"
+        },
+        "scenes/mantels/coast-lodge.png": {
+          "bytes": 2366495,
+          "sha256": "a606699655b331c63dfa695c138a31a8ddc118336bbe92de64dc2cbd0062cc0b"
+        },
+        "scenes/mantels/coast-marble.png": {
+          "bytes": 2238328,
+          "sha256": "a3dc87fd4dccca70b058201f2e30e55325cdd6fb458635b23bd0a0f66d7ff105"
+        },
+        "scenes/mantels/coast-rocaille.png": {
+          "bytes": 2351091,
+          "sha256": "7f8d9f68a25c73c31e243a4f1080de22312ce4f073d9659b8c1743a1ce1bd1d8"
+        },
+        "scenes/mantels/coast-stone.png": {
+          "bytes": 2328020,
+          "sha256": "8c42fd3df399dc7efec3ee3ab33454033a727cc37e7f379357eebae05132abc5"
+        },
+        "scenes/mantels/coast-timber.png": {
+          "bytes": 2352940,
+          "sha256": "16566fbe2cb214afa35e14e1e6ae44615d750d8674ce8a045167b557fc29740e"
+        },
+        "scenes/mantels/coast-verdigris.png": {
+          "bytes": 2370563,
+          "sha256": "32d5e5ef9852209e978837ccc8dc91ee420fd7bd03a1900da682675bf480bb1a"
+        },
+        "scenes/mantels/coast-walnut.png": {
+          "bytes": 2213291,
+          "sha256": "6895bb956793e5cd6e3531d7aa9a376c2ec5935f015eaed58eddde8c8ae0a3ab"
+        },
+        "scenes/mantels/conservatory-alhambra.png": {
+          "bytes": 2846939,
+          "sha256": "a02ec361980d3b5b3b80b73a995263b97ef4f5375a0fb628954263d1a9b55794"
+        },
+        "scenes/mantels/conservatory-artdeco.png": {
+          "bytes": 2721036,
+          "sha256": "da876f103cc5b77c890f85bd570ad89f0d89ac4b81c5fdec8d8895a2b5648f0b"
+        },
+        "scenes/mantels/conservatory-delft.png": {
+          "bytes": 2886584,
+          "sha256": "a6b55323f86984f5d423678644e20d6aa109f7dd4a11cdde6e974b50d568b84f"
+        },
+        "scenes/mantels/conservatory-dragonoak.png": {
+          "bytes": 2817416,
+          "sha256": "4ea513a20b622a6fd952997162b612a5aed93ccc1963b69014afeae5da4a25bb"
+        },
+        "scenes/mantels/conservatory-gothic.png": {
+          "bytes": 2826584,
+          "sha256": "72d16e85eb8bf0c7f27a6588fbcb20f0c680a59fc50e5fadc1ba257e73238016"
+        },
+        "scenes/mantels/conservatory-lodge.png": {
+          "bytes": 2825007,
+          "sha256": "ea71b28832a1afb85c86c997f6775cc53344815f8874923954e7e55a50990008"
+        },
+        "scenes/mantels/conservatory-marble.png": {
+          "bytes": 2695926,
+          "sha256": "2eb93db1018152058e67f081fe6717c4233e8f9288cc4f5765b5f066dc4c70ee"
+        },
+        "scenes/mantels/conservatory-rocaille.png": {
+          "bytes": 2825366,
+          "sha256": "5d672af244ab0fbd48e1e0804f1cdd65c196878ebc20918482e3d3e0695afd41"
+        },
+        "scenes/mantels/conservatory-stone.png": {
+          "bytes": 2788385,
+          "sha256": "b5c410880681069a2ea125f2c6f11be8fa019b9d413be4a74f7fb79ef8b56c24"
+        },
+        "scenes/mantels/conservatory-timber.png": {
+          "bytes": 2824134,
+          "sha256": "fb0ecc2ef862bd132ce3e3c57f57602f94f26fbeba9ba20a23836012aaf423ef"
+        },
+        "scenes/mantels/conservatory-verdigris.png": {
+          "bytes": 2883554,
+          "sha256": "440dc23e77f00aa5e1f5ba58d6ddf18bd66f1dbe4566329517bc69760452c1f6"
+        },
+        "scenes/mantels/conservatory-walnut.png": {
+          "bytes": 2769968,
+          "sha256": "93040af99335089b0075490bd66d07997e8947ebbd641cd04dfbf3777a9397d6"
+        },
+        "scenes/mantels/crofter-alhambra.png": {
+          "bytes": 2824491,
+          "sha256": "e3c430b800b090bf934242d2d6fc724b832f0913cc661f6657ce3246567c09c3"
+        },
+        "scenes/mantels/crofter-artdeco.png": {
+          "bytes": 2553288,
+          "sha256": "3c6c44166069da7a2aec7561627f25d690663b47d0945c2d518389d763eb4b73"
+        },
+        "scenes/mantels/crofter-delft.png": {
+          "bytes": 2803983,
+          "sha256": "ff839d8f84ba967b7c83cb46da5fddfffbeff82d5c30f8469df3e6e9a5931611"
+        },
+        "scenes/mantels/crofter-dragonoak.png": {
+          "bytes": 2655053,
+          "sha256": "c6806f7d01d80948b21731b04f0147de62121bd9f5ca483fe0efc5d4eff006f1"
+        },
+        "scenes/mantels/crofter-gothic.png": {
+          "bytes": 2611184,
+          "sha256": "839c2bd5d5549cbc4bda0b5e5f63a0a9ae470dcbdb2d5082d9aedc54a781eb70"
+        },
+        "scenes/mantels/crofter-lodge.png": {
+          "bytes": 2804153,
+          "sha256": "0fc90967ee91a71b7ef0cec56dc23949f86afcae11824077e690d8588a90ef07"
+        },
+        "scenes/mantels/crofter-marble.png": {
+          "bytes": 2554694,
+          "sha256": "789ebcb529a3237886e0cb4ca08dfd1868833741db782ad1b54ab42de7f923e6"
+        },
+        "scenes/mantels/crofter-rocaille.png": {
+          "bytes": 2651240,
+          "sha256": "a99686ca22f51071c7a172168a9cfc50f752705782bad537f5ad594ed19e7982"
+        },
+        "scenes/mantels/crofter-stone.png": {
+          "bytes": 2771621,
+          "sha256": "a652df9a137abe753b1af1f0e3e8c597d46b6826f77e59032387936a5c9800a5"
+        },
+        "scenes/mantels/crofter-timber.png": {
+          "bytes": 2791131,
+          "sha256": "50a367681d0e6cfda0d43d57d002e6070a36412493dc6cb8a9108f5544a811a6"
+        },
+        "scenes/mantels/crofter-verdigris.png": {
+          "bytes": 2789715,
+          "sha256": "4d441bca37e3049e988848f6ec4d9f94cc62667d5a6616a7a7096e579d2ec601"
+        },
+        "scenes/mantels/crofter-walnut.png": {
+          "bytes": 2487800,
+          "sha256": "cd84066fc2ee8a8ccc70287960bd35e5567a1653be5cf0371a0b4b5f5048bea2"
+        },
+        "scenes/mantels/desert-alhambra.png": {
+          "bytes": 2751462,
+          "sha256": "5d9648e99d51c8a6d8760f703b676fd4443763ce6c09097b348339803cc48ee9"
+        },
+        "scenes/mantels/desert-artdeco.png": {
+          "bytes": 2739847,
+          "sha256": "1d83f377c1066a1813f049de053f388b91f55ac7234f288f130d7e1987430877"
+        },
+        "scenes/mantels/desert-delft.png": {
+          "bytes": 2703410,
+          "sha256": "4f985336d346f17252088c869456260cf88f8ccaeed6ea3bf3f2545ad7f1c23b"
+        },
+        "scenes/mantels/desert-dragonoak.png": {
+          "bytes": 2778206,
+          "sha256": "8ceb59dc85ea7defc8aa3b23a9b0cfcca215355573db7f82f64df21b4767a57f"
+        },
+        "scenes/mantels/desert-gothic.png": {
+          "bytes": 2677340,
+          "sha256": "3e8b040af81b00ae515c32d90ceaa9762124110e4cbafe1a961fd02ef6e5293b"
+        },
+        "scenes/mantels/desert-lodge.png": {
+          "bytes": 2687310,
+          "sha256": "58d07ee0f39c4950d011acab3711d419c4e32ef910430ddbabe8e2e67d87db95"
+        },
+        "scenes/mantels/desert-marble.png": {
+          "bytes": 2554327,
+          "sha256": "332c0cd0b4f0f97ce796d2feb876212ba4f7de4da57c6542da80b9e34570edd0"
+        },
+        "scenes/mantels/desert-rocaille.png": {
+          "bytes": 2609921,
+          "sha256": "66b428e387e6882e4fd341e03d2341ad9bf6b56a8eb889b93b232ce87f0d020a"
+        },
+        "scenes/mantels/desert-stone.png": {
+          "bytes": 2739998,
+          "sha256": "fb339d4aedd8dfc17dd1b2ddeb3c53339140f7a0f5204f7049835e5568e73d44"
+        },
+        "scenes/mantels/desert-timber.png": {
+          "bytes": 2659952,
+          "sha256": "7a8984816dda55cb84b31c301d010a2f8abd95f867b6abd098e0eee95104ff37"
+        },
+        "scenes/mantels/desert-verdigris.png": {
+          "bytes": 2744007,
+          "sha256": "de3257086436efe4bfdb4d04341b5af83ffbef876c23aebe62aefb6e1a31f2d4"
+        },
+        "scenes/mantels/desert-walnut.png": {
+          "bytes": 2474077,
+          "sha256": "d7706fcfb16ae28a6f8ff20b850b8c0ec8cdae40aadaa4f10967568e3df3bc92"
+        },
+        "scenes/mantels/dungeon-alhambra.png": {
+          "bytes": 2834703,
+          "sha256": "02c33bae6e8da85bbc3a541ee2ebcf0a8371f9838afbfdb7044d63c94a97fc96"
+        },
+        "scenes/mantels/dungeon-artdeco.png": {
+          "bytes": 2639199,
+          "sha256": "22385d260227224ad54c88e9cac7257834ad8dd8fe60c16dd56f97ce7ad1cb25"
+        },
+        "scenes/mantels/dungeon-delft.png": {
+          "bytes": 2805888,
+          "sha256": "b820c2f9080cb33e53337ec4cd059f841890bf089f8b6490e688f8c499493182"
+        },
+        "scenes/mantels/dungeon-dragonoak.png": {
+          "bytes": 2693722,
+          "sha256": "dedbe11be13ce1ec03359d0ab5e836af431907fab242e054c6bf5bd7d3042b2f"
+        },
+        "scenes/mantels/dungeon-gothic.png": {
+          "bytes": 2714577,
+          "sha256": "ad1bc2d7dd56aa8ea8b06a30e68f4a3f58e2f0dd8d7e1e4013831dbe0cd48ce8"
+        },
+        "scenes/mantels/dungeon-lodge.png": {
+          "bytes": 2723592,
+          "sha256": "ecaed2cec476090e56a6bd4d6c6a554241578e426ab5bfe51c3a0bc38d0713b8"
+        },
+        "scenes/mantels/dungeon-marble.png": {
+          "bytes": 2601513,
+          "sha256": "2c7e91593137a8cce3f6811e2a863da18598d829975fea23affe908a86edf25a"
+        },
+        "scenes/mantels/dungeon-rocaille.png": {
+          "bytes": 2777010,
+          "sha256": "4963302ec171661e4dc7159f6efcd9545b4470e2e3f019ed40515ae7c20920b5"
+        },
+        "scenes/mantels/dungeon-stone.png": {
+          "bytes": 2768566,
+          "sha256": "282ee9d530f670d281e1eaa3802f69a4c97b9a3d166a3d00f66b591346128ab9"
+        },
+        "scenes/mantels/dungeon-timber.png": {
+          "bytes": 2777616,
+          "sha256": "af295113e2ab7e6126ca235dbfb18178da4d5005cea74007efdd9737b8df9154"
+        },
+        "scenes/mantels/dungeon-verdigris.png": {
+          "bytes": 2892630,
+          "sha256": "dc74c4176f1d03d0596a9bae0cb4f5e2130fc786104c156667c1a8875fe3d2a8"
+        },
+        "scenes/mantels/dungeon-walnut.png": {
+          "bytes": 2562269,
+          "sha256": "11201beabbd2f7458c48d9fb1cadb6ce01bf4e9a563512e859e9ee9f73fa8d8e"
+        },
+        "scenes/mantels/elven-alhambra.png": {
+          "bytes": 2659318,
+          "sha256": "23bcd92a405497f9b77cb5c5e81f457aeb7527f77b3c92f78d2c0671fcbbc024"
+        },
+        "scenes/mantels/elven-artdeco.png": {
+          "bytes": 2609036,
+          "sha256": "7e246934c422bbd5b3f09532ef9fa9c7595c91306e79184e913a7b9353f120d2"
+        },
+        "scenes/mantels/elven-delft.png": {
+          "bytes": 2638344,
+          "sha256": "ad46390060667b79daaa455f0d785680398e95feacca17c77ce3546a585ada9d"
+        },
+        "scenes/mantels/elven-dragonoak.png": {
+          "bytes": 2638851,
+          "sha256": "21ec7bb2c33a8cb8bb6fde18567c52fe3e17841988afb15b4f3667107cc87f25"
+        },
+        "scenes/mantels/elven-gothic.png": {
+          "bytes": 2551052,
+          "sha256": "6b55a4bde1b195f4813141ce979362a09832b91e6af9b59d7dccab9d27a6bd90"
+        },
+        "scenes/mantels/elven-lodge.png": {
+          "bytes": 2596384,
+          "sha256": "9765ba1c3ed1e970f2d8756db327c680e65b7cac90631cf2e5cac5ad2ffbe2a5"
+        },
+        "scenes/mantels/elven-marble.png": {
+          "bytes": 2502134,
+          "sha256": "c9c815da5ae2e289bbc79465118d97b508fd7edb2b1e2fc71f26f2609c9b03fb"
+        },
+        "scenes/mantels/elven-rocaille.png": {
+          "bytes": 2641638,
+          "sha256": "cc1db1f27128b8886d8b528bc4b19a9bf82fb7ff5ad239d7c8d6c9d05c3d2047"
+        },
+        "scenes/mantels/elven-stone.png": {
+          "bytes": 2643311,
+          "sha256": "8cc3a9279591019a2756c938362e7fbd281bb75f288b3f1a462d1ff3181f34d8"
+        },
+        "scenes/mantels/elven-timber.png": {
+          "bytes": 2601319,
+          "sha256": "3711f4e4d145d3843291660d7a36aa31749e7e83cb7d10a42ab603b4334e0ac3"
+        },
+        "scenes/mantels/elven-verdigris.png": {
+          "bytes": 2627794,
+          "sha256": "37cd1af9c0a4847a72ebd34fc9b09c36cbe38ce7a842fe4718fc20e398e85096"
+        },
+        "scenes/mantels/elven-walnut.png": {
+          "bytes": 2595992,
+          "sha256": "a953bc6ded64d05e25601d2ab5e58eec450d2ec16981ac867266772d1b58e9da"
+        },
+        "scenes/mantels/executive-alhambra.png": {
+          "bytes": 2222905,
+          "sha256": "09699e61994e4a72f7cb19801847bd7ee524ed0db64dac629dc04d3651ddd502"
+        },
+        "scenes/mantels/executive-artdeco.png": {
+          "bytes": 2144544,
+          "sha256": "1dfd0d3b97c31676906f0983b7b08c8f95032b0f60d180d03b80aae3bf5b0f1b"
+        },
+        "scenes/mantels/executive-delft.png": {
+          "bytes": 2231677,
+          "sha256": "2e52341c1dc79707c045f54eb88fd7159afb241be59e69dd2c36ac8d30f43fdb"
+        },
+        "scenes/mantels/executive-dragonoak.png": {
+          "bytes": 2182702,
+          "sha256": "e708ffa4c22d1e97c3514f818848341d41a856022bcd3b067fddd932f7c1bc0c"
+        },
+        "scenes/mantels/executive-gothic.png": {
+          "bytes": 2141298,
+          "sha256": "a0629960fdd421f16010854afe092631199425d6c403951a9c011c5375361358"
+        },
+        "scenes/mantels/executive-lodge.png": {
+          "bytes": 2144095,
+          "sha256": "0935a69bacfd7f014931fbef14689329cbf5714ab931fac26243365a90cc3f0e"
+        },
+        "scenes/mantels/executive-marble.png": {
+          "bytes": 2073730,
+          "sha256": "aa049b050f1b561026b5cbe85396bb3f5dc11aa7fd9eb18cc69482b40dd7ba62"
+        },
+        "scenes/mantels/executive-rocaille.png": {
+          "bytes": 2183785,
+          "sha256": "9ae43344be0234c3a2d6f42c1a5338448f9cceaf56849c18fd38bf04d37d11cf"
+        },
+        "scenes/mantels/executive-stone.png": {
+          "bytes": 2176114,
+          "sha256": "6cb6d176b86c89a7850eacc5c842fb11db8ad5a431dec9bcd5b2a527d097f85c"
+        },
+        "scenes/mantels/executive-timber.png": {
+          "bytes": 2192658,
+          "sha256": "ad4d637faff310c81ef54b8ddb4bfd0876e1c86f94d5b5e85d7f8accfbda4f61"
+        },
+        "scenes/mantels/executive-verdigris.png": {
+          "bytes": 2231176,
+          "sha256": "9330b6b2b05c59639326139c66d42d9ed3b82e578aca15dbe827b264dd2505e0"
+        },
+        "scenes/mantels/executive-walnut.png": {
+          "bytes": 2089140,
+          "sha256": "4714b87bb7c697870fbdb6cb7dbb86a65608133024996aabbccaeae021f1c9a2"
+        },
+        "scenes/mantels/fjordlodge-alhambra.png": {
+          "bytes": 2858825,
+          "sha256": "de451c01eac15884fa78ab3f6377decde891cff1c61c2c23a27c3fa393e6307c"
+        },
+        "scenes/mantels/fjordlodge-artdeco.png": {
+          "bytes": 2755886,
+          "sha256": "a1e2d056532631cb6db79fbe3a077cc04c295188764d19e05e6d3ab43187c2ec"
+        },
+        "scenes/mantels/fjordlodge-delft.png": {
+          "bytes": 2837788,
+          "sha256": "f148f190de61baa7b487aed2d9f677e3563fee212baceb96aa2c8b9b961eb33a"
+        },
+        "scenes/mantels/fjordlodge-dragonoak.png": {
+          "bytes": 2895450,
+          "sha256": "292c3cc297114053a9a9a8e648a6497545c621fb5e6ec85b56a255a4a5b18026"
+        },
+        "scenes/mantels/fjordlodge-gothic.png": {
+          "bytes": 2855544,
+          "sha256": "036247982b6d94b0e990fa69282c334d3da69ea18f6e2ea9b09c2391d69d0ac0"
+        },
+        "scenes/mantels/fjordlodge-lodge.png": {
+          "bytes": 2900347,
+          "sha256": "70d245560b081347a8e4583e61d7307762f5c788cd4153f4e0dbb81d1b6b4aa5"
+        },
+        "scenes/mantels/fjordlodge-marble.png": {
+          "bytes": 2892485,
+          "sha256": "0b9bc0dc085d79d0154bdfa6b809828801a63f4e61f0abe68f1fdfbab2eb8e68"
+        },
+        "scenes/mantels/fjordlodge-rocaille.png": {
+          "bytes": 2825112,
+          "sha256": "3dd4300c093981711467f8c2d3f360324e08889c3b437f6426c055bed59f718c"
+        },
+        "scenes/mantels/fjordlodge-stone.png": {
+          "bytes": 2905028,
+          "sha256": "7df8e94c4c9f81cf85d444bd655817cede16c308d31882d599683957060d922e"
+        },
+        "scenes/mantels/fjordlodge-timber.png": {
+          "bytes": 2824230,
+          "sha256": "033c2f95b6b888a0472d1a1d94c67e938365a02f21836b78d5c8f92662178333"
+        },
+        "scenes/mantels/fjordlodge-verdigris.png": {
+          "bytes": 2899524,
+          "sha256": "a49072ca423a25ff3b869c678a76952f68237118673b2023db27f0876211bfa7"
+        },
+        "scenes/mantels/fjordlodge-walnut.png": {
+          "bytes": 2881897,
+          "sha256": "2ce2539a4671b50f9149fd8d602a41057aab732bc03b07fe784bf2199b0d2e23"
+        },
+        "scenes/mantels/hacienda-alhambra.png": {
+          "bytes": 2468165,
+          "sha256": "b944a2516809094779c1d515b57f04018565a19e1cc9c9c395ba2e32b7817fe7"
+        },
+        "scenes/mantels/hacienda-artdeco.png": {
+          "bytes": 2419979,
+          "sha256": "a4949892d515b91b5a2074d20ca36ea775bb6ce6025a41caf696c36c76404eba"
+        },
+        "scenes/mantels/hacienda-delft.png": {
+          "bytes": 2472430,
+          "sha256": "75912dbd4d0ff266eab696ab448fae511bf82eaee70220b109fc2a6d5569d950"
+        },
+        "scenes/mantels/hacienda-dragonoak.png": {
+          "bytes": 2422859,
+          "sha256": "f067978a079f3ebdff7f157400805a16a61e1743234493633baf8708a4a269e5"
+        },
+        "scenes/mantels/hacienda-gothic.png": {
+          "bytes": 2415524,
+          "sha256": "e7714939226bdc54139aea3f23760ace18d9e2ecc6a6568208fae78d5e553116"
+        },
+        "scenes/mantels/hacienda-lodge.png": {
+          "bytes": 2373006,
+          "sha256": "94d212e6620fa23d771ac4c69ba6ba84461054d466645b1fab7fb2279c01ff0f"
+        },
+        "scenes/mantels/hacienda-marble.png": {
+          "bytes": 2403083,
+          "sha256": "45231f04524549f6b9540a0379f1da9b53f37d1f8f26a428e364cf2d8ac92364"
+        },
+        "scenes/mantels/hacienda-rocaille.png": {
+          "bytes": 2371731,
+          "sha256": "3f2f5f3876d9b0c75875c9ea189767c7151e8cab4a5202df4fedc42fad3ceb60"
+        },
+        "scenes/mantels/hacienda-stone.png": {
+          "bytes": 2376453,
+          "sha256": "796c11f3e865359d24595145b4565ddcfb9cb16c1f15354736eb54bcf7557497"
+        },
+        "scenes/mantels/hacienda-timber.png": {
+          "bytes": 2395423,
+          "sha256": "07a11cd352d26e3502de1ac828c28dd787755ca8b09288b37be662b3b094057b"
+        },
+        "scenes/mantels/hacienda-verdigris.png": {
+          "bytes": 2440885,
+          "sha256": "1755e968b491e6f7f6429a8a1ddcd30241471575812862aa3e81dcaea56eaba7"
+        },
+        "scenes/mantels/hacienda-walnut.png": {
+          "bytes": 2389686,
+          "sha256": "815c7482b150bbf64cf9c35e091cba21d98e3e1e5d76d9de9e2fef98d8266d83"
+        },
+        "scenes/mantels/inn-alhambra.png": {
+          "bytes": 2731086,
+          "sha256": "f33de2496f8a2f553796bda002bf70c9a496a99ca33545666719ca7f5422b652"
+        },
+        "scenes/mantels/inn-artdeco.png": {
+          "bytes": 2392684,
+          "sha256": "6c2a21971a69daab57c04cf5d369418a2b625334a4969b662f58b73382eaffe4"
+        },
+        "scenes/mantels/inn-delft.png": {
+          "bytes": 2663175,
+          "sha256": "d5d8b5272beddb3931e9449756bdf256b4728da3f5b7e6f6e06195ce6f891431"
+        },
+        "scenes/mantels/inn-dragonoak.png": {
+          "bytes": 2489364,
+          "sha256": "f26fc12355c82dca5f4727f49dea8f85dcba0ec14ace8490de0b5d5d9e672519"
+        },
+        "scenes/mantels/inn-gothic.png": {
+          "bytes": 2583506,
+          "sha256": "a4cb26c74a827f209030f3429cd79d2aa416f2f04ea97f45bd3ce87643764943"
+        },
+        "scenes/mantels/inn-lodge.png": {
+          "bytes": 2610320,
+          "sha256": "a48838f60c4560bff43147fad1dfd3374fac8b4473bff85f2780f370be6611e9"
+        },
+        "scenes/mantels/inn-marble.png": {
+          "bytes": 2418302,
+          "sha256": "e24cce6df04063bc839e7ecb19204726518eab780cfefd84b723525824069295"
+        },
+        "scenes/mantels/inn-rocaille.png": {
+          "bytes": 2564816,
+          "sha256": "76e2b1900bb9db2707b89562de1ebb55ba8f39e00ee32df1d5f7471846f5c64e"
+        },
+        "scenes/mantels/inn-stone.png": {
+          "bytes": 2535461,
+          "sha256": "4b4e55d3cb0dad2e9b9813b153c9879a51ca668b341b6488520029493b7b61fd"
+        },
+        "scenes/mantels/inn-timber.png": {
+          "bytes": 2559134,
+          "sha256": "4567736969d2e284671663d70b41debeb5510a9bbfc183f67e2b09b764f3971a"
+        },
+        "scenes/mantels/inn-verdigris.png": {
+          "bytes": 2608720,
+          "sha256": "10b982d7e0219cb071025ab52f3ff04d0affcb7cf077db08c14ba3dfc111582e"
+        },
+        "scenes/mantels/inn-walnut.png": {
+          "bytes": 2338944,
+          "sha256": "5b05702092b8263d55a092f46e2477b5355f027198997acf9253472d50fe09f8"
+        },
+        "scenes/mantels/jardin-alhambra.png": {
+          "bytes": 2566703,
+          "sha256": "c3d6872571218f5afa6e1895ffbf91c7b2b03cf4e735413fb6f95c3a3c6d5a8c"
+        },
+        "scenes/mantels/jardin-artdeco.png": {
+          "bytes": 2340549,
+          "sha256": "42b8400d5d1231eba9f996b1b04c295e27ddd02a591b570412231086a3684dbb"
+        },
+        "scenes/mantels/jardin-delft.png": {
+          "bytes": 2615800,
+          "sha256": "17c32764da41ee4b5f42975d23b4647e9bdc42139e5154b35af769606ce16aee"
+        },
+        "scenes/mantels/jardin-dragonoak.png": {
+          "bytes": 2458907,
+          "sha256": "259f4ad2c35bdd8468e3a04f1a98e236c60972aff577d64def11262add90963d"
+        },
+        "scenes/mantels/jardin-gothic.png": {
+          "bytes": 2356514,
+          "sha256": "2d7540798aba352df8a45af7f5312c6db32b099d5368d47d9f44dfdb63b48f40"
+        },
+        "scenes/mantels/jardin-lodge.png": {
+          "bytes": 2371544,
+          "sha256": "c9bf37baf4abc2f8611eecf6ba6c50c016b248dfeaf6f5b292e43d59211c9cf4"
+        },
+        "scenes/mantels/jardin-marble.png": {
+          "bytes": 2311701,
+          "sha256": "376911d6adb0df411559cec4a29fd2fba4ef235fa1fae4d7815730bd1cf8d846"
+        },
+        "scenes/mantels/jardin-rocaille.png": {
+          "bytes": 2493174,
+          "sha256": "639a8ba58c58169f094c562e5b61b19fe95f5d8b39edd664f86998e592e44f7b"
+        },
+        "scenes/mantels/jardin-stone.png": {
+          "bytes": 2463214,
+          "sha256": "9a24f02c0e99a9cd3c44149c5fb41f4744e5309f0015234d9d11e7bcc8649216"
+        },
+        "scenes/mantels/jardin-timber.png": {
+          "bytes": 2353607,
+          "sha256": "205e98445a462e95bde0a8388e767cbfb93237969def7e5197ca8e1b90d4889b"
+        },
+        "scenes/mantels/jardin-verdigris.png": {
+          "bytes": 2513435,
+          "sha256": "c9b1cb9bbaac1b2110e5c658127e18c80aa827afc055ca969b7a9411c2ebae90"
+        },
+        "scenes/mantels/jardin-walnut.png": {
+          "bytes": 2304432,
+          "sha256": "c85bbaf7a07f4242f0e4ef7626fa03b5d0701189706d6428781770ef607b7b01"
+        },
+        "scenes/mantels/keep-alhambra.png": {
+          "bytes": 2485825,
+          "sha256": "9becbe6c87ee6f764f0630226c15ae0155b43f212b2958541e4e831d22ecb931"
+        },
+        "scenes/mantels/keep-artdeco.png": {
+          "bytes": 2316894,
+          "sha256": "37ad3ba3de454de9153e9d88496f7a89928d45d925d923dafdd8b1cc6f449911"
+        },
+        "scenes/mantels/keep-delft.png": {
+          "bytes": 2459155,
+          "sha256": "73ae7d13c5a538a842589bbee29bce2ba1ff07ab047bd18fd4eb3298899cc9bf"
+        },
+        "scenes/mantels/keep-dragonoak.png": {
+          "bytes": 2417004,
+          "sha256": "971489b5e2e45c2d9e7718eca64282e084e3ff6fcada2d45423bdca9e6200740"
+        },
+        "scenes/mantels/keep-gothic.png": {
+          "bytes": 2374785,
+          "sha256": "f80be6a6ad50ff6fd4ed5240359aa5574df56e826856b8035977bd1573a646e4"
+        },
+        "scenes/mantels/keep-lodge.png": {
+          "bytes": 2357743,
+          "sha256": "75da75a7e068f96f40ef06d5a7417973031cf199429d6f9b591cee8857df42c3"
+        },
+        "scenes/mantels/keep-marble.png": {
+          "bytes": 2374056,
+          "sha256": "b2c80069c45a699f256a20ddb385c319af2d9d096f7c2745a5f7c9344d37b41d"
+        },
+        "scenes/mantels/keep-rocaille.png": {
+          "bytes": 2369453,
+          "sha256": "e82bfadc21c14779b28be5b94253dcb64bc0455b313e3415b865c29c1fe312db"
+        },
+        "scenes/mantels/keep-stone.png": {
+          "bytes": 2385049,
+          "sha256": "9dc76b238e24d2f1b9ec5eac41cfed2745f603d6f338cf08052a70013674517c"
+        },
+        "scenes/mantels/keep-timber.png": {
+          "bytes": 2433661,
+          "sha256": "4ab29c00466625852f2b3dcce9f84372b02bcf0806933d1ce7493cb507beb313"
+        },
+        "scenes/mantels/keep-verdigris.png": {
+          "bytes": 2415918,
+          "sha256": "97fe61fc580185804d7bd14e7387a021c8a888e821cac29f608b5b5f95a37fa8"
+        },
+        "scenes/mantels/keep-walnut.png": {
+          "bytes": 2288679,
+          "sha256": "ba202d7edb515dc681acc4be917a66c3f210b766d641e3ce2624f059b0e3bcde"
+        },
+        "scenes/mantels/kyotohall-alhambra.png": {
+          "bytes": 2374621,
+          "sha256": "a46ec0fb74dec771212a1c2f4e7f01f58c09918462dc47531ffb81f163f60917"
+        },
+        "scenes/mantels/kyotohall-artdeco.png": {
+          "bytes": 2307044,
+          "sha256": "a49c97d75eee82588fcd2bce86171120e7a05bd59ff26cb7b3e3e20c86791bf1"
+        },
+        "scenes/mantels/kyotohall-delft.png": {
+          "bytes": 2285353,
+          "sha256": "dcdc195310a1320de19f41144d2cc3470bc3bb59a083f8c8a2efd1246162026a"
+        },
+        "scenes/mantels/kyotohall-dragonoak.png": {
+          "bytes": 2370501,
+          "sha256": "269d0839b3fd61cc60e4d306a4fc103c0778e24bb1f691da1d586087e274ca7e"
+        },
+        "scenes/mantels/kyotohall-gothic.png": {
+          "bytes": 2366473,
+          "sha256": "8b6d95b63eff116e4119728e58844efd91a6968854fb351855d61e812c60e603"
+        },
+        "scenes/mantels/kyotohall-lodge.png": {
+          "bytes": 2342062,
+          "sha256": "3d2d3f4d6fa2f7377523193c0e9f34f2ec529acda071439bb9ab308475acb3bb"
+        },
+        "scenes/mantels/kyotohall-marble.png": {
+          "bytes": 2391686,
+          "sha256": "dfb22f178070d321bcb450e0b4945f2786467e25556273b7eeb26fee4a7ad2b7"
+        },
+        "scenes/mantels/kyotohall-rocaille.png": {
+          "bytes": 2339186,
+          "sha256": "a547807a2207bc67cfd98e1cbac288372829fde8b70fcc790ec66a19e8b43a20"
+        },
+        "scenes/mantels/kyotohall-stone.png": {
+          "bytes": 2376802,
+          "sha256": "7ab3a7aeaa452d4468c58c882ea75bf8b5abac4e5bab790f22def61f23881ff9"
+        },
+        "scenes/mantels/kyotohall-timber.png": {
+          "bytes": 2380091,
+          "sha256": "18b1ab13b23be2db14d9e7f712607b75e660875d044e8990fbb5a8296e2c6a07"
+        },
+        "scenes/mantels/kyotohall-verdigris.png": {
+          "bytes": 2362342,
+          "sha256": "8b203e2609d70db9caff3bdc418abdd328f73ee96dcbe3dade0f274a764d3c18"
+        },
+        "scenes/mantels/kyotohall-walnut.png": {
+          "bytes": 2350448,
+          "sha256": "4bf9f38fe69afc81972f6530c090cfba34e05edc24371e1e0d119e0f201cdba3"
+        },
+        "scenes/mantels/libraryhall-alhambra.png": {
+          "bytes": 2772807,
+          "sha256": "69bff8ab061555db364d662d6c1b2820326edfeca5a6810b42fdff2a22046d27"
+        },
+        "scenes/mantels/libraryhall-artdeco.png": {
+          "bytes": 2721698,
+          "sha256": "83c81a1a2c722c2a3152e56c3cfd4912a1084e7ad1abe7b5dd6a87b01ce20327"
+        },
+        "scenes/mantels/libraryhall-delft.png": {
+          "bytes": 2807447,
+          "sha256": "146d0be88167328a15b69b6ebe05ff48b6ca946d060d11250ee7f948b7cf141c"
+        },
+        "scenes/mantels/libraryhall-dragonoak.png": {
+          "bytes": 2680211,
+          "sha256": "d1247c579eaa72f1006f043ad98bd16bc2138e7249c76f1483f1e4e0618c1b6b"
+        },
+        "scenes/mantels/libraryhall-gothic.png": {
+          "bytes": 2705434,
+          "sha256": "5d07dc42bdb793ade333341f9e042ef39078d8f29c070f101d2789d84be3d1a6"
+        },
+        "scenes/mantels/libraryhall-lodge.png": {
+          "bytes": 2737611,
+          "sha256": "b5fc85bd174d56ce70e6f80e47b9d5b38c5f99eb8240274c8842d685cafb9e78"
+        },
+        "scenes/mantels/libraryhall-marble.png": {
+          "bytes": 2856615,
+          "sha256": "6a432c1114051f4ff804e6323e7450801fb46711a23dff863da361ef93afe045"
+        },
+        "scenes/mantels/libraryhall-rocaille.png": {
+          "bytes": 2787351,
+          "sha256": "936579efeca2841213c2b3d03d59aefe606f53c47460f48a186bde7018080ac8"
+        },
+        "scenes/mantels/libraryhall-stone.png": {
+          "bytes": 2837549,
+          "sha256": "dae64405269b9259ddae10468b00e61a1ec4ee36e4f86593b88015d6454c60d0"
+        },
+        "scenes/mantels/libraryhall-timber.png": {
+          "bytes": 2836435,
+          "sha256": "69bb9cf9525e3c4e39c14d70f9d9724f12fd5b391236a4b0f92bd1df22ea52dc"
+        },
+        "scenes/mantels/libraryhall-verdigris.png": {
+          "bytes": 2742280,
+          "sha256": "5ee36b24e9e52a205b6f3ae6598652f7d3164041949fa0320ec2f84c3ec1ee00"
+        },
+        "scenes/mantels/libraryhall-walnut.png": {
+          "bytes": 2710892,
+          "sha256": "fc4644bde02a51fa16ea9132e7ce73df80f1a2f742bfebc0b2bcaa4603e28b9b"
+        },
+        "scenes/mantels/linen-alhambra.png": {
+          "bytes": 2563983,
+          "sha256": "acf3077f2fe37eb81269eb01332086dace0f1d1da3e39703e8c213ac5946dbb2"
+        },
+        "scenes/mantels/linen-artdeco.png": {
+          "bytes": 2388550,
+          "sha256": "333d01970050e7d08715d4376ca887f1e9354b968c31388e69301e086ce16343"
+        },
+        "scenes/mantels/linen-delft.png": {
+          "bytes": 2524544,
+          "sha256": "0f0ea028df311df376189aa0720af22be166308d3adccdd2064a5ecc306d9c56"
+        },
+        "scenes/mantels/linen-dragonoak.png": {
+          "bytes": 2435621,
+          "sha256": "a7302ff84999144e3ab1311b05755a2c0129bfe0008d2cd34b8337542e8a9d4c"
+        },
+        "scenes/mantels/linen-gothic.png": {
+          "bytes": 2450458,
+          "sha256": "00c8d48d605ba0e2883384291a50fa475662d6455b5a39aae705138fd88b8dd1"
+        },
+        "scenes/mantels/linen-lodge.png": {
+          "bytes": 2464894,
+          "sha256": "13611fae48bcecc6ddc0961310c5e7a552cf225444cee2508bceecdd54d7e56c"
+        },
+        "scenes/mantels/linen-marble.png": {
+          "bytes": 2429022,
+          "sha256": "931449286e550753bb2f5be9423616d15bca3698b1bccb8ff8208ef1d55dc049"
+        },
+        "scenes/mantels/linen-rocaille.png": {
+          "bytes": 2473167,
+          "sha256": "f197197d19ede81f3094ca2a38346a3827d9e0c9cd521cc2af679a6c522e577e"
+        },
+        "scenes/mantels/linen-stone.png": {
+          "bytes": 2571140,
+          "sha256": "9d6d144ada317b559f5e7153eb76fa85b56c92ed04b7dc2269d64226ffa17c8c"
+        },
+        "scenes/mantels/linen-timber.png": {
+          "bytes": 2504856,
+          "sha256": "68d98c0fd4777b38e38dfa88b9dd4b26e380a7c8ceb5ae93158645e71b4e1bbd"
+        },
+        "scenes/mantels/linen-verdigris.png": {
+          "bytes": 2560533,
+          "sha256": "30c2f8af300353096cb518099ae433bd881b38aa5f15d160641ee8bee2f34843"
+        },
+        "scenes/mantels/linen-walnut.png": {
+          "bytes": 2339892,
+          "sha256": "6b4844eff372b2d6be300eb59c36443940d1bef132f902313010005a95577cb8"
+        },
+        "scenes/mantels/loft-alhambra.png": {
+          "bytes": 2546491,
+          "sha256": "f639cfe98532dd90cb63a2b75876b8abb00a2f5d5ef31860d75fdc29479fb7c1"
+        },
+        "scenes/mantels/loft-artdeco.png": {
+          "bytes": 2483890,
+          "sha256": "9267bdcb6dbc5fd008b99739fedae16e1a91bbdaf70d0e17c7ef3be7168fcc9a"
+        },
+        "scenes/mantels/loft-delft.png": {
+          "bytes": 2534135,
+          "sha256": "8e3a58f144e7f53ee0423fc8bd4640dce8a279a210ab7144c06bd8315c49c9d9"
+        },
+        "scenes/mantels/loft-dragonoak.png": {
+          "bytes": 2469282,
+          "sha256": "4ac35d409a9f0dadbc0a8fdfb71679bf2fc31f03b755db3f67748837a039d73d"
+        },
+        "scenes/mantels/loft-gothic.png": {
+          "bytes": 2488115,
+          "sha256": "a0d34895a1377514501150b03062a4c2ff50580663a6e20c3fd5ed05f8801423"
+        },
+        "scenes/mantels/loft-lodge.png": {
+          "bytes": 2527545,
+          "sha256": "2e2c379726e55fd0febaa954ec985941033a89ed5b259f1065f15ac6472889a3"
+        },
+        "scenes/mantels/loft-marble.png": {
+          "bytes": 2473967,
+          "sha256": "72fb596fe43d06531909ea04d17eac82034437b3ea3872b10b40e2e1bf19a270"
+        },
+        "scenes/mantels/loft-rocaille.png": {
+          "bytes": 2488403,
+          "sha256": "5533290e06d2f2a0d2cf485b8318c2175d4a7641ea246f66e8a16c4bb6557867"
+        },
+        "scenes/mantels/loft-stone.png": {
+          "bytes": 2494551,
+          "sha256": "fa3ad9c374d4132ebe39067ce74af1ea0b5819b37eb1ed0494a1b39da8f12a40"
+        },
+        "scenes/mantels/loft-timber.png": {
+          "bytes": 2543131,
+          "sha256": "203862b16854d12da7294dd32ee87e437e71caa8ab6ed302544aa2f6bac53290"
+        },
+        "scenes/mantels/loft-verdigris.png": {
+          "bytes": 2559538,
+          "sha256": "4a7615ac4f49eba2dafaca20412b69355ed9dfddd9164f6cb855efd6aff3de2e"
+        },
+        "scenes/mantels/loft-walnut.png": {
+          "bytes": 2445310,
+          "sha256": "9b0f51b85f36499a210afdf911223686d527ad515be706c821377409484d6642"
+        },
+        "scenes/mantels/longhall-alhambra.png": {
+          "bytes": 2872023,
+          "sha256": "c0019621b98f4a3059dc56603ac56bd0535d22a79abb2f9b39407755c0b35ba5"
+        },
+        "scenes/mantels/longhall-artdeco.png": {
+          "bytes": 2856644,
+          "sha256": "3dedfb3848df8e3b9b46546b7ca8b159333da66fbd7b5b0e45cae895d8d8933e"
+        },
+        "scenes/mantels/longhall-delft.png": {
+          "bytes": 2792021,
+          "sha256": "fa871478b697a0160f5698464ae90f31ddd0179118f240a73ccbcbb6bf0f538c"
+        },
+        "scenes/mantels/longhall-dragonoak.png": {
+          "bytes": 2788430,
+          "sha256": "5d909218fa5a7d563613c0d2285265a8cc94d675c5b85074557146c9a2a6b2b4"
+        },
+        "scenes/mantels/longhall-gothic.png": {
+          "bytes": 2830356,
+          "sha256": "1c080e9d9e9bb3ca695cc865d9088d68a82c197121fedcb59ddf760d4fc8ac20"
+        },
+        "scenes/mantels/longhall-lodge.png": {
+          "bytes": 2830115,
+          "sha256": "10ea59bc67292b2d2d4d7eaefd66281a17a5f71ca11a937b3ee4f649b042a451"
+        },
+        "scenes/mantels/longhall-marble.png": {
+          "bytes": 2714195,
+          "sha256": "cd0f3a821efb92e82d135a26dc5d5049537377db3dc8393a9f7c13bd0168c503"
+        },
+        "scenes/mantels/longhall-rocaille.png": {
+          "bytes": 2818927,
+          "sha256": "88da4e510a2737ae9154300f94ca378796264bc26f6b471e0732c8f1b7406f44"
+        },
+        "scenes/mantels/longhall-stone.png": {
+          "bytes": 2793335,
+          "sha256": "1afb872b1f00720c265e92afdb7651bd49328cb997cfd4a92d0b346b1610ef38"
+        },
+        "scenes/mantels/longhall-timber.png": {
+          "bytes": 2835579,
+          "sha256": "99a6bdd9e9856d2e55efba3769d7babfc6bce969081ba6b132f440425f792765"
+        },
+        "scenes/mantels/longhall-verdigris.png": {
+          "bytes": 2766864,
+          "sha256": "9f2d830542f0592d0d5a10b25b2b4069044621113d055f18cebb33b08b4100ed"
+        },
+        "scenes/mantels/longhall-walnut.png": {
+          "bytes": 2767086,
+          "sha256": "49f5fc4ed65a796848a2715c68288622a8e48adc9c7f84dfa30a36f727701ebb"
+        },
+        "scenes/mantels/manor-alhambra.png": {
+          "bytes": 2483868,
+          "sha256": "f485c91b6bf9c1e85cb3472b27421595dbbae1fd662e74ea20a5faadbd1ec6bb"
+        },
+        "scenes/mantels/manor-artdeco.png": {
+          "bytes": 2352728,
+          "sha256": "db16e9abd2a961ef0b17a2993cce5419f0053ffd35292f1a95db1a1d9acb123c"
+        },
+        "scenes/mantels/manor-delft.png": {
+          "bytes": 2449936,
+          "sha256": "83e84fffde88198e1733d1dc76192d605ef741d3424516c80ae0db28a92d119b"
+        },
+        "scenes/mantels/manor-dragonoak.png": {
+          "bytes": 2496331,
+          "sha256": "754ee096397084b7e7b74ab03eda422a4eadafc203ffdddc24fb75f2be6b95e4"
+        },
+        "scenes/mantels/manor-gothic.png": {
+          "bytes": 2383245,
+          "sha256": "3d9b6b5f2b5839584f454d4e88558848c49c9741f820abb376e8969b766bbc1d"
+        },
+        "scenes/mantels/manor-lodge.png": {
+          "bytes": 2442883,
+          "sha256": "6a7bb657c3d7a85be08a70011ea9ebbad144bdb24dc06ec8d3e46d5319f46240"
+        },
+        "scenes/mantels/manor-marble.png": {
+          "bytes": 2329598,
+          "sha256": "4a24aa624f5a17f67e2431912414d9f34bd35e4a73fe5b04e5246a91b291d292"
+        },
+        "scenes/mantels/manor-rocaille.png": {
+          "bytes": 2387700,
+          "sha256": "40256c5aef99e0c4e7acc1711855b11f8cd4f7c660b2d62286666322d0f8e6de"
+        },
+        "scenes/mantels/manor-stone.png": {
+          "bytes": 2449769,
+          "sha256": "8d1dfcd7c448f77979c31d5c2084439170524cb09b9f063653ceaa14c330f2c3"
+        },
+        "scenes/mantels/manor-timber.png": {
+          "bytes": 2425832,
+          "sha256": "3e9300de63fd3fd692b5d4061ab68d4e6fc218bc57b5e4bc4644ffe6e7a30c10"
+        },
+        "scenes/mantels/manor-verdigris.png": {
+          "bytes": 2439790,
+          "sha256": "bab3bf23d641ae8f84bf2eb010f3b3a432f46dbbc6ff92022d3d8463a565e66a"
+        },
+        "scenes/mantels/manor-walnut.png": {
+          "bytes": 2326697,
+          "sha256": "6c828d703a09086ae475266ccc245da67b6e0042c7e37c4e07d866010ad7f4cb"
+        },
+        "scenes/mantels/mariner-alhambra.png": {
+          "bytes": 2759534,
+          "sha256": "81194e613159858d0cf6eab8420b4ddffd19ddc1c6e611edaf6ee22e16529ed6"
+        },
+        "scenes/mantels/mariner-artdeco.png": {
+          "bytes": 2505627,
+          "sha256": "08d597f3a9d6da32f28447e0b70fd2604cf689510383edccd35c07e8e089729a"
+        },
+        "scenes/mantels/mariner-delft.png": {
+          "bytes": 2643459,
+          "sha256": "117f4a37c7c4f1d75e2637983678665cf69a9eea4ff96c07a970a0278e16b9c1"
+        },
+        "scenes/mantels/mariner-dragonoak.png": {
+          "bytes": 2600146,
+          "sha256": "b7bbab09efc284b5bd4a1a9a36fa221ac3c3af711b342757cad67cecd0db8bc5"
+        },
+        "scenes/mantels/mariner-gothic.png": {
+          "bytes": 2539659,
+          "sha256": "ada83c75c49804f7bdabba3d1411c792e80fbef2bbcd1d0621bfb3721d2fec99"
+        },
+        "scenes/mantels/mariner-lodge.png": {
+          "bytes": 2599238,
+          "sha256": "1df4b4fc5c7db1972b8eb96a71c58203d659bb561e7756817f9c0ebcefb14bd1"
+        },
+        "scenes/mantels/mariner-marble.png": {
+          "bytes": 2493861,
+          "sha256": "6f9efe7ff47769223c5c9072d8c506c56e35ec3f2f4844c9b4970e3b33886e43"
+        },
+        "scenes/mantels/mariner-rocaille.png": {
+          "bytes": 2519029,
+          "sha256": "7c692e939b095710a3abc9d10fdb669d6b51b13d6cdd7ad4e6793cc3cfff7199"
+        },
+        "scenes/mantels/mariner-stone.png": {
+          "bytes": 2638460,
+          "sha256": "a0aefe0801e7832fa516a9e9449ed715e2c6915bb14e75c1136768706ac81861"
+        },
+        "scenes/mantels/mariner-timber.png": {
+          "bytes": 2603279,
+          "sha256": "8dde58a2ad6a45620362185a4b21bd4590e90b435b0b97897c807b00d0cdcb55"
+        },
+        "scenes/mantels/mariner-verdigris.png": {
+          "bytes": 2621870,
+          "sha256": "2512256001c1edc25cf789229641847aaff37f01b0a7a73ef49eb259abfd33b0"
+        },
+        "scenes/mantels/mariner-walnut.png": {
+          "bytes": 2349690,
+          "sha256": "12082907f18027192dbe326076067c3c1d03b59d35a8b42ff58ec1ae2ce238cc"
+        },
+        "scenes/mantels/musicroom-alhambra.png": {
+          "bytes": 2547254,
+          "sha256": "3f99092a3f507170f52ca6ec63100860d5e0ab345f049de728c7cb31c9c95e51"
+        },
+        "scenes/mantels/musicroom-artdeco.png": {
+          "bytes": 2511915,
+          "sha256": "ecbbbbd43291e9d1c3cfe3ff05727a152d7fa7e1fb7cc54e23d6a9eda4116771"
+        },
+        "scenes/mantels/musicroom-delft.png": {
+          "bytes": 2567215,
+          "sha256": "443088637854698e603f3203451469f2ce2ca7fc4c35657f8f65c977d51dfeef"
+        },
+        "scenes/mantels/musicroom-dragonoak.png": {
+          "bytes": 2535737,
+          "sha256": "ecddbd99bb416d811fb4953c5317451c675fd535107d27f559d3a8ab7601673d"
+        },
+        "scenes/mantels/musicroom-gothic.png": {
+          "bytes": 2551645,
+          "sha256": "f6c85e5c612380ad30b16022d627f429f458b834bf1b87a2fd957297af2a2118"
+        },
+        "scenes/mantels/musicroom-lodge.png": {
+          "bytes": 2546229,
+          "sha256": "cf05ba4aed854a776bd160f4cd70b140382c567baf319ab5e17929e41653f6ec"
+        },
+        "scenes/mantels/musicroom-marble.png": {
+          "bytes": 2569939,
+          "sha256": "907e91aa7b52982c3ab80c62ff59cefa654abb10411ab08df4be273830ba480f"
+        },
+        "scenes/mantels/musicroom-rocaille.png": {
+          "bytes": 2576014,
+          "sha256": "761c8325e210ebc30fc9662db05e983f591a3bd7f6e01fb5d7f24917d4efab12"
+        },
+        "scenes/mantels/musicroom-stone.png": {
+          "bytes": 2530296,
+          "sha256": "f90eb602ae68407afa20f94e24ff0fd82c76a180a93600ea4f01034bf4e29d44"
+        },
+        "scenes/mantels/musicroom-timber.png": {
+          "bytes": 2580112,
+          "sha256": "79e599f1b08fee0115f23f81bcf83761e22f66bf30344dd17568621516ff4fa6"
+        },
+        "scenes/mantels/musicroom-verdigris.png": {
+          "bytes": 2578473,
+          "sha256": "82b9ca9796c8e480d84a9f059e2842326a87985b994846c01a10ade36430f037"
+        },
+        "scenes/mantels/musicroom-walnut.png": {
+          "bytes": 2499917,
+          "sha256": "c57b62fcfaeb3ccc356a97c2f2b448ccd5f0af11b75d4399c55a2cb8aa1f4358"
+        },
+        "scenes/mantels/newsroom-alhambra.png": {
+          "bytes": 2348156,
+          "sha256": "83bc263b82fee461e03734e8766606b69e7ab1cf17c265145d7c6faa056ce8bd"
+        },
+        "scenes/mantels/newsroom-artdeco.png": {
+          "bytes": 2156508,
+          "sha256": "0bd9a4d84e4e7d4894e83ceee0b92249bd4c3eff93ad4a665bc79a3b7c3a2808"
+        },
+        "scenes/mantels/newsroom-delft.png": {
+          "bytes": 2337283,
+          "sha256": "ec643876b44f1b30431f860b3fc0d3e52598a768aa33faab0991da289acc0cb6"
+        },
+        "scenes/mantels/newsroom-dragonoak.png": {
+          "bytes": 2306638,
+          "sha256": "a4454894dd27d3fbb5b65d517a127eec5a5194f3a3d5b077f2fa1cb9054432bf"
+        },
+        "scenes/mantels/newsroom-gothic.png": {
+          "bytes": 2135752,
+          "sha256": "90849e087ba0a58e3311164ae9a419fc0b8638e2f53b5c02ccf17340d82f4dd0"
+        },
+        "scenes/mantels/newsroom-lodge.png": {
+          "bytes": 2285298,
+          "sha256": "53de20e883e58f62b843e6f70b7350e5919477509579e7a2246ae106903bca1e"
+        },
+        "scenes/mantels/newsroom-marble.png": {
+          "bytes": 2197066,
+          "sha256": "814457570c0396eda0e066e0a36d67377a74524154665a6b0ee5540c707115f1"
+        },
+        "scenes/mantels/newsroom-rocaille.png": {
+          "bytes": 2310531,
+          "sha256": "59e18f3432114175567c19ca703779e4489cc15c8449f31b181d50a68a2cde81"
+        },
+        "scenes/mantels/newsroom-stone.png": {
+          "bytes": 2313159,
+          "sha256": "2c6599751f7f2afc5169af88df719d3f5bad0ef7e793c9556baf31c47b6ba56b"
+        },
+        "scenes/mantels/newsroom-timber.png": {
+          "bytes": 2310064,
+          "sha256": "fbe3b88200fb1f926ffde3feed09c52c11c7d2c83efaf1769aeeb6fe6e0a1398"
+        },
+        "scenes/mantels/newsroom-verdigris.png": {
+          "bytes": 2343831,
+          "sha256": "4aa8bea9feddb8806db45c4ce1af0f02697c253969b1c28e670a7265688f96f1"
+        },
+        "scenes/mantels/newsroom-walnut.png": {
+          "bytes": 2191516,
+          "sha256": "1db1ff7c7f79d0b62102caef84f294d352f474253df0e3831a3ded1c337dca8d"
+        },
+        "scenes/mantels/noel-alhambra.png": {
+          "bytes": 2597235,
+          "sha256": "23743613fba89a5e0150700aa86e63591cea88cfe5d3830f475a734b83b3d80a"
+        },
+        "scenes/mantels/noel-artdeco.png": {
+          "bytes": 2487865,
+          "sha256": "e8828196398b4c2cfc51fd4a1aaa466c799e571568335cafc0e8132698338326"
+        },
+        "scenes/mantels/noel-delft.png": {
+          "bytes": 2571616,
+          "sha256": "14e6e55ca955385026b12a22a7222d841bc324f87cf818bdd92e9fefe17289ba"
+        },
+        "scenes/mantels/noel-dragonoak.png": {
+          "bytes": 2564059,
+          "sha256": "397a3e8684c815ac3309b71a0b875b3167254cf0122e317ca58cc642f199cf45"
+        },
+        "scenes/mantels/noel-gothic.png": {
+          "bytes": 2516945,
+          "sha256": "6a059f868cc70f2433397f38e08d474b27238072e6208f85c24da362b9044594"
+        },
+        "scenes/mantels/noel-lodge.png": {
+          "bytes": 2470988,
+          "sha256": "e334fbd276fa078aee1333b48abdf1819f5422882c668eded3e59066978dd8fb"
+        },
+        "scenes/mantels/noel-marble.png": {
+          "bytes": 2442639,
+          "sha256": "effd7bb8b3e74a53a8b6279de385bddc6176609b76f3538bb120b226860740ff"
+        },
+        "scenes/mantels/noel-rocaille.png": {
+          "bytes": 2547725,
+          "sha256": "3ce34951cc5fce3a9c9d9f139b3e375b461d4a95980cb099c132e50e96ec8588"
+        },
+        "scenes/mantels/noel-stone.png": {
+          "bytes": 2472642,
+          "sha256": "8bc4fd20efe40b30b40f87c534f9153966407da27c44a683fe6522f97966c023"
+        },
+        "scenes/mantels/noel-timber.png": {
+          "bytes": 2511227,
+          "sha256": "b07f12bb10928bd3c295862340855d2bdbc0e002a1ead5d237b03aa4ff70b4e6"
+        },
+        "scenes/mantels/noel-verdigris.png": {
+          "bytes": 2587863,
+          "sha256": "1a5f0b6df9a16b12aefa330cdf8d899a19767350db9f75651fb4ad8afb1dbef6"
+        },
+        "scenes/mantels/noel-walnut.png": {
+          "bytes": 2447132,
+          "sha256": "b454a82c232c4e792c143f1008c5e24e5715799729a16edb79334c8c5398be5a"
+        },
+        "scenes/mantels/nordic-alhambra.png": {
+          "bytes": 2752265,
+          "sha256": "78d1e4a129e739a96a63fd92e621a8eee0686f33d78c378c0c05bf800ca274a1"
+        },
+        "scenes/mantels/nordic-artdeco.png": {
+          "bytes": 2624491,
+          "sha256": "069b1d326123f1b6171141835f0a326f91e2fa1b50995c6549c773a2082d796a"
+        },
+        "scenes/mantels/nordic-delft.png": {
+          "bytes": 2703655,
+          "sha256": "02d386501819f3e49fae17f6851a264459bde336e465bc4d290c444c30acf285"
+        },
+        "scenes/mantels/nordic-dragonoak.png": {
+          "bytes": 2692405,
+          "sha256": "db2b5abae813a97b878e7cc00d61c2fa73d36357f16d21645bfa520d6c2e02c2"
+        },
+        "scenes/mantels/nordic-gothic.png": {
+          "bytes": 2547233,
+          "sha256": "2bf3fe15eb0c8503da81e36c77f37c815990b027735ae6445c2935071316cbdb"
+        },
+        "scenes/mantels/nordic-lodge.png": {
+          "bytes": 2728924,
+          "sha256": "252ca73aae50fb0cb2a430d04638606d2150af15a34cd87f06d61d2b49f571a2"
+        },
+        "scenes/mantels/nordic-marble.png": {
+          "bytes": 2542911,
+          "sha256": "e0f177cf01c6869976c3fe849b86cd4ce644747ce8668bf1bc1e3983aebd3c9d"
+        },
+        "scenes/mantels/nordic-rocaille.png": {
+          "bytes": 2711719,
+          "sha256": "dd4229609dd6e835f29219008077f8e68535a06d4e405779aa14e2f0afd09cd6"
+        },
+        "scenes/mantels/nordic-stone.png": {
+          "bytes": 2714930,
+          "sha256": "98c06cde06eed258a8dd32245a1c7990cb4fcb88cf06a35c86f78541dbd10870"
+        },
+        "scenes/mantels/nordic-timber.png": {
+          "bytes": 2719714,
+          "sha256": "9efa6ff1be49b2f89de5947b0ad3ae0994e9c794c031ee640c29956036a0be77"
+        },
+        "scenes/mantels/nordic-verdigris.png": {
+          "bytes": 2687671,
+          "sha256": "a9858b1f298d9df20a2dd8bd94a297cc5e0afdcc35d9b3f1c5d8eac568cf6776"
+        },
+        "scenes/mantels/nordic-walnut.png": {
+          "bytes": 2509467,
+          "sha256": "ba04fc710cfe6328eecd751b5a2b102835a4629699609845254481fae2364aab"
+        },
+        "scenes/mantels/observatory-alhambra.png": {
+          "bytes": 2858286,
+          "sha256": "c931ab5308b08ff577fe1da98a018fe7fc6a586733a8efa5b6f12c018286d9a2"
+        },
+        "scenes/mantels/observatory-artdeco.png": {
+          "bytes": 2772188,
+          "sha256": "06cb91f9a3c64b31aa35a7da6463b2938edecb956eb250e842ae8faadf362064"
+        },
+        "scenes/mantels/observatory-delft.png": {
+          "bytes": 2841327,
+          "sha256": "c8dc18756f3ed13359564f1588c39449ce5852df365200273cc0e7dabb18d245"
+        },
+        "scenes/mantels/observatory-dragonoak.png": {
+          "bytes": 2835697,
+          "sha256": "5f9aa9ed2a55086e83d3782254b9fe15767cf66914a31db1b56ee15e2ffcacd8"
+        },
+        "scenes/mantels/observatory-gothic.png": {
+          "bytes": 2719727,
+          "sha256": "5e7e524506d6d7defd4649bd77f675c5bea96369311916886ba07857518e0dd6"
+        },
+        "scenes/mantels/observatory-lodge.png": {
+          "bytes": 2777817,
+          "sha256": "c10f4c502da06327bb1c3a5df3c60d229d0f349e49be0ef42ccdb694484eaf14"
+        },
+        "scenes/mantels/observatory-marble.png": {
+          "bytes": 2768946,
+          "sha256": "39d29060d867e3fe2b73d03f937ec1a6541252b12805cbe8d0d989c3f3bb240c"
+        },
+        "scenes/mantels/observatory-rocaille.png": {
+          "bytes": 2833996,
+          "sha256": "4e8e6da982f78c5caf6d1d16df4afa8d8f0560879d8b2e76cff396e20f5b370a"
+        },
+        "scenes/mantels/observatory-stone.png": {
+          "bytes": 2966749,
+          "sha256": "26a9d1fb780973f5599f9c3e7cc94121b3b2f894ec6558d9958c649d24c10c67"
+        },
+        "scenes/mantels/observatory-timber.png": {
+          "bytes": 2844207,
+          "sha256": "2dc5abc0efd9270ab87727771479fc930ef5bc19e61e0b6e0885415d7baf3b4b"
+        },
+        "scenes/mantels/observatory-verdigris.png": {
+          "bytes": 2861483,
+          "sha256": "770359564fd0315582c843488844cf7bcc0c717f2d0be7f86508e96d97d89c4c"
+        },
+        "scenes/mantels/observatory-walnut.png": {
+          "bytes": 2632260,
+          "sha256": "4e362a9769da7f2a9304af8dec78bc9da765a4f7bcf01faaa8aaf0357219a913"
+        },
+        "scenes/mantels/palazzo-alhambra.png": {
+          "bytes": 2460578,
+          "sha256": "10f8951e92f7b2425e86116bafe31499fdffd5be2ac2c6a245b26c4978b7d129"
+        },
+        "scenes/mantels/palazzo-artdeco.png": {
+          "bytes": 2475336,
+          "sha256": "d9bb461fc799a26df0cdb754ab43ddaca8397448f849d7ef4408ae73876d1927"
+        },
+        "scenes/mantels/palazzo-delft.png": {
+          "bytes": 2477442,
+          "sha256": "1a57725807d47c57274692774acab22cb1071623dede7fcaa4e93ba80b2ff9c6"
+        },
+        "scenes/mantels/palazzo-dragonoak.png": {
+          "bytes": 2409527,
+          "sha256": "7326ef3c415ed441a5ad810fe4a82420f6e10d2bbfcddcc9540e7e70048800ee"
+        },
+        "scenes/mantels/palazzo-gothic.png": {
+          "bytes": 2481168,
+          "sha256": "13233546d6fd02f0222b8a24e5ab1f3670d3ae1141768b16fd007d0bc13bc491"
+        },
+        "scenes/mantels/palazzo-lodge.png": {
+          "bytes": 2506929,
+          "sha256": "2063b2a0d7810a79c9929193bb5604cdf6aa1f850bb872f70833d6125f7f27be"
+        },
+        "scenes/mantels/palazzo-marble.png": {
+          "bytes": 2441492,
+          "sha256": "d46a5c901c67fa48115c551e81ef43e86222d2501562be9dc1977e9e3cd73aaa"
+        },
+        "scenes/mantels/palazzo-rocaille.png": {
+          "bytes": 2462486,
+          "sha256": "a7b472d83e964439d65696656f7dd1c87c8e76b3386635f6dc8094b32ae553cb"
+        },
+        "scenes/mantels/palazzo-stone.png": {
+          "bytes": 2494942,
+          "sha256": "70b49173f68d2dc721c046ec2eb6bba36d9598f9c5652247a53f546deae087c1"
+        },
+        "scenes/mantels/palazzo-timber.png": {
+          "bytes": 2459392,
+          "sha256": "aa284043883692dd01d1e11d5c4de8c0806bd55d04a4fb0590889f618e803515"
+        },
+        "scenes/mantels/palazzo-verdigris.png": {
+          "bytes": 2517780,
+          "sha256": "bb1bb6e0502dd5589bf9a9473a9b4ce1d6cc78b7f1d37f6527d130e494dd199c"
+        },
+        "scenes/mantels/palazzo-walnut.png": {
+          "bytes": 2475236,
+          "sha256": "f5d824de3a9c6bf8a96857948116e7440c0c5812ea45476970e9b8f1c86af56c"
+        },
+        "scenes/mantels/penthouse-alhambra.png": {
+          "bytes": 2515200,
+          "sha256": "af59565a8ae482a925b1c43f4999fa93fae6c303b4a52505dafecd327d07596e"
+        },
+        "scenes/mantels/penthouse-artdeco.png": {
+          "bytes": 2483537,
+          "sha256": "9d43b83c5b0d0fd20b851e96b4bb99f4a1290f80cffce491ddcc946b58a5c486"
+        },
+        "scenes/mantels/penthouse-delft.png": {
+          "bytes": 2468858,
+          "sha256": "efe54b9fccc7157c09bcdec8493dbbf350575248379f8408ea5ed10cc1e75696"
+        },
+        "scenes/mantels/penthouse-dragonoak.png": {
+          "bytes": 2526080,
+          "sha256": "42990eeb65c81537f72ac9973fef8760faab557486da16d69060586eba976ace"
+        },
+        "scenes/mantels/penthouse-gothic.png": {
+          "bytes": 2475010,
+          "sha256": "a49ad8a6b4a1f22678ab8c56eb33d8714095ffaa33746e033b16e1ab6106516b"
+        },
+        "scenes/mantels/penthouse-lodge.png": {
+          "bytes": 2573540,
+          "sha256": "0cee371976197af233ec1828e9f335e0b66b36f1930afaf5d194b1b4d7a5cca5"
+        },
+        "scenes/mantels/penthouse-marble.png": {
+          "bytes": 2422891,
+          "sha256": "2f538516fe3c7f62f7b92b23b9599541479be9811117a745ba937034d19f4d67"
+        },
+        "scenes/mantels/penthouse-rocaille.png": {
+          "bytes": 2538762,
+          "sha256": "1737bb017d8a3569b93f39bb9ea48be7617871c46649d961cad9fadac09f239d"
+        },
+        "scenes/mantels/penthouse-stone.png": {
+          "bytes": 2444876,
+          "sha256": "f2858ceec882da3d72b43dfbbeaed3f475765f53ccd3b1c579f068bee71a5317"
+        },
+        "scenes/mantels/penthouse-timber.png": {
+          "bytes": 2444397,
+          "sha256": "60ad041e0d6c66cba61ac0bd4ce832f6bb170b617dcfd50f2cb41d627bfdb50c"
+        },
+        "scenes/mantels/penthouse-verdigris.png": {
+          "bytes": 2505463,
+          "sha256": "896c1a06174f90b6beae2725fff0e9c255a7f4bd110c6b654c5c26d797ac1c1b"
+        },
+        "scenes/mantels/penthouse-walnut.png": {
+          "bytes": 2370533,
+          "sha256": "6664d64f42b0561fe5a4696750636b66ccec2386b847d45c3f515267de5eee5c"
+        },
+        "scenes/mantels/piano-alhambra.png": {
+          "bytes": 2314606,
+          "sha256": "2a378cf812041bd1e829993c0c5f1c7f0fea5c61db7b7c41ade74c0d43975668"
+        },
+        "scenes/mantels/piano-artdeco.png": {
+          "bytes": 2049137,
+          "sha256": "c65d9db4e15b4b6f872f952ece311da7fb9f47e6c13867a28d3dd22d6074388f"
+        },
+        "scenes/mantels/piano-delft.png": {
+          "bytes": 2272851,
+          "sha256": "640605a4616260027a698e7c430678d05c99bcd22218fd96ddc3daec992ba41e"
+        },
+        "scenes/mantels/piano-dragonoak.png": {
+          "bytes": 2228651,
+          "sha256": "5f5ba5e6f037483c8755a924f7933c83e5e16d9662182705b7b0a9467d7a05a3"
+        },
+        "scenes/mantels/piano-gothic.png": {
+          "bytes": 2192102,
+          "sha256": "fcdb81e35c2ac1bb7139a4578d2dd75d7e13465f165204b16da30198c33241c2"
+        },
+        "scenes/mantels/piano-lodge.png": {
+          "bytes": 2237420,
+          "sha256": "a1c0db5b8c6fce7fd4b9eff37d4933ecd91c43a0017fc589eac83eff4ef76a9e"
+        },
+        "scenes/mantels/piano-marble.png": {
+          "bytes": 2162686,
+          "sha256": "a283e83eec1eab84d86eee1ced1d7270076afedec9bfed58e78cecd7c5a5b355"
+        },
+        "scenes/mantels/piano-rocaille.png": {
+          "bytes": 2191341,
+          "sha256": "dbe0c831f6736cb440673d3fc4a3d0b0ecefcd28a8175aa7c73d70ac87649d85"
+        },
+        "scenes/mantels/piano-stone.png": {
+          "bytes": 2164254,
+          "sha256": "f07129c1f1c47b499538dcaf476a0c27994de2619dcf72dff6e708c23bc656c9"
+        },
+        "scenes/mantels/piano-timber.png": {
+          "bytes": 2238994,
+          "sha256": "508983f4e6f908f5faaebb78fb9f96354938249b968f0c4e4cca98054fd346b2"
+        },
+        "scenes/mantels/piano-verdigris.png": {
+          "bytes": 2244615,
+          "sha256": "82fe5b0570993f2b2281ce8feb14713c39be4cd9a6a53813eeabbacbdb30ec0d"
+        },
+        "scenes/mantels/piano-walnut.png": {
+          "bytes": 2101365,
+          "sha256": "64304cd3653cedf3c4858f8d4e6e901360b82ae01a86f20de4271c6c54f7c2ad"
+        },
+        "scenes/mantels/riad-alhambra.png": {
+          "bytes": 2874436,
+          "sha256": "af90f3496cf47613be232de9e8640db60e5d51ed6c7c7d4ca5ca773bbc22f707"
+        },
+        "scenes/mantels/riad-artdeco.png": {
+          "bytes": 2868068,
+          "sha256": "6fa264d4a1d493abc4dcd6624cdc57896b603d9115b2f9b20013006d9de65e09"
+        },
+        "scenes/mantels/riad-delft.png": {
+          "bytes": 2898089,
+          "sha256": "a2dcbac8c1728eb08acf2bc58f25782f82ee7a3fef98a010b345aa633fe88063"
+        },
+        "scenes/mantels/riad-dragonoak.png": {
+          "bytes": 2768438,
+          "sha256": "8aa867524a7be085b339c11527e24bd80f012a08304d7e4bc62d276fbbcd94cf"
+        },
+        "scenes/mantels/riad-gothic.png": {
+          "bytes": 2800535,
+          "sha256": "237c998254bb25c36902ecf3257923db182b907459abf437c1d35c7ad757e033"
+        },
+        "scenes/mantels/riad-lodge.png": {
+          "bytes": 2892940,
+          "sha256": "2d76e212b877ad3f0b8820d912b05d04a71825680203cbf2ff6cb9709eb9f91d"
+        },
+        "scenes/mantels/riad-marble.png": {
+          "bytes": 2853602,
+          "sha256": "0d8986f38d753a90283aa957e7dcb2623627d9c76e6ad1e172e6897bd9c0ce10"
+        },
+        "scenes/mantels/riad-rocaille.png": {
+          "bytes": 2876326,
+          "sha256": "50ffa0d4215d6465017d57074ebbbeb45a2f7d05bc06e737dc53b890bcb3bd52"
+        },
+        "scenes/mantels/riad-stone.png": {
+          "bytes": 2913250,
+          "sha256": "144d065fa1c3ca59383c739e66b0f86171f1565d0f12fc127bbb751146eaf8c7"
+        },
+        "scenes/mantels/riad-timber.png": {
+          "bytes": 2765822,
+          "sha256": "e66548dd041ccd2fe10283bdf08848fa50c745bb38a85841ad11175f2b7f0703"
+        },
+        "scenes/mantels/riad-verdigris.png": {
+          "bytes": 2866809,
+          "sha256": "4f9acfc97b6c89e9b16bf9ed98c66a416771fc3c81a2441c5d0dd511c17c4c86"
+        },
+        "scenes/mantels/riad-walnut.png": {
+          "bytes": 2874248,
+          "sha256": "8d6fe1407e46799564be6e8d185441527f42a1a7ed2f0c6f2f7b086bdef138a1"
+        },
+        "scenes/mantels/ryokan-alhambra.png": {
+          "bytes": 2881114,
+          "sha256": "0ca4861eb987d59397845cf903447181fd5c7a8060e4d54acb3b6029c63a5100"
+        },
+        "scenes/mantels/ryokan-artdeco.png": {
+          "bytes": 2803806,
+          "sha256": "f69b5f240098cebe67a76102cbc7ecca63793072c6a1ad272feca608e1bedfe0"
+        },
+        "scenes/mantels/ryokan-delft.png": {
+          "bytes": 2923063,
+          "sha256": "bb921cfe618d62c7d61479dadc2611b762778bc7b3e90b604ce0c0d6a873ae52"
+        },
+        "scenes/mantels/ryokan-dragonoak.png": {
+          "bytes": 2799394,
+          "sha256": "0bb7c526178965cb9628165fe5eb2a384c5fe012e3c80d81ef3545b3493851bc"
+        },
+        "scenes/mantels/ryokan-gothic.png": {
+          "bytes": 2809815,
+          "sha256": "a5964c764054001ff0ab0d71d986e62f941b7f6183e5420ff51e6e0dc0e1b41e"
+        },
+        "scenes/mantels/ryokan-lodge.png": {
+          "bytes": 2815420,
+          "sha256": "ae46e492aaaaa3783290468d20d4098567357b29c92a46d87259b5fc9928c091"
+        },
+        "scenes/mantels/ryokan-marble.png": {
+          "bytes": 2739845,
+          "sha256": "4b827be9d13348344c1beebf12d7116e26e155b9037b44fab242bd0a10edaa99"
+        },
+        "scenes/mantels/ryokan-rocaille.png": {
+          "bytes": 2831681,
+          "sha256": "cbb6243fadc499e7b5d528bfddcad43c2242b6703e21e4999101f4dc5c024fd7"
+        },
+        "scenes/mantels/ryokan-stone.png": {
+          "bytes": 2849590,
+          "sha256": "1af22e5c2785c693626a636eb5f0eb8c30dcbcb1b71a06e4ce50e87b370c515e"
+        },
+        "scenes/mantels/ryokan-timber.png": {
+          "bytes": 2781066,
+          "sha256": "fc57d5d67da0000e27004ae41f667c5983a5554fb7acb98a717fe9f9eb7c1b9e"
+        },
+        "scenes/mantels/ryokan-verdigris.png": {
+          "bytes": 2854306,
+          "sha256": "d63f979de00666e0a1120a2068dd58a10f0e71b4002d0ac6058f42f0162e8985"
+        },
+        "scenes/mantels/ryokan-walnut.png": {
+          "bytes": 2739423,
+          "sha256": "0ca3c09799bf4801b03318db059adcbf217c3f2db39a010abfb32781a95acd26"
+        },
+        "scenes/mantels/shire-alhambra.png": {
+          "bytes": 2796785,
+          "sha256": "a9efc355e8b91c056cef6850ce56826f06073a2e326db7800d5cbf40def22bdc"
+        },
+        "scenes/mantels/shire-artdeco.png": {
+          "bytes": 2670277,
+          "sha256": "0d4b7fb499fabe9e1fb6d3ddad20595b090474b6332b5300d60cde2ee485282d"
+        },
+        "scenes/mantels/shire-delft.png": {
+          "bytes": 2869149,
+          "sha256": "8e27da452e018cfa067e656670fd56ee60fbc1f6843cba5cc423c87ce6742126"
+        },
+        "scenes/mantels/shire-dragonoak.png": {
+          "bytes": 2777663,
+          "sha256": "2232bca54c79a04a60b48035bf9bc3d391fe31cff189e5847cf4c8a4bdd9d843"
+        },
+        "scenes/mantels/shire-gothic.png": {
+          "bytes": 2787601,
+          "sha256": "39bfa8e8a93c762242e3e14d54bc0efcab3a439c3c38f7b45164d1ce41ada54b"
+        },
+        "scenes/mantels/shire-lodge.png": {
+          "bytes": 2755717,
+          "sha256": "eb600a362d8b76e9a2fa30693d075d8af37486e302e00fc4cb51535e1cd0fb4d"
+        },
+        "scenes/mantels/shire-marble.png": {
+          "bytes": 2667193,
+          "sha256": "25ef5b0d163b8df245c75ae0303c89a9ba9cdf78be1aac49134d2b06223a7a00"
+        },
+        "scenes/mantels/shire-rocaille.png": {
+          "bytes": 2727041,
+          "sha256": "2bf0024f543b8b9edab2b43e20897def963a9b0676b872831b67a794239d75e1"
+        },
+        "scenes/mantels/shire-stone.png": {
+          "bytes": 2774512,
+          "sha256": "4054f22528836c4d5721572ded7cda58d6c9e0b090b609176d8d8ffd22fcbf34"
+        },
+        "scenes/mantels/shire-timber.png": {
+          "bytes": 2776912,
+          "sha256": "55c14196bfa0f1345b01bf61f8e0d2b640a1d3afcdda2360df70a0db4f43005c"
+        },
+        "scenes/mantels/shire-verdigris.png": {
+          "bytes": 2841398,
+          "sha256": "8a2163b885426f7370069e1bfff26adc63afae82f0b41ac0298acc68a7aaaeaa"
+        },
+        "scenes/mantels/shire-walnut.png": {
+          "bytes": 2697879,
+          "sha256": "d6ab2d9badf88b1b088a48bfec35eb1e501b17ecc26a9de764a9e569f9fc4cc6"
+        },
+        "scenes/mantels/snowbarn-alhambra.png": {
+          "bytes": 2775571,
+          "sha256": "3ddbce13757f019cab7fa6453077d80d632fc4f7fa020e0e9dc99dd8ed5f5f3b"
+        },
+        "scenes/mantels/snowbarn-artdeco.png": {
+          "bytes": 2775903,
+          "sha256": "27a3964dfe9ade13b0320445d8f4646be28845a9bd0dbc194198ab7e3e3f123d"
+        },
+        "scenes/mantels/snowbarn-delft.png": {
+          "bytes": 2791227,
+          "sha256": "10ea6d8b712552166fb8bf16d6ec0a718618f2c6a818d8cdf053b38dc9b4ce3d"
+        },
+        "scenes/mantels/snowbarn-dragonoak.png": {
+          "bytes": 2843527,
+          "sha256": "8d7415fbd4023c06300c54352e702fa00143fd805b9df7e2a26a37a4213d1b10"
+        },
+        "scenes/mantels/snowbarn-gothic.png": {
+          "bytes": 2786616,
+          "sha256": "9771bb1e135852efb27c542ff5000d6443c769656c33086d29eab506d5e686aa"
+        },
+        "scenes/mantels/snowbarn-lodge.png": {
+          "bytes": 2746058,
+          "sha256": "28f92fefa2cba4273f8a26741783ac6c92d4495f07c9f7f7f887df63b1e696c6"
+        },
+        "scenes/mantels/snowbarn-marble.png": {
+          "bytes": 2802656,
+          "sha256": "a54e78d191355e06ddaf6468946a4de16a10f9c6f9d873128f62bf34b9f11a41"
+        },
+        "scenes/mantels/snowbarn-rocaille.png": {
+          "bytes": 2755507,
+          "sha256": "77c7f892a9d7fd5247be1c5058efc75a0117b743e84e2520185acc21dce1e791"
+        },
+        "scenes/mantels/snowbarn-stone.png": {
+          "bytes": 2820028,
+          "sha256": "fef295586270cbf68ac9d347a4aa6a299470add38f686ee86858c247b34fa058"
+        },
+        "scenes/mantels/snowbarn-timber.png": {
+          "bytes": 2768584,
+          "sha256": "5623e52339fe7a382af8a9a6cc78e8562e6f08aa3c466721880cf1fbf2749f9d"
+        },
+        "scenes/mantels/snowbarn-verdigris.png": {
+          "bytes": 2831425,
+          "sha256": "1a99c5c1fc2caafd90a707fa338c8b8abde76129ca66fce2f96f82e98ddb9607"
+        },
+        "scenes/mantels/snowbarn-walnut.png": {
+          "bytes": 2804632,
+          "sha256": "36dc5ffc6c1bb208b333306efe678b739d2a756518b4cedc917733f31d3c8dda"
+        },
+        "scenes/mantels/studio-alhambra.png": {
+          "bytes": 2423459,
+          "sha256": "ec6ef3754e3fc655eb29a6aaa6d8877e3a1ed61de4f576352ec23523939d5ab4"
+        },
+        "scenes/mantels/studio-artdeco.png": {
+          "bytes": 2437650,
+          "sha256": "7ca6f2a490148b5993cacc0b41288fd6ef8c997c2ead8c1148d7f6f4a8c8a70a"
+        },
+        "scenes/mantels/studio-delft.png": {
+          "bytes": 2414134,
+          "sha256": "9a36cd1f8e4db3a0efe561d58fdbdfedf5d6516f82e864304103c14529dafa71"
+        },
+        "scenes/mantels/studio-dragonoak.png": {
+          "bytes": 2410814,
+          "sha256": "bd9b4a2df5bc9e3a3f07c3dbb5f94b1b6e13611e6f66c82e03258dc4b8f9d31a"
+        },
+        "scenes/mantels/studio-gothic.png": {
+          "bytes": 2418423,
+          "sha256": "7daf3e8a83116410ef2d0a075d8a4d0a45041d5bc2c26eaa2da9dd4b382f8877"
+        },
+        "scenes/mantels/studio-lodge.png": {
+          "bytes": 2387914,
+          "sha256": "4d658341928e770472c16c8e0e134c78d8d034c39ea0ccef49779b6600242b35"
+        },
+        "scenes/mantels/studio-marble.png": {
+          "bytes": 2387091,
+          "sha256": "a453a08a28cec06089f4ee819e68b096652d64bd2f7cacf1372463a53a6c32fa"
+        },
+        "scenes/mantels/studio-rocaille.png": {
+          "bytes": 2391889,
+          "sha256": "50c7d2dc17f99847f99103c163ef40bb5f132b2ca01f772cad9e3d2f570f25e8"
+        },
+        "scenes/mantels/studio-stone.png": {
+          "bytes": 2378528,
+          "sha256": "11ced4e8c010b11a282dd659ac7bf728ab4484db23c452a21fdf607866f37832"
+        },
+        "scenes/mantels/studio-timber.png": {
+          "bytes": 2404461,
+          "sha256": "5a9f2c6f15a4dc448d857c278459ed80d9127c9a8545e31dc07f3b5cc410f078"
+        },
+        "scenes/mantels/studio-verdigris.png": {
+          "bytes": 2401011,
+          "sha256": "1a148c8d9047e88ed28947193d0b3af9dfedece59937dfc06ad5976f12cf612f"
+        },
+        "scenes/mantels/studio-walnut.png": {
+          "bytes": 2327877,
+          "sha256": "edb7c1833154322172e68ae4c5234a81ba6c6ce230522a4a9047785ae8314c05"
+        },
+        "scenes/mantels/study-alhambra.png": {
+          "bytes": 2618774,
+          "sha256": "319dc260eba3e3e1bda5c37a7e591fe4ed8e157daa5cb4392059c21cfaf02f2e"
+        },
+        "scenes/mantels/study-artdeco.png": {
+          "bytes": 2570652,
+          "sha256": "204ab38dd9069ffea083075572ce4228ab4ea228f1c2d8da8ea3d79acb6ea8ac"
+        },
+        "scenes/mantels/study-delft.png": {
+          "bytes": 2615485,
+          "sha256": "ded015cf4a6222d53509329b9d9875d97a188ebbbcece1aef921b41550fe2f6b"
+        },
+        "scenes/mantels/study-dragonoak.png": {
+          "bytes": 2559602,
+          "sha256": "70e2f2c258c515e73ecda79fb0dbbfbfd27664af9d5b5eebca70be560f4e00a9"
+        },
+        "scenes/mantels/study-gothic.png": {
+          "bytes": 2545400,
+          "sha256": "486bbe2ff57df7f3958a1f5867587116bca93898ad306ff9ab6f9c4af73843d2"
+        },
+        "scenes/mantels/study-lodge.png": {
+          "bytes": 2590093,
+          "sha256": "a835f65f25a7502529ebaeb18f8be1b490d863dd1fc6fedcd1b4dbae6ac74da5"
+        },
+        "scenes/mantels/study-marble.png": {
+          "bytes": 2502496,
+          "sha256": "f204da4ef06faf7d545c171f17cae6f05eb489e5a2877e07ee9eb6fd4cdf9815"
+        },
+        "scenes/mantels/study-rocaille.png": {
+          "bytes": 2545967,
+          "sha256": "d57416bd8f9d6bc71e64778c718471ff38ff7887bd0aaf3c1e0703a85f1597d9"
+        },
+        "scenes/mantels/study-stone.png": {
+          "bytes": 2581904,
+          "sha256": "3ad0714519ba86a6dec78b585e163fc29a9164df7f8e6a073f10a67931eb3e7f"
+        },
+        "scenes/mantels/study-timber.png": {
+          "bytes": 2538456,
+          "sha256": "eff1dcf46bb4f8821fcc3e00f531c08d838ac3b8b068b0a652f0e86ad377a266"
+        },
+        "scenes/mantels/study-verdigris.png": {
+          "bytes": 2557967,
+          "sha256": "d8c28846028cea5fefb81fbf082c333aa958c09b9d5ef6cbbbeeb8fc4711d822"
+        },
+        "scenes/mantels/study-walnut.png": {
+          "bytes": 2479531,
+          "sha256": "da7610e9a9025c6654759a27000f2d9eaf5f710827556a242f14181167eb9400"
+        },
+        "scenes/mantels/tea-alhambra.png": {
+          "bytes": 2523640,
+          "sha256": "bb00117022d1cb988fab76d2752bbda910ac9c29c36c4d205f6aa0ac05ec025d"
+        },
+        "scenes/mantels/tea-artdeco.png": {
+          "bytes": 2327824,
+          "sha256": "d55af3110dba31173952bf2019fd355d61cf27f6b21b9b66cb05a61e15d9eea8"
+        },
+        "scenes/mantels/tea-delft.png": {
+          "bytes": 2442272,
+          "sha256": "3ca415d9f10f6c962c5adf27ae0b8fe085b6e1b808fe68bf9536cabd95489c7a"
+        },
+        "scenes/mantels/tea-dragonoak.png": {
+          "bytes": 2424643,
+          "sha256": "aa6e19306a84e51c3b142630544c1b017f8f154b0daca7b08d3506358fdd5f90"
+        },
+        "scenes/mantels/tea-gothic.png": {
+          "bytes": 2310431,
+          "sha256": "da7cb90eddb8d2cfb6798ac30a03ecbf4a73d78dd5661c3d9c012496a18f9b84"
+        },
+        "scenes/mantels/tea-lodge.png": {
+          "bytes": 2390005,
+          "sha256": "f08306526349438bd664271af29216b7935c072e312e3f4231bb806b653a0ef5"
+        },
+        "scenes/mantels/tea-marble.png": {
+          "bytes": 2365346,
+          "sha256": "e62f66e6b508952f2815e19ff31e31465334807fb6d0e3aba38de778d17865fa"
+        },
+        "scenes/mantels/tea-rocaille.png": {
+          "bytes": 2452647,
+          "sha256": "993a2c83c854492898ca8242e2200181a1f82e28deaf47f1e5a244ab1f166130"
+        },
+        "scenes/mantels/tea-stone.png": {
+          "bytes": 2395482,
+          "sha256": "bf63f23ebf65091f2fe04d7203360b139a909a97c9ce7a4c78af87d17bfc79e7"
+        },
+        "scenes/mantels/tea-timber.png": {
+          "bytes": 2390545,
+          "sha256": "077279f8a3c5b491d4a54d954397d0ec03e054e206a16bd01c30b1223916666a"
+        },
+        "scenes/mantels/tea-verdigris.png": {
+          "bytes": 2512473,
+          "sha256": "810fb66ae844c558fb8b20b5f121bcfd3fbb689fab845fc1140ead314c9e6ed9"
+        },
+        "scenes/mantels/tea-walnut.png": {
+          "bytes": 2284952,
+          "sha256": "5637cb9cd261d28b7f958803e80ece2d0ae58e1a8c30f758df793263058d95a1"
+        },
+        "scenes/mantels/tower-alhambra.png": {
+          "bytes": 2664034,
+          "sha256": "db403d84f565a3cc882fb93debaefd262e75a53c1b75666bff3a941a52980b19"
+        },
+        "scenes/mantels/tower-artdeco.png": {
+          "bytes": 2561045,
+          "sha256": "09701812fb1bd39671d0acffb809719ca8d6d98c323e5c383545bac263f48791"
+        },
+        "scenes/mantels/tower-delft.png": {
+          "bytes": 2667587,
+          "sha256": "25de88271b34bbcd4eb98fc1589bb6b730d2bc68a2d24026617e81ea38792769"
+        },
+        "scenes/mantels/tower-dragonoak.png": {
+          "bytes": 2609076,
+          "sha256": "8f9cbc292cde7102b35b676cca4a1da6a989aa9c9c0e5429298f49f412eb4cf2"
+        },
+        "scenes/mantels/tower-gothic.png": {
+          "bytes": 2537979,
+          "sha256": "ecbe46d3ec71b366c10ba8b59e588055fdde23f19aa5224faca1fbd248d27fe7"
+        },
+        "scenes/mantels/tower-lodge.png": {
+          "bytes": 2538732,
+          "sha256": "fb5b4a031320a89de9db01439cb59f9cebb43862467fa5aefe5ff09368d0303b"
+        },
+        "scenes/mantels/tower-marble.png": {
+          "bytes": 2525263,
+          "sha256": "1207bfa178254d93c11168424fcba08a78af71addecc14cc607e397efa60ea73"
+        },
+        "scenes/mantels/tower-rocaille.png": {
+          "bytes": 2626044,
+          "sha256": "82c3219b1cb8b342a17e02eb5f5a0fa1e5bf1276b9921e347c708afbf4d74c3d"
+        },
+        "scenes/mantels/tower-stone.png": {
+          "bytes": 2484667,
+          "sha256": "1637d40da7e02253c41b61368f13772818905176cfec97de585ce74fe6317248"
+        },
+        "scenes/mantels/tower-timber.png": {
+          "bytes": 2575529,
+          "sha256": "620d144ab587c770fdd735c0cb08d850924d09f82ca7075b77334eba9d4c8a31"
+        },
+        "scenes/mantels/tower-verdigris.png": {
+          "bytes": 2662355,
+          "sha256": "555009c2388c923ba4614df4fe24d28212c7ee694a552ce3e28a00d05ab090e4"
+        },
+        "scenes/mantels/tower-walnut.png": {
+          "bytes": 2498062,
+          "sha256": "9bc2250adfa09046b1002609c6cd59997cc4ae22b57251168cae70cf3eb40e04"
+        },
+        "scenes/mantels/winterhall-alhambra.png": {
+          "bytes": 2836284,
+          "sha256": "4f41532a6201dad8abaabc4db200ecd78df751966a93faf30740cf29d93121e2"
+        },
+        "scenes/mantels/winterhall-artdeco.png": {
+          "bytes": 2738952,
+          "sha256": "9cb7fa9c70b72ee2ef33564eb4d90a3820a6da65d94e6b76b1b2c3ed8bbf8989"
+        },
+        "scenes/mantels/winterhall-delft.png": {
+          "bytes": 2765623,
+          "sha256": "61ff21f7cb718949bbb889255f0f4ee2a86a21c0a7e88d7d65470e4518b40776"
+        },
+        "scenes/mantels/winterhall-dragonoak.png": {
+          "bytes": 2765748,
+          "sha256": "9e86b7f0d9160d80a0e5d6dcf1d5f8c16f7d1dc7a90e52535f89e9f870e9e730"
+        },
+        "scenes/mantels/winterhall-gothic.png": {
+          "bytes": 2735931,
+          "sha256": "4d8f10619877f920e4d8ed773123ea29174d4eb7d42f204ea8adb5468748fec5"
+        },
+        "scenes/mantels/winterhall-lodge.png": {
+          "bytes": 2686961,
+          "sha256": "312fdd92208130cadd168c5f3576232d64b4c7ae9ca45cc7aeb8a74c6e622b30"
+        },
+        "scenes/mantels/winterhall-marble.png": {
+          "bytes": 2699533,
+          "sha256": "f00a374cafc98c48f29835f2c9fc07a465b5bee1ca9bf02b79bb1ce14ed0c882"
+        },
+        "scenes/mantels/winterhall-rocaille.png": {
+          "bytes": 2783734,
+          "sha256": "9cc0dfadf4f5948290c42456fed08f5edb8a7deb9fbf8855616d7743ad6620c9"
+        },
+        "scenes/mantels/winterhall-stone.png": {
+          "bytes": 2767090,
+          "sha256": "66fcd1e2c7bc9d9e5ae66172d433da1cacce6b02a1f41af9c88605b7e5921ba6"
+        },
+        "scenes/mantels/winterhall-timber.png": {
+          "bytes": 2736379,
+          "sha256": "4f679529896a8f04bbe7ca0c9b5c94a305fec9cb05684e81509e1e465229cb39"
+        },
+        "scenes/mantels/winterhall-verdigris.png": {
+          "bytes": 2757277,
+          "sha256": "8f4b1878460e8b4bf91385da0724f1a35f7cc73da5dac7382be0fc4ff3fc0bba"
+        },
+        "scenes/mantels/winterhall-walnut.png": {
+          "bytes": 2602576,
+          "sha256": "d475e45143b8246913cb57e46976daf9d71c9c05066cc2c62ccc48c14ab1d4ab"
+        },
+        "scenes/rugs/atlas.png": {
+          "bytes": 4085657,
+          "sha256": "07de49ffecf139401860376efbaf7b2c39e2acd68c51b9a5b76e4bbea3ea1c86"
+        },
+        "scenes/rugs/indigo.png": {
+          "bytes": 4519354,
+          "sha256": "f7642daab87baa3baa8626be45d5c53e88d3d90af4bf84d9cb724f49be614dd3"
+        },
+        "scenes/rugs/lattice.png": {
+          "bytes": 3429455,
+          "sha256": "2bdc5aad81f536074def7c41ccfec5d80e85cdda25176acbf2327c63d2463899"
+        },
+        "scenes/rugs/savon.png": {
+          "bytes": 3833620,
+          "sha256": "3d99e24a033f32752bd9e7c9c45a80ab53b22da3030cbf426b790dc2df09f798"
+        },
+        "scenes/rugs/scene_aerie.png": {
+          "bytes": 1505750,
+          "sha256": "17dc09565abe57a3fc14d4358df640d26c84e5687986c3ce4e145f82e97d91a4"
+        },
+        "scenes/rugs/scene_atrium.png": {
+          "bytes": 1848302,
+          "sha256": "f1880eb64c470d2cb92c2f91f7866a5529c2449971ccbaa13136e626483e8fd2"
+        },
+        "scenes/rugs/scene_bedchamber.png": {
+          "bytes": 1800806,
+          "sha256": "f71ab695140269db0eaf015e6d2e9ab21f5e52c0b4e188c2efc5f71374074630"
+        },
+        "scenes/rugs/scene_boathouse.png": {
+          "bytes": 2202292,
+          "sha256": "81152cfe9b6a3915bdbda0373762522918a9f35aa2dddab6c33f3ada171ad2a2"
+        },
+        "scenes/rugs/scene_brownstone.png": {
+          "bytes": 1897412,
+          "sha256": "51ca1afb4a84c645a05b841ed0c476ea3db47a36b4fd72dea9ce47c245ef1a1a"
+        },
+        "scenes/rugs/scene_cabin.png": {
+          "bytes": 1995121,
+          "sha256": "5a08c6ce94ccb2aea7f6ce850e940230744a181569c11918bca1a4fc5d2dca80"
+        },
+        "scenes/rugs/scene_captain.png": {
+          "bytes": 1808327,
+          "sha256": "ba1eba4750d42508b7b0aa6d2f56520b380ed59c3f99b9e890962f85dbeb3847"
+        },
+        "scenes/rugs/scene_chalet.png": {
+          "bytes": 1828715,
+          "sha256": "30501bc0fc568a02f55f7485f6cbf4c700e2f74791e0caeb300e3009625c2619"
+        },
+        "scenes/rugs/scene_coast.png": {
+          "bytes": 2239790,
+          "sha256": "fc123efdd7d74f2bc7b2f01d272c61f93d4de8e83bfdfeabfb5693663f975b2f"
+        },
+        "scenes/rugs/scene_desert.png": {
+          "bytes": 1893711,
+          "sha256": "5b8185d57ba969ecf856b10b6fc2ea07dda6dbe8d1f0668b44605222e95f4909"
+        },
+        "scenes/rugs/scene_elven.png": {
+          "bytes": 1319616,
+          "sha256": "1eb6935707d0add0bb87b3c7f5c043ce2eeb2d16831953a7497943f226892c59"
+        },
+        "scenes/rugs/scene_executive.png": {
+          "bytes": 1126417,
+          "sha256": "5c97ea6c2acca924e41ebb4020ca57c68c5c493a49e8814c5feee7e419d1a48d"
+        },
+        "scenes/rugs/scene_fjordlodge.png": {
+          "bytes": 2167723,
+          "sha256": "d31196fc181e10ef65e963da051533329f51c3848ab5344b9267c32d9ea0ca3a"
+        },
+        "scenes/rugs/scene_hacienda.png": {
+          "bytes": 1971962,
+          "sha256": "48151d61f0a796c7441d6741c640358b682ed57edcae5b963b855e068eed59b7"
+        },
+        "scenes/rugs/scene_jardin.png": {
+          "bytes": 1869704,
+          "sha256": "bbd2060cac96c1bfb9f77791c41205a8730466c439080f913f3b7512b89eb3a5"
+        },
+        "scenes/rugs/scene_libraryhall.png": {
+          "bytes": 2117148,
+          "sha256": "d869e58ddc1b39a9825b149c8772a1a00032fc794f294d7cd2fa67d01628fd87"
+        },
+        "scenes/rugs/scene_loft.png": {
+          "bytes": 2166404,
+          "sha256": "8968c3d90bccee38ef7e2b79214dd828d1b3c5b955fae4df22e2e7b117b25e81"
+        },
+        "scenes/rugs/scene_longhall.png": {
+          "bytes": 1931763,
+          "sha256": "475ecdfc8af1ae5299e273f1d78d5291dd6e859386c85cc970ca166910a3eca1"
+        },
+        "scenes/rugs/scene_manor.png": {
+          "bytes": 2054750,
+          "sha256": "446a8149d90b8530da59eed9ed290f3e5cf1262ba87e200055e1ebffd444dc4c"
+        },
+        "scenes/rugs/scene_mariner.png": {
+          "bytes": 1964385,
+          "sha256": "79cebe96402a2500a7367090f43ab66dd0eeda0309aa45ad66473f61413722fb"
+        },
+        "scenes/rugs/scene_newsroom.png": {
+          "bytes": 1680376,
+          "sha256": "d0b6a802da51d378ffe41a8443d6ebc9c3d4c537fb959a3c473c3a6e40c352d3"
+        },
+        "scenes/rugs/scene_noel.png": {
+          "bytes": 1560632,
+          "sha256": "4a7b8a26053303a475ecc5f32fec883e10100e889322b7bdae997b8ec767feff"
+        },
+        "scenes/rugs/scene_nordic.png": {
+          "bytes": 2221950,
+          "sha256": "26b01067c3ca3c7cc013d21cfbeef212cc88313d26251e3e698d67cef24ff170"
+        },
+        "scenes/rugs/scene_observatory.png": {
+          "bytes": 1983527,
+          "sha256": "0c36d79b3438f3a26948c3430f89fa9bb112db6decefac4a6f2fa63d59a0a9f0"
+        },
+        "scenes/rugs/scene_parlor.png": {
+          "bytes": 1695770,
+          "sha256": "f772aef0edf52d754a68a043d20aa26d98518e027ed4e89e1597308bd7c2152c"
+        },
+        "scenes/rugs/scene_penthouse.png": {
+          "bytes": 1770643,
+          "sha256": "f9a74cb9569ae2d5fa39188463683ebb67b514ae9a410a8af8c48dc68792554a"
+        },
+        "scenes/rugs/scene_piano.png": {
+          "bytes": 1774340,
+          "sha256": "0778491cebdb83b605676d7e7a76d3c1946a0355e7eda6474819a9f80d99e113"
+        },
+        "scenes/rugs/scene_riad.png": {
+          "bytes": 1884155,
+          "sha256": "038e9ec44b4e4fba97d69c310001309121a2bad2f7714f7f4f7b063ba2855d18"
+        },
+        "scenes/rugs/scene_room.png": {
+          "bytes": 1834855,
+          "sha256": "1d497bf203ea3d6537877b95cc3609df4e0fa44306824a2b29cc97311d6d786c"
+        },
+        "scenes/rugs/scene_ryokan.png": {
+          "bytes": 1976307,
+          "sha256": "38500dd5be93cd5c3de42f80f8d632fffbf249295e21d2ba87eed60d80a9c273"
+        },
+        "scenes/rugs/scene_shire.png": {
+          "bytes": 2118162,
+          "sha256": "fc182e2ed81f5c84b9ecb09540a8a2722d2bd76c3a1a0b820fb2a5622d997cd3"
+        },
+        "scenes/rugs/scene_snowbarn.png": {
+          "bytes": 1958004,
+          "sha256": "f8b1bc3e1b248d6abdfb1ca314513ec2df19c81dc95b2fd024e86fda5b56fffb"
+        },
+        "scenes/rugs/scene_studio.png": {
+          "bytes": 1981948,
+          "sha256": "efd33bf6d44686b289dead72c6573b8317a7a91c094600f57fefbae75209c417"
+        },
+        "scenes/rugs/scene_study.png": {
+          "bytes": 1872467,
+          "sha256": "de5313eb1ba5fa721ffafc0f5529559fb2eed7555c0037c2f34a564928779fba"
+        },
+        "scenes/rugs/scene_tea.png": {
+          "bytes": 2144705,
+          "sha256": "3a4a532027fe8b1a578e759a6181d19a79c765ae632dca139a037c089cb2ba01"
+        },
+        "scenes/rugs/scene_tower.png": {
+          "bytes": 1277635,
+          "sha256": "634055c9aa790a886af8a3b0034c07721de0071569b29a4803e8be46254e6888"
+        },
+        "scenes/rugs/sisal.png": {
+          "bytes": 4214579,
+          "sha256": "7a1222a0109b832f3dc78fdf254c2e431313f2f862d528e1f75360f4b3a2ba62"
+        },
+        "scenes/rugs/swatches/atlas.jpg": {
+          "bytes": 12100,
+          "sha256": "2d22ae15647848c581f4710dc9de529ba04942c85d89688713db85aa9629f78c"
+        },
+        "scenes/rugs/swatches/indigo.jpg": {
+          "bytes": 24766,
+          "sha256": "cf8e7beafbb5cc8898a24fed4cdda4fc6a98ecebd8dbb8eb26d6dc2b42243143"
+        },
+        "scenes/rugs/swatches/lattice.jpg": {
+          "bytes": 14343,
+          "sha256": "f5a532ab7c523d33edb40db3d4fba3a9a27cff738f2c3c68c1bab88ce4db7174"
+        },
+        "scenes/rugs/swatches/savon.jpg": {
+          "bytes": 14167,
+          "sha256": "c77f1e92cbec4c8c542d6f8ecf1f3d27bb2baba09d38977c2447e964eda0ba19"
+        },
+        "scenes/rugs/swatches/scene_aerie.jpg": {
+          "bytes": 8246,
+          "sha256": "05b5feccdb9a5429474ecff462bf5687d628ce2f370d43fd19275f6dcd2ff7ea"
+        },
+        "scenes/rugs/swatches/scene_atrium.jpg": {
+          "bytes": 18134,
+          "sha256": "f53b14eedb2c3af0c0d0b38301f862b2c39989c37ded4ba004208a09dd76361d"
+        },
+        "scenes/rugs/swatches/scene_bedchamber.jpg": {
+          "bytes": 19557,
+          "sha256": "e016e4ed128b850e88c4a9392aea7bfe1c1e315093351c88386a76d4e0e956f4"
+        },
+        "scenes/rugs/swatches/scene_boathouse.jpg": {
+          "bytes": 10768,
+          "sha256": "47a36a4eae2e311b336c46c2dd0b78b7905535cd1b35cc82d6e7a6457a23819d"
+        },
+        "scenes/rugs/swatches/scene_brownstone.jpg": {
+          "bytes": 25134,
+          "sha256": "b5591ce950e60964e2338278b62f324ef06bcfa49fb4471d0bface3b9afd9b5b"
+        },
+        "scenes/rugs/swatches/scene_cabin.jpg": {
+          "bytes": 19486,
+          "sha256": "a35df80359236a9b6e31ff348e675907c8f724f4c1faa485ca0957c017a28962"
+        },
+        "scenes/rugs/swatches/scene_captain.jpg": {
+          "bytes": 19438,
+          "sha256": "60355080a743419ce88aa4b5a58a43628ef7e995bed7f1ac06a0d34cb7b3a872"
+        },
+        "scenes/rugs/swatches/scene_chalet.jpg": {
+          "bytes": 25085,
+          "sha256": "3c3723469cb89fc3ac559870aacab963f49c5a4521745faf810e96302837b0dc"
+        },
+        "scenes/rugs/swatches/scene_coast.jpg": {
+          "bytes": 14274,
+          "sha256": "740da3a1c32770fe25ef4e3e773ae1f78595737e689c824eedc79837f152c52f"
+        },
+        "scenes/rugs/swatches/scene_desert.jpg": {
+          "bytes": 17210,
+          "sha256": "8f5fd8349c60ca61f1570eded285e4ba60298c5948e6cb2e2356cbb058ec16d6"
+        },
+        "scenes/rugs/swatches/scene_elven.jpg": {
+          "bytes": 14924,
+          "sha256": "9b1a272b9da833e938fa5797896da84744473048fb721b2e95b212ae55ada0f9"
+        },
+        "scenes/rugs/swatches/scene_executive.jpg": {
+          "bytes": 14444,
+          "sha256": "3bcd2e6a1fb46f29f200f588ee3f111163ee3f81dd5eca74fe2d967814275e72"
+        },
+        "scenes/rugs/swatches/scene_fjordlodge.jpg": {
+          "bytes": 10461,
+          "sha256": "852e9c5fa552e441878c03c739f68448b2b6b66f8662fb142fb4eec7f567545d"
+        },
+        "scenes/rugs/swatches/scene_hacienda.jpg": {
+          "bytes": 21776,
+          "sha256": "d9fa9cdda56c7ea7fd37afeb400a39542e6c278c9980f6c9a15d0da30128ad43"
+        },
+        "scenes/rugs/swatches/scene_jardin.jpg": {
+          "bytes": 17667,
+          "sha256": "57d22bd1a25dbe6c52d95a4a761a197211fb552a572ac8bb24a6402c2ac27da6"
+        },
+        "scenes/rugs/swatches/scene_libraryhall.jpg": {
+          "bytes": 24026,
+          "sha256": "32487c62eb14175bd1495c6200c560f9371419f6daff2f6cebe48db3714b6058"
+        },
+        "scenes/rugs/swatches/scene_loft.jpg": {
+          "bytes": 14324,
+          "sha256": "80083697463205610e2ed53e11dbd901b1c183f4b1e651dc89aebedcfb8c652b"
+        },
+        "scenes/rugs/swatches/scene_longhall.jpg": {
+          "bytes": 17520,
+          "sha256": "c46ec680e83a4290f98cce4e9fc64546ea2731315a167d5e7dcdf7bea08251a4"
+        },
+        "scenes/rugs/swatches/scene_manor.jpg": {
+          "bytes": 19331,
+          "sha256": "7c614f29455621c902c0972b671b9ab07cb7fdddb4478665ef621aa85fff56af"
+        },
+        "scenes/rugs/swatches/scene_mariner.jpg": {
+          "bytes": 14841,
+          "sha256": "edb41ba556e2311974ef87b2ba9231bde8ef0aaa6c1f7c3a0669931b00bfdd43"
+        },
+        "scenes/rugs/swatches/scene_newsroom.jpg": {
+          "bytes": 15251,
+          "sha256": "d1df6b66491c97cbb17d7505b39f3645fd8f6ddda914f1eb53701e044ef7d0f6"
+        },
+        "scenes/rugs/swatches/scene_noel.jpg": {
+          "bytes": 15644,
+          "sha256": "3907e3caf5a2b98a0d40650ab1b8bd6c23d135a476eeb6ca4267400d179b5a78"
+        },
+        "scenes/rugs/swatches/scene_nordic.jpg": {
+          "bytes": 12764,
+          "sha256": "268babfa86ec56f85fd936d403de8b65035b39f1b15d090a3fe69304055fcea3"
+        },
+        "scenes/rugs/swatches/scene_observatory.jpg": {
+          "bytes": 23203,
+          "sha256": "08ae9ea404248db606094afc185d6eb7082eaa3d7b3216cd8d450f621af98b17"
+        },
+        "scenes/rugs/swatches/scene_parlor.jpg": {
+          "bytes": 16443,
+          "sha256": "14eb4e38a8c166664b4ace023f5b5b6eca21d261b60d8b33a36fe04aae3b8591"
+        },
+        "scenes/rugs/swatches/scene_penthouse.jpg": {
+          "bytes": 12033,
+          "sha256": "b5215a43c223710ce010092999c5c69c57a790b3ca0a734995552c9991e62129"
+        },
+        "scenes/rugs/swatches/scene_piano.jpg": {
+          "bytes": 15077,
+          "sha256": "572a4b30f8e7f8ba44ada52d1bf369a9b32a562b6ac543e56dd3c32511220343"
+        },
+        "scenes/rugs/swatches/scene_riad.jpg": {
+          "bytes": 21917,
+          "sha256": "5f098e96c25172f754325bc55923f62a03cf11ca145656a76009bd4ccc604201"
+        },
+        "scenes/rugs/swatches/scene_room.jpg": {
+          "bytes": 23294,
+          "sha256": "9c6b76e355bb4c6d68bb9afe8cfd9f30cec57cf319286bc96a7f4ffe79d69167"
+        },
+        "scenes/rugs/swatches/scene_ryokan.jpg": {
+          "bytes": 9935,
+          "sha256": "a0689b93582fefc59f34e06c1d25ff78fd7bdedff43ec78b1a27be3fefebfac9"
+        },
+        "scenes/rugs/swatches/scene_shire.jpg": {
+          "bytes": 11796,
+          "sha256": "8aa2c9fdf253888f7bf69cbcea6ecca11781f5ebb0ef1a257547b8859da12d14"
+        },
+        "scenes/rugs/swatches/scene_snowbarn.jpg": {
+          "bytes": 20798,
+          "sha256": "b82ef0702f5e2a5b778507c4d4936a825fac934e895c94005d74c80ca43a0bed"
+        },
+        "scenes/rugs/swatches/scene_studio.jpg": {
+          "bytes": 10085,
+          "sha256": "9ea6685c7107399a33a3eca428bb4dfaf16d27d2ef30a88cf2f2a17343ca1562"
+        },
+        "scenes/rugs/swatches/scene_study.jpg": {
+          "bytes": 23562,
+          "sha256": "cf205b26799b6b16bd865c471e27e9443c4cf0abf42c7f6adec2a0c60f560b46"
+        },
+        "scenes/rugs/swatches/scene_tea.jpg": {
+          "bytes": 12516,
+          "sha256": "cc89de26bd3ae2708886be4ad317a3081cef3ad0f581ca282e73f4a15670a00a"
+        },
+        "scenes/rugs/swatches/scene_tower.jpg": {
+          "bytes": 24228,
+          "sha256": "3533cfcad4003cc7088edab78a603cb9fdf9ebc457df0473458b9310e9c45d39"
+        },
+        "scenes/rugs/swatches/sisal.jpg": {
+          "bytes": 16644,
+          "sha256": "4ede56328b978244dd581012c82d11e2b0682f4d0ef5db1fb17b661c10653c22"
+        },
+        "scenes/rugs/swatches/tabriz.jpg": {
+          "bytes": 23590,
+          "sha256": "bd344c20b69212f6fd27d5a117d7e0862a863bc98f73554d18232d14200cff8c"
+        },
+        "scenes/rugs/swatches/tartan.jpg": {
+          "bytes": 11978,
+          "sha256": "ffd4edb67b5ef96d8d6207248e83bdf5c27aab623cd4a8e94b403bb49d78a19c"
+        },
+        "scenes/rugs/swatches/weave_berber.jpg": {
+          "bytes": 12984,
+          "sha256": "9c1e67bc7043f6e932ba667b83c915b224efb4252ad3b0856eb44b4990e75a58"
+        },
+        "scenes/rugs/swatches/weave_border.jpg": {
+          "bytes": 7810,
+          "sha256": "b3147236a4957406c87eacfa9f3411fb3537a9a6b42b09c8d0b4dec1658cb65e"
+        },
+        "scenes/rugs/swatches/weave_kilim.jpg": {
+          "bytes": 19191,
+          "sha256": "cd26b4e7d7bb7917661eb308a5017ac0b33bf40d12aac99a26cdb8ba929c756a"
+        },
+        "scenes/rugs/swatches/weave_pinstripe.jpg": {
+          "bytes": 18151,
+          "sha256": "bd784e2fca5a63fb42ae20312f7b06af31ba5bb37929ed58bbabfc55d5541bf4"
+        },
+        "scenes/rugs/swatches/weave_solid.jpg": {
+          "bytes": 13096,
+          "sha256": "a88ced66e4612db4f6423c0c9bf3c5a444cc7c6e70c9428d23f2ab9fed4ee1be"
+        },
+        "scenes/rugs/swatches/weave_trellis.jpg": {
+          "bytes": 20934,
+          "sha256": "6184e171d7fad3cb7a741a4f4dd81493ce306c2f94185c3c8419a400070a9202"
+        },
+        "scenes/rugs/tabriz.png": {
+          "bytes": 4657643,
+          "sha256": "66dc3893b3e5940cfee35ab609203be8d4f693e02d01bb0a60041a117d183610"
+        },
+        "scenes/rugs/tartan.png": {
+          "bytes": 3684370,
+          "sha256": "d2d88342011e43abdca37e2f060ad69fd7fae7ec4482499e6986a22fd877bb1d"
+        },
+        "scenes/rugs/weave_berber.png": {
+          "bytes": 1897033,
+          "sha256": "b962ec95d86df7bef0fcf23d375b559d383da8f0bc3c56e33cc88ae0500b22a4"
+        },
+        "scenes/rugs/weave_border.png": {
+          "bytes": 1207423,
+          "sha256": "e2c35cb9172ca5c9b702659b843964616662f2b5b428090c866e2d6164096f15"
+        },
+        "scenes/rugs/weave_kilim.png": {
+          "bytes": 1676303,
+          "sha256": "bdc74433b93d9f75925a5e2a4c6577fd6355c44148dda16ae875dce90d8f5a21"
+        },
+        "scenes/rugs/weave_pinstripe.png": {
+          "bytes": 2056046,
+          "sha256": "be6863654f9ca3d6fa703df4b4119042079505042f632422bbd01a2e65cf14f5"
+        },
+        "scenes/rugs/weave_solid.png": {
+          "bytes": 1973555,
+          "sha256": "3d0a6d021e597de06a910c0ccdacf81837e4b8072496bbc550611169c5b5a662"
+        },
+        "scenes/rugs/weave_trellis.png": {
+          "bytes": 1620868,
+          "sha256": "52a981b71fe85266c9cf601c643045c80dbcadbd05a16ef8b62e51ce8d2ccccd"
+        }
+      }
+    },
     "journeys": {
       "bytes": 677350186,
       "sha256": "33ea0119d69f8bda6d2085aef48900980e94ea4f3ee841710b6a3ce1f2f52291",

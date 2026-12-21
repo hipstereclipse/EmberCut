@@ -23,6 +23,10 @@ Embercut uses Python, Qt 6, C++ and FFmpeg. Editing, playback and export work of
 
 ## New on `main`
 
+- **Living lights** make painted candles, sconces, lanterns and string lights in a still picture flicker, sway or twinkle. Edit, group or add lights one by one. [Bring painted lights to life](docs/guide.md#bring-painted-candles-and-lights-to-life).
+- **Motion paths** let you draw the route of a prop, image, title or sky object, with a size and depth at each point. Animals follow their own walking paths, and foreground masks let them pass behind trees and ridges. See the [Studio guide](STUDIO.md).
+- **Mantels, rugs and floors.** Fireplace rooms offer pre-rendered mantel styles. Rooms can take rugs and new floors, and 3D rooms can swap furniture, sofas and hearths.
+- **Studio tools.** Press **Ctrl+P** to search every command. Exports run in the background while you keep editing. Subtitles, revisions, workspaces, proxies for smooth playback and custom aurora colors are new too.
 - **3D hearths and wood stoves** have editable firewood, flame color and burn schedules. Frame the full firebox and enable **Animate visible fire with sound**. Use a steady fire or time the burn from smolder to cooling coals. [Set up a fire and time a 3D shot](ROOMS.md#set-the-fire-and-time-a-3d-shot).
 - **3D animals and plants** can change actions on cue. Schedule a start and duration in the room builder or choose **Trigger at playhead** on a timeline shot. **All cameras** carries fire and cue timing across cuts. [Schedule and review cues](ROOMS.md#set-the-fire-and-time-a-3d-shot).
 
@@ -37,11 +41,11 @@ The Windows installer and source ZIP linked below are for the `rooms-v2` release
 
 ## Install on Windows
 
-Use **Windows 10 or 11 x64** on an Intel or AMD PC. Allow **8 GB free** for the standard installation or **12 GB** with extra music. Setup installs Python, Qt, FFmpeg and the native renderers for your account. You can install without Git, a compiler or administrator access.
+Use **Windows 10 or 11 x64** on an Intel or AMD PC. Allow **10 GB free** for the standard installation or **14 GB** with extra music. Setup installs Python, Qt, FFmpeg and the native renderers for your account. You can install without Git, a compiler or administrator access.
 
 1. [Download **Embercut-Setup-x64.exe** (359 MB)](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v2/Embercut-Setup-x64.exe). The installer is unsigned, so Windows may show an unknown-publisher warning. You can [verify the download](docs/windows.md#first-installation) against the [release checksums](https://github.com/hipstereclipse/EmberCut/releases/download/rooms-v2/SHA256SUMS.txt).
 2. Close any running copy of Embercut and double-click the installer. Leave the standard library selected or add **Additional music and atmospheres**. Choose whether to create a desktop shortcut.
-3. Select **Install** and stay connected while setup downloads and verifies about **4.6 GB** of runtime files and media. The extra music adds about **3.6 GB**.
+3. Select **Install** and stay connected while setup downloads and verifies about **6.2 GB** of runtime files and media. The extra music adds about **3.6 GB**.
 4. Select **Finish** to launch Embercut, or open it later from **Start → Embercut**. Choose **Build 3D room** to try a starter room, or open **Start → Embercut → Example projects** for sample timelines.
 
 **Already downloaded the [source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v2.zip)?** Choose **Extract All**, then run **Install-Embercut.exe** beside `embercut.py` and follow steps 2–4. This smaller installer reads the app and artwork from the extracted folder. Keep the files together until setup finishes. You only need one installer.
@@ -67,12 +71,12 @@ The launcher finds `.venv` on subsequent runs. The first preview can take a litt
 
 | Media setup | Download | What's included |
 | --- | ---: | --- |
-| `python fetch_media.py` | 4.19 GB | All examples, rooms, props and preview files, plus 126 sounds (six songs) and three suggested scores |
-| `python fetch_media.py --all` | 7.76 GB total | Everything above plus Journeys, Concert, themed sets and Atmospheres, for 182 sounds (62 music selections) and 21 suggested scores |
+| `python fetch_media.py` | 5.77 GB | All examples, rooms, props, mantel renders, rugs, floors and preview files, plus 126 sounds (six songs) and three suggested scores |
+| `python fetch_media.py --all` | 9.34 GB total | Everything above plus Journeys, Concert, themed sets and Atmospheres, for 182 sounds (62 music selections) and 21 suggested scores |
 
 The installer checks SHA-256 hashes and skips complete packs. You can add the remaining music later and restart the editor. For a machine without internet access, use the [release ZIPs](https://github.com/hipstereclipse/EmberCut/releases/tag/media-v1) and [offline setup instructions](docs/setup.md#offline-media-installation).
 
-**Updating an existing clone?** Close Embercut, run `git pull --ff-only` in the checkout, then rebuild the window renderer with `bash library/window/build.sh`. Keep your existing media packs. Run `python fetch_media.py --check` in the activated environment to verify the standard installation. Add `--all` to check the extra music too.
+**Updating an existing clone?** Close Embercut, run `git pull --ff-only` in the checkout, then rebuild the window renderer with `bash library/window/build.sh`. Keep your existing media packs. Run `python fetch_media.py` in the activated environment to add the new interiors pack (1.58 GB) and verify the rest. Use `--check` to verify without downloading. Add `--all` to check the extra music too.
 
 ## Build a 3D room on either platform
 
@@ -176,6 +180,7 @@ Video exports use **H.264 and 48 kHz stereo AAC** in MP4. Choose HD, Full HD, QH
 | --- | --- |
 | [Windows installation](docs/windows.md) | Installer checksums, offline setup, updates and removal |
 | [3D room builder](ROOMS.md) | Layouts, stairs, animals, weather, lighting, cameras and timeline shots |
+| [Studio guide](STUDIO.md) | Foreground masks, animal and motion paths, keyframes, linked editing, recovery and queued exports |
 | [Plugin API](PLUGINS.md) | Example plugin, registration, timeline edits and safe mode |
 | [Music guide](library/README.md#find-and-arrange-music) | Installed collections, suggested scores, queues and credits |
 | [Editing guide](docs/guide.md) | Layer animation, keyframes, burn schedules, audio queues, shortcuts and export |

@@ -52,6 +52,28 @@ class StarterWorkflows(unittest.TestCase):
         w.deleteLater()
         self.app.processEvents()
 
+    def test_new_starters_and_room_search(self):
+        page = self.studio().start_page
+        page.group.setCurrentText('New starters')
+        self.assertEqual(len(page.matches), 29)
+        self.assertEqual({c.preset.group for c in page.matches},
+                         {'In motion', 'Slow burns', 'Estate escapes', 'Changing light'})
+        page.search.setText('burn schedule')
+        self.assertEqual(len(page.matches), 5)
+        self.assertTrue(all(c.preset.group == 'Slow burns' for c in page.matches))
+        with patch.object(room_gallery.RoomGallery, 'load_next'):
+            gallery = room_gallery.RoomGallery()
+            self.addCleanup(gallery.deleteLater)
+            gallery.search.setText('burn schedule')
+            self.assertEqual({k for k,v in gallery.items.items() if not v.isHidden()},
+                             {'fireplace', 'retreat'})
+            gallery.group.setCurrentText('Designer lounges')
+            gallery.search.setText('ringed planet')
+            self.assertEqual(gallery.key, 'tidal')
+            gallery.search.setText('animation cues')
+            self.assertEqual({k for k,v in gallery.items.items() if not v.isHidden()},
+                             {'duvet', 'matinee'})
+
     def test_gallery_preview_is_private_until_accepted_and_undoable(self):
         w = self.studio()
         page = w.start_page

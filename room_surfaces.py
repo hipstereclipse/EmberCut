@@ -81,10 +81,14 @@ def attach(room,item,index,level,x,y,fit=False):
     center=offset=0.
     clearance=100
     seat=pillows.seating(base)
-    oval=base['kind'] in ('table','librarytable','side','gueridon','gateleg','endtable','stool')
+    oval=base['kind'] in ('table','librarytable','side','gueridon','gateleg','endtable','stool',
+                          'tambourcoffee','tulipside','rounddining')
     if seat:
         w,d,offset,_=pillows.seat(base)
         fit=True
+    elif base['kind']=='diningchair':
+        # Leave room for the spindles at the back of the saddle.
+        d,offset,fit = .72*d,-.11*d,True
     elif base['kind'] in models.SHELVES:
         center=(1 if u>=0 else -1)*.311*w/1.32
         w*=.57/1.32
@@ -153,7 +157,7 @@ def follow(room,before):
             if old==base and obj==before['objects'][i]:
                 continue
             if old!=base:
-                refit=any(old.get(k)!=base.get(k) for k in ('w','d','h','shelves'))
+                refit=any(old.get(k)!=base.get(k) for k in ('kind','w','d','h','shelves'))
                 old,base=pillows.frame(old),pillows.frame(base)
                 u,v=local(old,x,y)
                 x,y=world(base,u*base['w']/old['w'],v*base['d']/old['d'])

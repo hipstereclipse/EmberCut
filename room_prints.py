@@ -7,6 +7,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 
 from room_models import SHELVES
+import room_mantels
+import rug_catalog
 
 
 class _Image(c.Structure):
@@ -15,16 +17,28 @@ class _Image(c.Structure):
 
 class _PrintSet(c.Structure):
     _fields_ = [('landscape', c.POINTER(_Image)), ('chart', c.POINTER(_Image)),
-                ('dyes', c.POINTER(c.c_uint32)), ('count', c.c_int)]
+                ('dyes', c.POINTER(c.c_uint32)), ('count', c.c_int),
+                ('rugs', c.POINTER(c.POINTER(_Image))),
+                ('mantel', c.POINTER(_Image) * len(room_mantels.MAPS))]
 
 
-@lru_cache(maxsize=2)
-def _pyramid(stem):
+@lru_cache(maxsize=10)
+def _pyramid(stem, rug=False):
     """Keep the QImages alive for the entire lifetime of their native pointers."""
     from room_view import exterior
-    image = exterior(stem).convertToFormat(QImage.Format_RGB32)
+    if stem in room_mantels.MAPS and not rug:
+        from PySide6.QtGui import QImageReader
+        from PySide6.QtCore import QSize
+        reader = QImageReader(str(room_mantels.MAP_DIR/(stem+'.jpg')))
+        reader.setScaledSize(QSize(1024,1024))
+        image = reader.read()
+    else:
+        image = QImage(str(rug_catalog.texture_path(stem))) if rug else exterior(stem)
     if image.isNull():
+        if rug:
+            raise ValueError('Cannot read the selected rug design.')
         return None
+    image = image.convertToFormat(QImage.Format_RGB32)
     levels = (_Image * 9)()
     levels.images = []
     for i in range(len(levels)):
@@ -39,18 +53,34 @@ def _pyramid(stem):
 
 def print_set(room):
     objects = room['objects']
-    landscape = chart = dyes = None
+    landscape = chart = dyes = rugs = None
+    textiles = {}
+    scans = set()
     for i, obj in enumerate(objects):
         kind = obj['kind']
-        if kind == 'art':
+        if kind == 'fireplace':
+            scans.update(room_mantels.textures(obj))
+        elif kind == 'art':
             landscape = _pyramid('highlands')
+        elif kind == 'rug' and obj.get('rug_pattern') in rug_catalog.DESIGNS:
+            if rugs is None:
+                rugs = (c.POINTER(_Image) * len(objects))()
+            design = obj['rug_pattern']
+            if design not in textiles:
+                textiles[design] = _pyramid(design, rug=True)
+            rugs[i] = textiles[design]
         elif kind in ('atlas', 'globe') or (kind in SHELVES and 'curios' in obj.get('rows', ())):
             chart = _pyramid('globe')
             if kind == 'globe':
                 if dyes is None:
                     dyes = (c.c_uint32 * len(objects))()
                 dyes[i] = 0xff000000 | int(obj['color'][1:], 16)
-    return _PrintSet(landscape, chart, dyes, len(objects))
+    store = _PrintSet(landscape, chart, dyes, len(objects), rugs)
+    # Pin the mipmaps even when an overlapping preview evicts an LRU entry.
+    store.maps = {name:_pyramid(name) for name in scans}
+    for name, levels in store.maps.items():
+        store.mantel[room_mantels.MAPS.index(name)] = levels
+    return store
 
 
 # One surface for all the lettering and bands keeps even a distant volume

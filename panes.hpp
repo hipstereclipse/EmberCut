@@ -5,7 +5,7 @@
 namespace scenery {
 
 constexpr int firstWideRoom = 55;
-constexpr int lastScene = 66;
+constexpr int lastScene = 76;
 constexpr bool hasWindows(int scene) {
     return scene == 4 || (scene >= 15 && scene <= 48) || (scene >= firstWideRoom && scene <= lastScene);
 }
@@ -108,6 +108,47 @@ inline bool glassDetail(int scene, float x, float y, Pixel p) {
     case 66: // Gallery rail, shearling chairs, lamp, table and books.
         if (x>1100) return p.b>p.r+19;
         if (x>505 && y>458) return p.b>p.r+5;
+        break;
+    case 70:
+        if ((x<324 && y>180 && y<288) || (x>1174 && y>350))
+            return p.b>p.r || (p.r<45 && p.g<56);
+        break;
+    case 73:
+        if (x<230 && y<402) return p.r<1.7f*p.g && p.g>80 && p.g>p.b*.85f;
+        break;
+    case 67: { // Backlit leaves above the hydrangeas, then the jug handle and lemons.
+        if (y<307 || x>1131) break;
+        if (y<360) {
+            if (x<996) return y<std::min(345+.012f*(x-935)*(x-935),330+.017f*(x-975)*(x-975));
+            if (x>1099 || (x<1039 && y<315) || (x>1058 && y<319)) break;
+            if (x<1002 && y<328) break;
+            if (x<1013 && y>337) return p.r<106;
+            if (x>1031 && x<1041 && y<336) break;
+            return p.r+p.g<2*p.b+58 && p.r<156;
+        }
+        if (y<430) {
+            if (x<1056 || (x<1070 && y>381)) return false;
+            if (x<1083 && y<427) return p.r<130;
+            if (x<1076) return p.r+p.g<2*p.b+62;
+        } else {
+            if (x<948) return y<454 ? p.g>111 : x<929.6f+.006f*(y-470)*(y-470);
+            if (x<1016) return false;
+            if (x<1025 && y>446 && p.r>81) return false;
+            if (x<1076 && y<457 && p.r+p.g>2*p.b+80) return false;
+            if (y>=456 && y<479)
+                return y<467+.048f*(x-1043)*(x-1043) && y<456+.061f*(x-1066)*(x-1066)
+                       && y<465+.052f*(x-1096)*(x-1096);
+            if (y>=479 && x<1131-.018f*(y-479)*(y-479)) return false;
+        }
+        break;
+    }
+    case 75: // Flowering branches against the sky and the rooftops.
+        if (x>608 && y>263 && y<456) {
+            if (y<385) return p.b>178 && p.r>140;
+            if (y<415 && x>616 && y<399+.15f*(x-616)) return p.b>p.r-3 && p.b>67;
+            if (x>676 && y<426) return p.b>p.r-11;
+            if (x>704 && y>429) return p.r<p.b+16;
+        }
         break;
     default: break;
     }
@@ -454,6 +495,110 @@ inline bool glass(int scene, float x, float y) {
     case 66: { // Moonlit mountain barn. Main picture window and upper gallery.
         if (x>1100) return X(1164,1220) && Y(137-.10f*(x-1164),204-.08f*(x-1164));
         return X(378,750.5f) && Y(179+.133f*(x-378),541-.014f*(x-378));
+    }
+    case 69: { // Alpine kitchen. Leave out the island, tap and pendant.
+        if (!X(1024.5f,1648.5f) || !Y(148.5f-.074f*(x-1024),568+.062f*(x-1365))) return false;
+        if (y<187 && X(1105,1111)) return false;
+        if (x<1148 && x<1141+.326f*(y-196) &&
+            Y(162+.296f*(x-1024),std::min(218.f,196+.224f*(x-1024)))) return false;
+        if (x<1365.5f && y>=449+.031f*(x-1050)) return false;
+        if (x<1104 && y>340 && y<461) {
+            if (y<389) return !Y(0,390) || sq(x-1035)+sq(y-389)<sq(31) ||
+                              sq(x-1035)+sq(y-389)>sq(41.5f);
+            if (X(y>435?1057:1066,y>438?1078:1075.5f) || (x>1089 && x<1094 && y>429)) return false;
+        }
+        return true;
+    }
+    case 70: { // Copper bath, stepped right edge around the filler.
+        if (!X(270,1205.5f) || !Y(32+.120f*(x-270),591-.053f*(x-270))) return false;
+        if (x>1156 && y>337) {
+            if (x>1184 && Y(338.5f,350)) return false;
+            if (x<1185 && y<375) {
+                float r=sq(x-1186)+sq(std::min(y,365.f)-365);
+                if (r<sq(27) && r>sq(16)) return false;
+            }
+        }
+        if (y<455) return true;
+        if (x>1000) return y<455.5f+.00094f*sq(x-1142);
+        if (x>460) return y<510.4f-.000295f*sq(x-688);
+        if (y<502) return y<487.8f+.0028f*sq(x-409) || x<365;
+        return x<365 || (y>515 && x<394+.25f*(y-515));
+    }
+    case 71: // Pacific headlands.
+        return X(27,960) && Y(180+.0287f*(x-27),516.5f-.027f*(x-27));
+    case 72: { // Travertine bath. The vanity and the bronze floor tap cross the glass.
+        if (!X(232,1386) || !Y(112,632) || (x>1309 && y>463.5f)) return false;
+        if (x<257 && y>576) return false;
+        if (y>493 && x<466) {
+            if (y>558 && X(289,340.5f)) return false;
+            if (X(322,337) && y>=542) return false;
+            if (y<546 && X(321,465)) {
+                float d=sq(x-std::clamp(x,370.f,417.f))+sq(y-543);
+                if (d<sq(48.5f) && d>sq(31.5f)) return false;
+            }
+        }
+        if (y<568 || x<360 || x>1239) return true;
+        if (x<520) return y<569+.00056f*sq(x-489)+.0038f*sq(std::max(0.f,434-x));
+        if (x<780) return y<569.5f+.061f*(x-520);
+        if (x<1100) return y<585+.032f*(x-780);
+        return y<595+.0011f*sq(x-1084);
+    }
+    case 73: { // Kyoto kitchen: garden, cedar mullion and iron teapot.
+        if (X(152.5f,226) && Y(163.5f,505)) {
+            float d=sq(x-231)+sq((y-484)*1.41f);
+            return d>sq(60) || d<sq(50);
+        }
+        return X(312.5f,1048) && Y(150.5f,545.5f) && (y<504 || x>679);
+    }
+    case 74: // The hinoki bath’s filling spout.
+        return X(430.5f,1246-.006f*(y-88)) && Y(87,431) && (x<1208 || y<424-.55f*(x-1208));
+    case 67: { // Lake Como kitchen. Foreshortened arch, linen blind and marble island.
+        if (!X(925.7f,1593) || !Y(88.5f-.093f*(x-1085),569+.032f*(x-1226))) return false;
+        if (x<1226 && y>(x<1024 ? 496 : 497.6f+.035f*(x-1125))) return false;
+        if (x>=1226 && y>500 && sq((x-1225)/11)+sq((y-513)/13)<1) return false;
+        if (x<1276) return y>=309 || sq((x-1275)/349.5f)+sq((y-309)/263)<1;
+        return y>=287 || sq((x-1282)/312.8f)+sq((y-287)/240)<1;
+    }
+    case 68: { // Marble bath. The two sides of the arch have different spring lines.
+        if (!X(475.8f,1273.7f) || y>469.4f) return false;
+        if (x<875) return y>=310 || sq((x-836)/360.5f)+sq((y-310)/334)<1;
+        return y>=299 || sq((x-925.5f)/348.5f)+sq((y-299)/324.5f)<1;
+    }
+    case 75: { // Paris kitchen. Chair back, transoms and the island.
+        if (X(148.6f+.002f*y,402.35f)) {
+            float u=x-150;
+            if (!Y(46.8f+.13f*u,641.7f-.076f*u) || Y(113.25f+.104f*u,120.75f+.103f*u)) return false;
+            if (y>565 && x<240) {
+                if (y>587) return x>239-.228f*(y-587);
+                return sq((x-202)/(x<202 ? 53 : 37))+sq((y-587)/21)>=1;
+            }
+            return true;
+        }
+        float u=x-523;
+        return X(522.65f+.002f*y,712.2f) && Y(95.2f+.127f*u,545.2f-.072f*u)
+               && !Y(152+.104f*u,159+.102f*u);
+    }
+    case 76: { // Paris bath. Left casement behind the hand shower, then the tub rim and curtain.
+        if (X(771.5f+.004f*sq(std::max(0.f,39-y)),872.25f)) {
+            if (Y(55-.18f*(x-772),68.6f-.176f*(x-772)) || y>515+.015f*(x-772)) return false;
+            if (x>865 && Y(322,347) && sq((x-872)/6)+sq((y-334)/12)<1) return false;
+            if (x<804 && y>395) {
+                float d=std::max(0.f,433-y);
+                float hose=790.2f+.11f*(y-433)-sq(d)*(.006f+.00021f*d);
+                if (std::abs(x-hose)<2.9f || (Y(460,470) && x<779)) return false;
+                if (std::abs(x-775.7f+.0033f*sq(y-477))<2.2f) return false;
+            }
+            return true;
+        }
+        if (X(909,1374)) {
+            if (Y(28.5f-.157f*(x-910),43-.15f*(x-910)) || y>564.4f+.09f*(x-1216)) return false;
+            if (x<1097) return y<517.2f+.014f*(x-910)+.00014f*sq(std::max(0.f,x-1010));
+            if (x<1216.5f) return y<554 && sq((x-1097)/119.5f)+sq((y-554)/32)>1;
+            return true;
+        }
+        if (x<1414.4f || y>581.5f+.099f*(x-1415)) return false;
+        float curtain=1455.65f+y*(.192f+y*(-.000085f+.000000884f*y));
+        return x<(y<420 ? curtain : 1589.f-.227f*(y-420));
     }
     default: return false;
     }

@@ -27,9 +27,12 @@ def _look(data):
 
 
 def validate(settings):
-    """Accept only fire controls. Placement, paths and timing belong to the shot."""
-    if not isinstance(settings, dict) or settings.keys() - _LOOK - {'burn'}:
+    """Only relative adjustments belong here. The camera supplies the projection."""
+    if not isinstance(settings, dict) or settings.keys() - _LOOK - {'burn', 'fire_fit'}:
         raise ValueError('Invalid 3D fire settings.')
+    if 'fire_fit' in settings:
+        import fire_fit
+        fire_fit.validate(settings['fire_fit'])
     if settings.get('wood', 'oak') not in FUELS:
         raise ValueError('Choose firewood, embers or an unlit hearth.')
     _look(settings)

@@ -6,6 +6,9 @@ SHAPES = ('silvering', 'ogee', 'chalk', 'holly', 'fir', 'ribbon', 'ribbon_tail',
 
 
 def mesh(shape, size, draft=False):
+    if shape in ('stocking','ribbed_cuff'):
+        import room_keepsakes
+        return room_keepsakes.mesh(shape, size, draft)
     if shape == 'ogee':
         return _rail(*size, draft)
     if shape == 'chalk':
@@ -100,26 +103,12 @@ def _chalk(w, d, h, draft):
 
 
 def _rings(shape, w, d, h, draft):
-    """Loft horizontal sections. The stocking heel shifts the section centre."""
+    """Loft horizontal sections with a separate profile for each ornament."""
     n = 20 if draft else 88
     if shape == 'silvering':
         # Extra rings on either side keep reflections undistorted on the flat.
         n = 60 if draft else 160
         profile = ((1,0),(1,.29),(.998,.345),(.969,.985),(.967,1),(.96,1))
-    elif shape == 'stocking':
-        # Height, left and right silhouette and thickness, in millimetres.
-        seam = ((0,-95,34,.22),(5,-119,68,.52),(22,-136,95,.85),
-                (55,-140,119,.99),(85,-132,122,1),(103,-111,120,.98),
-                (125,-56,117,.93),(141,-36,116,.91),(159,-33,118,.89),
-                (187,-34,119,.91),(297,-39,123,.96),(382,-40,125,.89))
-        for _ in range(1 if draft else 3):
-            seam = (seam[0], *(tuple((3*x+y)*.25 for x,y in zip(s,t))
-                               for a,b in zip(seam,seam[1:]) for s,t in ((a,b),(b,a))), seam[-1])
-        profile = [(r,z/382) for z,left,right,r in seam]
-    elif shape == 'ribbed_cuff':
-        n = 60 if draft else 180
-        profile = ((.79,.02),(.92,0),(.99,.05),(1,.12),(1,.89),(.98,.966),
-                   (.93,1),(.85,.99),(.808,.94),(.789,.83),(.766,.26))
     elif shape == 'tassel':
         n = 40 if draft else 120
         profile = ((.96,.02),(1,.09),(.64,.7),(.47,.896),(.49,.98),(.4,1))
@@ -134,16 +123,7 @@ def _rings(shape, w, d, h, draft):
         for i in range(n):
             a = tau*i/n
             x,y,z1 = .5*r*cos(a), .5*r*sin(a), z
-            if shape == 'stocking':
-                _,left,right,_ = seam[j]
-                x = (left+right + (right-left)*cos(a))/532
-                wave = sin(12*a+27*z)+.6*cos(24*a-33*z)
-                y *= 1+.029*wave
-                x += .004*wave
-            elif shape == 'ribbed_cuff':
-                ripple = .971+.029*cos(30*a+.3*z)
-                x,y = x*ripple,y*ripple
-            elif shape == 'tassel':
+            if shape == 'tassel':
                 ripple = .924+.076*cos(20*a+.9*z)
                 x,y = x*ripple+.027*z,y*ripple
                 z1 += .016*sin(13*a)*(1-z)

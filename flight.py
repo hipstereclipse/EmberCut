@@ -139,7 +139,8 @@ def description(c):
         timing += f"  ·  {data['duration']:g} s"
         if not visits(c):
             timing = 'No visits inside this clip'
-    return MOTIONS[c['prop']][data['motion']] + '  ·  ' + timing
+    path = 'Drawn path' if c.get('motion_path') else MOTIONS[c['prop']][data['motion']]
+    return path + '  ·  ' + timing
 
 
 def _header(c, data, start):
@@ -155,7 +156,21 @@ def _header(c, data, start):
               duration, phase, span, firelight.number(c.get('fade'), 0, 0, span/2),
               firelight.number(c.get('offset'), 0, 0, 1e7), firelight.number(c.get('speed'), 1, .5, 2),
               data['waterline'] if data['reflect'] else -1.)
-    return ' '.join(map(str, values)) + '\n'
+    header = ' '.join(map(str, values)) + '\n'
+    if c.get('keyframes'):
+        if __package__:
+            from . import motion
+        else:
+            import motion
+        header += ''.join(motion.native_keys(c))
+    if c.get('motion_path'):
+        if __package__:
+            from . import motion_path
+        else:
+            import motion_path
+        motion_path.validate(c)
+        header += ''.join(motion_path.native_lines(c))
+    return header
 
 
 def configure(directory, c, index, start, end=math.inf):

@@ -16,10 +16,12 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QDialog, QFileDial
 
 import media_runtime
 import scenery
+import aurora_palette
 import backgrounds
 import style
 import util
 import window_view
+from window_framing import Framing
 
 ROOMS = {'room': 'Winter chamber', 'cabin': 'Alpine cabin'}
 VIEWS = {**window_view.VIEWS, 'custom': 'Your image…'}
@@ -63,7 +65,8 @@ def _custom(path):
 
 
 def _command(room, view, weather, intensity, custom, output, still, *,
-             aurora=0, aurora_strength=DEFAULT_AURORA_STRENGTH):
+             aurora=0, aurora_strength=DEFAULT_AURORA_STRENGTH, aurora_colors=None,
+             view_zoom=1, view_x=0, view_y=0):
     if room not in ROOMS or view not in VIEWS or weather not in WEATHER:
         raise ValueError('Choose a room, view and weather condition from the available options.')
     if type(intensity) is not int or not 0 <= intensity <= 100:
@@ -72,6 +75,11 @@ def _command(room, view, weather, intensity, custom, output, still, *,
         raise ValueError('Choose an available aurora color.')
     if type(aurora_strength) is not int or not 0 <= aurora_strength <= 100:
         raise ValueError('Choose an aurora brightness from 0 to 100.')
+    if aurora_colors is not None and aurora_palette.normalize(aurora_colors) is None:
+        raise ValueError('Choose one to four colors for each aurora curtain.')
+    if (any(type(v) not in (int, float) for v in (view_zoom, view_x, view_y))
+            or not 1 <= view_zoom <= 4 or not -1 <= view_x <= 1 or not -1 <= view_y <= 1):
+        raise ValueError('Choose a zoom from 1× to 4× and offsets from −1 to 1.')
     renderer = util.LIB / 'window' / RENDERER
     if not renderer.is_file() or not os.access(renderer, os.X_OK):
         raise RuntimeError(f'Window renderer unavailable. Check the installation of library/window/{RENDERER}.')
@@ -91,6 +99,11 @@ def _command(room, view, weather, intensity, custom, output, still, *,
     args = [str(renderer), str(foreground), background, weather, str(intensity), str(output)]
     if aurora:
         args.extend(['--aurora', str(aurora), str(aurora_strength)])
+        palette = aurora_palette.native(aurora, aurora_colors)
+        if palette:
+            args.extend(['--palette', aurora_palette.argument(palette)])
+    if view != 'original' and (view_zoom, view_x, view_y) != (1, 0, 0):
+        args.extend(['--framing', f'{view_zoom:.3f}', f'{view_x:.3f}', f'{view_y:.3f}'])
     if still:
         args.append('--still')
     return args
@@ -160,14 +173,16 @@ def _run(args, cancelled, progress):
 
 
 def compose(room, view='original', weather='snow', intensity=54, custom='', *,
-            aurora=0, aurora_strength=DEFAULT_AURORA_STRENGTH,
+            aurora=0, aurora_strength=DEFAULT_AURORA_STRENGTH, aurora_colors=None,
+            view_zoom=1, view_x=0, view_y=0,
             still=False, cancelled=lambda: False, progress=lambda value: None):
     """Produce a preview QImage or an absolute path to a new 16-second video."""
     final = None if still else Path(util.fresh('Window', 'mp4'))
     with tempfile.TemporaryDirectory(prefix='.embercut-window-', dir=None if still else final.parent) as folder:
         output = Path(folder) / ('preview.png' if still else 'loop.mp4')
         args = _command(room, view, weather, intensity, custom, output, still,
-                        aurora=aurora, aurora_strength=aurora_strength)
+                        aurora=aurora, aurora_strength=aurora_strength, aurora_colors=aurora_colors,
+                        view_zoom=view_zoom, view_x=view_x, view_y=view_y)
         _run(args, cancelled, progress)
         if cancelled():
             raise Cancelled()
@@ -220,6 +235,14 @@ class _Preview(QWidget):
         self.setMinimumSize(310, 205)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setAccessibleName('Window preview')
+
+    def aperture_size(self):
+        # The compositor's gate in the 1920 × 1080 plate. Window detail
+        # enlarges the preview only, so account for its crop when dragging.
+        w, h = (880, 752) if self.room == 'cabin' else (600, 690)
+        src = _framing(QSize(1920, 1080), self.room) if self.detail else QSize(1920, 1080)
+        scale = min(self.width() / src.width(), self.height() / src.height())
+        return w * scale, h * scale
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -381,8 +404,16 @@ class WeatherDialog(QDialog):
 
         body, line = style.box(True, gap=11)
         layout.addWidget(body, 1)
+        left, column = style.box()
+        line.addWidget(left, 1)
         self.preview = _Preview()
-        line.addWidget(self.preview, 1)
+        column.addWidget(self.preview, 1)
+        self.framing = Framing()
+        self.framing.load(current)
+        self.framing.attach(self.preview, self.preview.aperture_size, travel=self.travel)
+        self.framing_tip = self.preview.toolTip()
+        self.framing.changed.connect(self.reframe)
+        column.addWidget(self.framing)
         self.panel, stack = style.box(margin=12, gap=8, style='panel')
         self.panel.setFixedWidth(238)
         self.panel.setStyleSheet('QSlider::sub-page:horizontal:disabled{background:#545965;}'
@@ -455,6 +486,11 @@ class WeatherDialog(QDialog):
         self.aurora.currentIndexChanged.connect(lambda _: self.schedule())
         row.addWidget(self.aurora, 1)
         stack.addWidget(colors)
+        from aurora_ui import AuroraBuilder
+        self.aurora_builder = AuroraBuilder(self.aurora, self.aurora.currentIndex(),
+                                            current.get('aurora_colors'), compact=True)
+        self.aurora_builder.changed.connect(self.schedule)
+        stack.addWidget(self.aurora_builder)
         self.aurora_strength, self.aurora_slider = percent(
             'Brightness', 'Aurora brightness', 'aurora_strength', DEFAULT_AURORA_STRENGTH)
         stack.addWidget(style.line())
@@ -581,6 +617,7 @@ class WeatherDialog(QDialog):
                 tile.setToolTip(self.generated.get(key) or VIEWS[key])
             tile.setVisible(visible)
         self.tiles[active].setChecked(True)
+        self.enable_framing()
 
     def set_room(self, key):
         if self.room == key:
@@ -618,6 +655,7 @@ class WeatherDialog(QDialog):
 
     def reset(self):
         self.view, self.weather = DEFAULTS['view'], DEFAULTS['weather']
+        self.framing.load({})
         self.show_gallery()
         self.conditions[self.weather].setChecked(True)
         self.intensity.setValue(DEFAULTS['intensity'])
@@ -629,11 +667,27 @@ class WeatherDialog(QDialog):
         self.preview.detail = self.detail.isChecked()
         self.preview.update()
 
+    def travel(self, zoom):
+        width, height = self.preview.aperture_size()
+        view = self.custom if self.view == 'custom' else self.view
+        return window_view.travel(view, round(width), round(height), zoom)
+
+    def enable_framing(self, busy=False):
+        editable = self.view != 'original'
+        self.framing.setEnabled(editable and not busy)
+        tip = self.framing_tip if editable else 'Choose another outside view to move or resize it.'
+        self.preview.setToolTip('' if busy else tip)
+
     def settings(self):
         settings = dict(view=self.view, weather=self.weather, intensity=self.intensity.value(),
                         custom=self.custom if self.view == 'custom' else '')
         if self.aurora.currentIndex():
             settings.update(aurora=self.aurora.currentIndex(), aurora_strength=self.aurora_strength.value())
+            colors = self.aurora_builder.colors()
+            if colors:
+                settings['aurora_colors'] = colors
+        if self.view != 'original':
+            settings.update(self.framing.settings())
         return settings
 
     def cancel_preview(self):
@@ -652,7 +706,9 @@ class WeatherDialog(QDialog):
         self.aurora_strength.setEnabled(self.aurora.currentIndex() > 0)
         self.aurora_slider.setEnabled(self.aurora.currentIndex() > 0)
         label = Path(self.custom).name if self.view == 'custom' else VIEWS[self.view]
-        if self.view == 'custom' and self.custom in self.generated:
+        if self.view == 'original':
+            label += '   ·   Choose a different view to move or resize it'
+        elif self.view == 'custom' and self.custom in self.generated:
             label = self.generated[self.custom]
         elif self.view == 'custom':
             label += '   ·   Click the image again to replace it'
@@ -668,11 +724,21 @@ class WeatherDialog(QDialog):
             self.timer.start(0 if now else 100)
 
     def preview_key(self):
-        return self.room, tuple(self.settings().items())
+        # A built aurora palette is a nested dict. Compare its exact contents.
+        return self.room, repr(tuple(self.settings().items()))
+
+    def reframe(self):
+        # Keep one frame in flight throughout a drag. The callback picks up
+        # the latest position without restarting FFmpeg on every mouse move.
+        if not self.preview_job and not self.timer.isActive():
+            self.schedule(now=True)
 
     def render_preview(self):
         ticket, room, settings = self.ticket, self.room, self.settings()
         key = self.preview_key()
+        base = dict(self.clip, room=room, track='V1', hidden=False, zoom=1, motion='None')
+        base.setdefault('start', 0)
+        base.setdefault('duration', 1)
 
         def done(image):
             if self.closed or self.ticket != ticket:
@@ -684,12 +750,20 @@ class WeatherDialog(QDialog):
                 if len(self.stills) >= 3:
                     del self.stills[next(iter(self.stills))]
                 self.stills[key] = image
-            self.note('Preview only. Apply to keep this view.')
+            if key != self.preview_key():
+                self.render_preview()
+            elif self.view != 'original':
+                self.note('Drag the preview to move the view. Scroll to zoom. Apply to keep changes.')
+            else:
+                self.note('Preview only. Apply to keep this view.')
 
         def failed(error):
             if self.closed or self.ticket != ticket:
                 return
             self.preview_job = None
+            if key != self.preview_key():
+                self.render_preview()
+                return
             self.apply.setEnabled(False)
             self.note(error, True)
 
@@ -698,9 +772,11 @@ class WeatherDialog(QDialog):
             return
         def render(job):
             image = compose(room, **settings, still=True, cancelled=lambda: job.cancel)
-            if self.foreground and not job.cancel:
+            if not job.cancel:
                 from scene_overlay import paint_layers
-                image = paint_layers(image, self.foreground, self.seconds, self.wind, dict(room=room))
+                if base.get('mirror'):
+                    image = image.mirrored(True, False)
+                image = paint_layers(image, [base, *self.foreground], self.seconds, self.wind, base)
             return image
 
         self.preview_job = style.Job(render).start(done, failed)
@@ -708,6 +784,7 @@ class WeatherDialog(QDialog):
     def busy(self, on):
         for control in (self.tabs, self.panel, self.collection, self.gallery, self.restore, self.apply):
             control.setEnabled(not on)
+        self.enable_framing(busy=on)
         self.progress.setVisible(on)
         self.revise.setVisible(on)
         self.revise.setEnabled(on)

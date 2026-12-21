@@ -149,6 +149,9 @@ def register(api):
                 patch.object(QFileDialog, 'getSaveFileName', return_value=(output, '')), \
                 patch('engine.render') as render:
             w.export()
+            # Export renders in the background; editing stays available meanwhile.
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
+            self.app.processEvents()
             render.assert_called_once()
         log = path.with_suffix('.jsonl').read_text(encoding='utf-8')
         self.assertEqual([json.loads(line) for line in log.splitlines()], [

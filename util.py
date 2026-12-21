@@ -73,7 +73,6 @@ def loadproject(path):
 
 def validate_project(p):
     """Validate and normalize an in-memory project before it reaches the editor."""
-    import behavior
     if any(type(p.get(key)) is not int for key in ('width','height','fps')):
         raise ValueError('Invalid video settings.')
     if not isinstance(p.get('title'),str) or not isinstance(p.get('mix'),dict):
@@ -96,6 +95,24 @@ def validate_project(p):
         if c.get('layer') and (c['track']!='T1' or c['layer'] not in ('prop','text','image')):
             raise ValueError('Invalid scene layer.')
         if (c['track']!='T1' or c.get('layer')) and not Path(c.get('path','')).is_absolute():raise ValueError('A local media file is required.')
+        if 'foreground_masks' in c or 'foreground_ignore' in c or 'in_front' in c:
+            import occlusion
+            occlusion.validate(c)
+        if 'animal_path' in c:
+            import animal_routes
+            animal_routes.validate(c)
+        if 'motion_path' in c:
+            import motion_path
+            motion_path.validate(c)
+        if 'outside_scene' in c and not isinstance(c['outside_scene'],str):
+            raise ValueError('Invalid outside layer.')
+        if 'window_panes' in c:
+            panes=c['window_panes']
+            if (not c['track'].startswith('V') or not isinstance(panes,list) or len(panes)>64
+                    or any(not isinstance(r,list) or len(r)!=4 or
+                           any(type(v) not in (int,float) or not 0<=v<=1 for v in r) or
+                           min(r[2:])<=0 or r[0]+r[2]>1.000001 or r[1]+r[3]>1.000001 for r in panes)):
+                raise ValueError('Invalid window mask.')
         if 'room3d' in c:
             import room_data
             if c['track'] not in ('V1','V2'):
@@ -120,10 +137,16 @@ def validate_project(p):
         if 'room_fires' in c:
             import room_fire
             room_fire.validate(c)
+        if 'fire_fit' in c:
+            import behavior, fire_fit
+            if c.get('layer') != 'prop' or c.get('prop') not in behavior.HEARTHS:
+                raise ValueError('Only fireplaces can have a fire outline.')
+            fire_fit.validate(c['fire_fit'])
         if 'eq' in c:equalizer.apply(c,c['eq'])
         for song in c.get('playlist') or []:
             if isinstance(song,dict) and 'eq' in song:equalizer.apply(song,song['eq'])
         if c.get('burn'):
+            import behavior
             burn=c['burn']
             if (c.get('prop') not in behavior.HEARTHS or c.get('layer')!='prop'
                     or not isinstance(burn,dict) or burn.get('wood') not in behavior.FIREWOOD
@@ -133,6 +156,10 @@ def validate_project(p):
                 raise ValueError('Fire schedule exceeds 12 hours.')
             for key in ('ignite','blaze','collapse','coals','cool'):
                 burn[key]=float(burn[key])
+    import scenery
+    scenery.refresh_fits(p["clips"])
+    import motion
+    motion.validate(p)
     return p
 TRACKS=['T1','V2','V1','A1','A2','A3','A4','A5']
 def mixed(p):

@@ -58,46 +58,170 @@ V boards(V tint,int mat,float x,float y,float pixel,bool motion) {
     return tint*(dye*(1-.67f*seam));
 }
 
-V rug(V tint,const Frame& frame,V pos,float pixel,bool motion) {
+// room_view.prototype encodes the two sRGB dyes as whole and fractional
+// channels. The material fraction selects the pattern and the pile.
+struct RugEdge {
+    float x,y,dx,dy,inverse;
+    bool fringe;
+    float distance2(float u,float v) const {
+        float a=u-x,b=v-y,t=unit((a*dx+b*dy)*inverse);
+        a-=t*dx; b-=t*dy;
+        return a*a+b*b;
+    }
+};
+using RugCuts = std::vector<std::vector<RugEdge>>;
+
+// Use the original lozenge coordinates for Berber, physical metres for repeats.
+void addCut(const Triangle& tri,const Frame& frame,std::vector<RugEdge>& cuts) {
+    int code=int((tri.material-47)*128);
+    bool berber=((code>>2)&7)==0;
+    auto local=[&](V p) {
+        p=p-frame.origin;
+        return V{(p.x*frame.c+p.y*frame.s)*(berber?frame.inverse.x:1.f),
+                 (p.y*frame.c-p.x*frame.s)*(berber?frame.inverse.y:1.f),0};
+    };
+    V a=local(tri.vertex[0]),d=local(tri.vertex[1])-a;
+    cuts.push_back({a.x,a.y,d.x,d.y,1.f/std::max(1.e-16f,d.dot(d)),
+                    (code&1) && std::abs(d.y)>=std::abs(d.x)});
+}
+
+V rug(V dyes,int style,const Frame& frame,V pos,float pixel,bool motion,
+      const PrintImage* levels,const std::vector<RugEdge>& cuts,V& normal,bool finish=true) {
+    const int pattern=style&7,fibre=style>>3;
+    V tint{std::floor(dyes.x),std::floor(dyes.y),std::floor(dyes.z)};
+    V trim=(dyes-tint)*256;
     V p=pos-frame.origin;
-    float x=(p.x*frame.c+p.y*frame.s)*frame.inverse.x;
-    float y=(p.y*frame.c-p.x*frame.s)*frame.inverse.y;
-    pixel*=.5f*(frame.inverse.x+frame.inverse.y);
-    float fibre=motion?0:noise(x*251,y*251)/(1+pixel*155);
-    float tuft=motion?0:.014f*noise(x*96,y*96)/(1+pixel*88);
-    float nap=.86f+.087f*noise(x*7,y*28)+.14f*fibre;
-    x=std::abs(x+tuft);
-    y=std::abs(y-tuft);
+    float u=p.x*frame.c+p.y*frame.s;
+    float v=p.y*frame.c-p.x*frame.s;
+    float knots=motion?0:noise(u*96,v*96)/(1+pixel*88);
+    float yarn=motion?0:noise(u*251,v*251)/(1+pixel*155);
+    float nap=.86f+.087f*noise(u*7,v*28)+.14f*yarn;
+    if(fibre==1) { // flatweave
+        float thread=std::sin(1970*u)*std::sin(1740*v)/(1+680*pixel);
+        nap=.94f+.1f*noise(u*5,v*74)+.13f*thread;
+    } else if(fibre==2) { // silk
+        nap=.81f+.17f*noise(u*24,v*3)+.08f*yarn;
+    } else if(fibre==3) { // looped pile
+        nap=.92f+.53f*knots+.18f*yarn+.12f*noise(u*17,v*17);
+    }
+    const float originalU=u,originalV=v,spacing=pixel;
+    const float signedU=u+.014f*knots,signedV=v-.014f*knots;
+    u=std::abs(signedU);
+    v=std::abs(signedV);
+    float x=u*frame.inverse.x, y=v*frame.inverse.y;
     constexpr V cream{235,225,206},umber{99,62,43},clay{179,96,64};
     V dye=tint;
     auto band=[&](float field,float centre,float width,V pigment) {
         dye=mix(dye,pigment,stripe(std::abs(field-centre),width,pixel));
     };
-    float edge=std::min(1.375f-x,.98f-y);
-    if(edge<.16f+pixel) {
-        band(edge,.022f,.018f,tint*.72f);
-        band(edge,.062f,.027f,cream);
-        band(edge,.110f,.014f,umber);
-        band(edge,.148f,.010f,umber);
+    // The original three lozenges fit the whole field. New repeats stay at
+    // a constant physical pitch even on a long runner or narrow bedside mat.
+    float edge=std::min(1.375f/frame.inverse.x-u,.98f/frame.inverse.y-v);
+    if(pattern==0) {
+        pixel*=.5f*(frame.inverse.x+frame.inverse.y);
+        edge=std::min(1.375f-x,.98f-y);
     }
-    float dx=std::min(x,std::abs(x-.728f));
-    float diamond=dx*.866f+y*.5f;
-    if(diamond<.333f+pixel) {
-        band(diamond,.315f,.026f,cream);
-        band(diamond,.258f,.015f,umber);
-        band(diamond,.102f,.024f,clay);
-        if(std::abs(diamond-.189f)<.007f+pixel) {
-            float stitch=unit(.5f+(std::sin(dx*146.f)-.06f)/(146.f*pixel));
-            band(diamond,.189f,.013f,mix(dye,cream,stitch));
+    bool fringe=false,vertical=false;
+    if(!cuts.empty()) {
+        float a=pattern?signedU:signedU*frame.inverse.x;
+        float b=pattern?signedV:signedV*frame.inverse.y;
+        float nearest=1.e8f;
+        for(const auto& segment:cuts) {
+            float d=segment.distance2(a,b);
+            if(d<nearest) {
+                nearest=d;
+                fringe=segment.fringe;
+                vertical=std::abs(segment.dy)>=std::abs(segment.dx);
+            }
         }
-        dye=mix(dye,umber,unit(.5f+(.052f-dx-y)/pixel));
+        edge=std::sqrt(nearest);
+        if(fringe) edge-=.037f;
     }
-    if(x<1.13f && std::abs(y-.741f)<.034f+pixel) {
-        int dot=int(x/.12f+.5f);
-        float d=std::abs(x-dot*.12f)+std::abs(y-.741f);
-        dye=mix(dye,dot&1?clay:cream,unit(.5f+(.033f-d)/pixel));
+    // Bindings follow the rolled mesh in model coordinates, but each wrap
+    // and tuft is measured in metres, even on a stretched runner.
+    float dx=1.375f-std::abs(originalU*frame.inverse.x), dy=.98f-std::abs(originalV*frame.inverse.y);
+    float hem=std::min(dx,dy), width=spacing*(dx<dy ? frame.inverse.x : frame.inverse.y);
+    if(cuts.empty()) vertical=dx<dy;
+    else { hem=edge; width=pixel; }
+    float relief=1/(1+spacing*spacing*290000);
+    float du=0,dv=0;
+    if(finish && !motion && spacing<.014f) {
+        float thread=noise(613*originalU+67*originalV,453*originalV-89*originalU);
+        float tuft=noise(originalU*209+yarn,originalV*139);
+        float loft=fibre==2?.42f:fibre==1?.62f:fibre==3?1.24f:1.f;
+        float weave=std::sin(1550*originalU+3*knots)*std::sin(1730*originalV+2*yarn);
+        nap+=loft*((.47f*thread+.12f*weave)*relief+.26f*tuft/(1+spacing*130));
+        du=loft*relief*(.52f*thread+.18f*knots);
+        dv=loft*relief*(.40f*yarn+.28f*tuft);
     }
-    return mix(dye,cream,.10f)*nap;
+    if(finish && hem>=0 && hem<.024f+width) {
+        float cord=unit(.5f+(.012f-hem)/width);
+        float seam=stripe(std::abs(hem-.0135f),.0034f,width);
+        float along=vertical?originalV:originalU;
+        float turn=1610*(along+.24f*hem+.18f*p.z)+.75f*knots;
+        float wrap=motion?0:relief*std::sin(turn);
+        nap*=1-.32f*seam+cord*(.23f*wrap-.09f);
+        if(vertical) dv+=.46f*cord*wrap;
+        else du+=.46f*cord*wrap;
+    }
+    if(finish && !motion && spacing<.014f)
+        normal=(normal+V{du*frame.c-dv*frame.s,du*frame.s+dv*frame.c,0}).unit();
+    if(levels) {
+        // Texture coordinates match the complete local cloth bounds in Cycles.
+        float sx=frame.inverse.x/(cuts.empty()?2.75f:2.85f), sy=frame.inverse.y/1.96f;
+        float step=pixel*std::max(levels->w*sx,levels->h*sy);
+        V ink=levels->filtered(.5f+originalU*sx,.5f+originalV*sy,step*step);
+        if(fringe && edge<0) return trim*(nap*(.83f+.16f*std::sin(v*493.f+knots)/(1+pixel*100)));
+        return V{ink.x*tint.x,ink.y*tint.y,ink.z*tint.z}*(nap/255.f);
+    }
+    if(pattern!=5 && edge<.16f+pixel) {
+        band(edge,.022f,.018f,tint*.72f);
+        band(edge,.062f,.027f,trim);
+        band(edge,.110f,.014f,pattern==0?umber:trim);
+        band(edge,.148f,.010f,tint*.53f);
+    }
+    if(pattern==0 && (cuts.empty() || edge>.15f)) {
+        float dx=std::min(x,std::abs(x-.728f));
+        float diamond=dx*.866f+y*.5f;
+        if(diamond<.333f+pixel) {
+            band(diamond,.315f,.026f,trim);
+            band(diamond,.258f,.015f,umber);
+            band(diamond,.102f,.024f,clay);
+            if(std::abs(diamond-.189f)<.007f+pixel) {
+                float stitch=unit(.5f+(std::sin(dx*146.f)-.06f)/(146.f*pixel));
+                band(diamond,.189f,.013f,mix(dye,trim,stitch));
+            }
+            dye=mix(dye,umber,unit(.5f+(.052f-dx-y)/pixel));
+        }
+        if(x<1.13f && std::abs(y-.741f)<.034f+pixel) {
+            int dot=int(x/.12f+.5f);
+            float d=std::abs(x-dot*.12f)+std::abs(y-.741f);
+            dye=mix(dye,dot&1?clay:trim,unit(.5f+(.033f-d)/pixel));
+        }
+    } else if(edge>.15f && pattern==1) {
+        float a=std::abs(std::remainder(u,.57f));
+        float b=std::abs(std::remainder(v,.41f));
+        float diamond=a+.285f/.205f*b;
+        dye=mix(dye,tint*.65f,unit(.5f+(.231f-diamond)/pixel));
+        band(diamond,.228f,.039f,trim);
+        band(diamond,.139f,.019f,clay);
+        band(diamond,.068f,.06f,trim);
+        band(b,.0f,.01f,trim);
+    } else if(edge>.15f && pattern==2) {
+        float a=std::abs(std::remainder(u+v,.38f));
+        float b=std::abs(std::remainder(u-v,.38f));
+        band(std::min(a,b),.024f,.012f,trim);
+        dye=mix(dye,trim,unit(.5f+(.06f-a-b)/pixel));
+    } else if(edge>.15f && pattern==3) {
+        float x=std::abs(std::remainder(u,.23f));
+        band(x,0,.037f,trim);
+        band(x,.045f,.007f,trim);
+    }
+    if(fringe && edge<0) {
+        float strand=.83f+.16f*std::sin(v*493.f+knots)/(1+pixel*100);
+        dye=trim*strand;
+    }
+    return mix(dye,cream,fibre==2?.05f:.10f)*nap;
 }
 
 V flagstone(V tint,float x,float y,float pixel,bool motion) {
@@ -126,7 +250,8 @@ V flagstone(V tint,float x,float y,float pixel,bool motion) {
 }
 } // namespace room_surface
 
-V architecturalColor(const Triangle& tri,const Frame* frames,V pos,float pixel,bool motion) {
+V architecturalColor(const Triangle& tri,const Frame* frames,V pos,float pixel,bool motion,
+                     const PrintSet* prints,const room_surface::RugCuts& cuts,V& normal) {
     using namespace room_surface;
     int mat=int(tri.material);
     float x=pos.x,y=pos.y,z=pos.z;
@@ -139,7 +264,11 @@ V architecturalColor(const Triangle& tri,const Frame* frames,V pos,float pixel,b
         return tint*(.965f+vein*.19f-.33f*stripe(std::abs(vein),.023f,.011f+pixel*3));
     }
     if(mat==46) return flagstone(tint,x,y,pixel,motion);
-    if(mat==47 && tri.id>=0) return rug(tint,frames[int(tri.id)],pos,pixel,motion);
+    if(mat==47 && tri.id>=0 && tri.id<cuts.size()) {
+        int id=int(tri.id);
+        auto levels=prints && prints->rugs && id<prints->count ? prints->rugs[id] : nullptr;
+        return rug(tint,int((tri.material-47)*32),frames[id],pos,pixel,motion,levels,cuts[id],normal);
+    }
     if(mat==45 || (mat==48 && !motion)) {
         float cloud=noise(3*x+1.2f*z+y,3*y+3*z-x);
         if(!motion) cloud+=.57f*noise(12*x+9*z,12*y-12*z)+.68f*noise(142*x+69*z,142*y+142*z)/(1+pixel*110);

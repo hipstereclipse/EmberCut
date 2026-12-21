@@ -2,6 +2,7 @@
 #include "frame.hpp"
 #include "glazing.hpp"
 #include "scenes.hpp"
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -22,7 +23,7 @@ struct Composite {
     std::vector<Pixel> room, plate, frame;
     std::vector<scenery::Glazing> surface;
     Aperture box{};
-    int w=0, stride=0, origin=0;
+    int w=0, stride=0, rows=0, origin=0;
     float strength=0, atmosphere=0;
 
     Composite(const Pixel* src, int width, int height, int scene, int seed)
@@ -36,6 +37,7 @@ struct Composite {
         room.assign(src,src+w*h);
         plate.assign(photo,photo+ew*eh);
         stride=ew;
+        rows=eh;
         int top=(eh-box.height)/2;
         // A panoramic row of windows can otherwise crop out every moving
         // wave. Leave at least a quarter of the opening below the shore.
@@ -55,21 +57,47 @@ struct Composite {
         return true;
     }
 
-    void composite(const Pixel* src, const std::vector<Pixel>& outside) {
+    Pixel sample(const Pixel* outside, float x, float y) const {
+        using namespace scenery::air;
+        x=std::clamp(x,0.f,float(stride-1));
+        y=std::clamp(y,0.f,float(rows-1));
+        int i=int(x), j=int(y), next=std::min(i+1,stride-1);
+        const Pixel* a=outside+j*stride;
+        const Pixel* b=outside+std::min(j+1,rows-1)*stride;
+        auto channel=[&](uint8_t Pixel::*c) {
+            return byte(mix(mix(a[i].*c,a[next].*c,x-i),mix(b[i].*c,b[next].*c,x-i),y-j));
+        };
+        return {channel(&Pixel::r),channel(&Pixel::g),channel(&Pixel::b),channel(&Pixel::a)};
+    }
+
+    void composite(const Pixel* src, const std::vector<Pixel>& outside,
+                   float zoom=1, float panX=0, float panY=0) {
+        // Move the sampling rectangle over the completed animation, preserving
+        // the original shore-aware crop at neutral and the glass at every zoom.
+        const bool neutral=zoom==1 && !panX && !panY;
+        float step=1/zoom;
+        auto start=[&](int full, int window, int initial, float pan) {
+            float middle=initial+.5f*window*(1-step);
+            float edge=pan>0 ? 0.f : full-window*step;
+            return scenery::air::mix(middle,edge,std::abs(pan))+.5f*(step-1);
+        };
+        float left=start(stride,box.width,origin%stride,panX);
+        float top=start(rows,box.height,origin/stride,panY);
         const auto& mask=renderer.glassMask();
         for (int y=0; y<box.height; ++y) for (int x=0; x<box.width; ++x) {
             int i=(box.top+y)*w+box.left+x;
             if (!mask[i]) continue;
-            auto b=outside[origin+y*stride+x];
+            auto b=neutral ? outside[origin+y*stride+x]
+                           : sample(outside.data(),left+x*step,top+y*step);
             room[i]=surface[y*box.width+x].blend(src[i],b);
         }
     }
 
-    const Pixel* background(const Pixel* src, double t) {
+    const Pixel* background(const Pixel* src, double t, float zoom, float x, float y) {
         if (room.empty()) return src;
         if (exterior) {
             exterior->render(plate.data(),frame.data(),t,strength,atmosphere,0,0,0.f);
-            composite(src,frame);
+            composite(src,frame,zoom,x,y);
         }
         return room.data();
     }
@@ -100,16 +128,29 @@ void scene_destroy(Composite *motion) { delete motion; }
 
 int scene_frame(Composite *motion, const Pixel *src, Pixel *dst, double t,
                 float strength, float atmosphere, int mode, int weather, float intensity,
-                int aurora, float brightness) {
+                int aurora, float brightness, float zoom, float x, float y,
+                int finish, int tint, int style, float steam, float reflection, double cooling,
+                const float* colors) {
     if (!motion || !src || !dst || !std::isfinite(t) || !std::isfinite(strength)
-        || !std::isfinite(atmosphere) || !std::isfinite(intensity) || !std::isfinite(brightness)) return 0;
+        || !std::isfinite(atmosphere) || !std::isfinite(intensity) || !std::isfinite(brightness)
+        || !std::isfinite(cooling) || !std::isfinite(steam) || !std::isfinite(reflection)
+        || !(zoom>=1 && zoom<=4 && std::abs(x)<=1 && std::abs(y)<=1)) return 0;
     try {
+        // Only steam cools on the unwrapped clock. A bath's strength
+        // controls the water, independently of its vapor layer.
+        if (cooling>0) {
+            float heat=firelight::smooth(4*(1-t/cooling));
+            if (motion->renderer.kitchen()) strength*=heat;
+            else steam*=heat;
+        }
         t = std::fmod(t, 16.);
         if (t<0) t+=16.;
-        motion->renderer.render(motion->background(src,t), dst, t, std::clamp(strength, 0.f, 1.f),
+        motion->renderer.render(motion->background(src,t,zoom,x,y), dst, t, std::clamp(strength, 0.f, motion->renderer.kitchen()?1.5f:1.f),
                        std::clamp(atmosphere, 0.f, 1.f), std::clamp(mode, 0, 2),
                        std::clamp(weather, 0, 5), std::clamp(intensity, 0.f, 1.f),
-                       std::clamp(aurora, 0, 3), std::clamp(brightness, 0.f, 1.f));
+                       std::clamp(aurora, 0, colors ? 255 : 3), std::clamp(brightness, 0.f, 1.f),
+                       {std::clamp(finish,0,3), std::clamp(tint,0,3), std::clamp(style,0,2),
+                        std::clamp(steam,0.f,1.5f), std::clamp(reflection,0.f,1.f)}, colors);
         return 1;
     } catch (...) {
         return 0;
@@ -124,7 +165,14 @@ struct Filter {
     std::string params;
     int scene = 0, seed = 0, mode = 0, weather = 0, slot = -1, aurora = 0;
     float strength = 0, atmosphere = 0, intensity = 0, brightness = 0;
-    double offset = 0, speed = 1;
+    float zoom = 1, panX = 0, panY = 0;
+    scenery::estate::Bath bath{};
+    double offset = 0, speed = 1, cooling = 0;
+    double cueStart = 0, cueLength = 0;
+    std::array<float, northern::Palette::values> palette{};
+    bool built = false;
+    int initialWeather = 0, finalWeather = 0;
+    float initialLevel = 0, finalLevel = 0, variation = 0;
     bool ready = false;
 
     Filter(unsigned width, unsigned height) : w(width), h(height) {}
@@ -141,6 +189,37 @@ struct Filter {
                 && speed >= .5 && speed <= 2;
         if (!(in >> slot)) slot=-1;
         if (!(in >> aurora >> brightness)) aurora=0;
+        if (!(in >> zoom >> panX >> panY)) { zoom=1; panX=panY=0; }
+        if (!(in >> cueStart >> cueLength >> initialWeather >> initialLevel
+                 >> finalWeather >> finalLevel >> variation)) cueLength=0;
+        if (!(in >> bath.finish >> bath.tint >> bath.style >> bath.steam >> bath.reflection)) bath={};
+        if (!(in >> cooling)) cooling=0;
+        built = true;
+        for (auto& v : palette) built = built && bool(in >> v);
+    }
+
+    void updateWeather(double t) {
+        if (!(cueLength>0)) return;
+        // Use the timeline clock, even while the scenery source loops.
+        double elapsed=t+cueStart;
+        double u=std::clamp(elapsed/cueLength,0.,1.);
+        float mix=static_cast<float>(u*u*(3-2*u));
+        if (initialWeather==finalWeather) {
+            weather=initialWeather;
+            intensity=initialLevel+(finalLevel-initialLevel)*mix;
+        } else if (!initialWeather || (!finalWeather && mix>=1)) {
+            weather=finalWeather;
+            intensity=finalLevel*mix;
+        } else if (!finalWeather) {
+            weather=initialWeather;
+            intensity=initialLevel*(1-mix);
+        } else {
+            // Fade through clear air instead of switching particle types abruptly.
+            weather=mix<.5f ? initialWeather : finalWeather;
+            intensity=mix<.5f ? initialLevel*(1-2*mix) : finalLevel*(2*mix-1);
+        }
+        double gust=.15*std::sin(elapsed*.43+seed)+.08*std::sin(elapsed*1.18+seed*.31);
+        intensity*=static_cast<float>(1+gust*variation);
     }
 
     void prepare(const Pixel* src) {
@@ -197,9 +276,14 @@ void f0r_update(void *ptr, double t, const uint32_t *in, uint32_t *out) {
         try { filter.prepare(src); } catch (...) { filter.ready=false; }
         filter.ready = bool(filter.motion);
     }
+    filter.updateWeather(t);
     if (!filter.ready || !scene_frame(filter.motion.get(), src, dst, filter.offset + t * filter.speed,
                                      filter.strength, filter.atmosphere, filter.mode,
-                                     filter.weather, filter.intensity, filter.aurora, filter.brightness)) {
+                                     filter.weather, filter.intensity, filter.aurora, filter.brightness,
+                                     filter.zoom, filter.panX, filter.panY,
+                                     filter.bath.finish, filter.bath.tint, filter.bath.style,
+                                     filter.bath.steam, filter.bath.reflection, filter.cooling,
+                                     filter.built ? filter.palette.data() : nullptr)) {
         std::memcpy(out, in, sizeof(Pixel) * filter.w * filter.h);
     }
 }

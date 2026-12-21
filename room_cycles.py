@@ -20,6 +20,9 @@ import room_data
 import room_life
 import room_coats
 import room_models
+import room_mantels
+import room_rugs
+import room_rug_fibres
 from room_mesh import GENERATORS
 import room_pillows
 import room_throws
@@ -46,22 +49,25 @@ def panel(vertices, surface, parent=None):
 
 
 @lru_cache(maxsize=None)
-def primitive(shape, dims, bevel, taper, surface):
+def primitive(shape, dims, bevel, taper, surface, quick, outline=()):
     """Instances of the same part share their complete, bevelled mesh."""
     w, d, h = dims
     blade = shape == 'leaf_blade'
-    if blade or shape in GENERATORS or shape in ('drape', 'cushion'):
+    if blade or shape in GENERATORS or shape in ('drape', 'cushion', 'rug_cut'):
         mesh = bpy.data.meshes.new(shape)
         smooth = None
-        if blade:
-            vertices, faces, ribs = room_models.leaf_blade(dims)
+        if shape == 'rug_cut':
+            vertices, faces = room_rugs.mesh(outline,dims,soft=True)
+            smooth = [False]*len(faces)
+        elif blade:
+            vertices, faces, ribs = room_models.leaf_blade(dims, draft=quick)
         elif shape in GENERATORS:
             vertices, faces, *flags = GENERATORS[shape](shape, dims)
             if flags:
                 smooth = flags[0]
         else:
             generate = room_models.drape if shape == 'drape' else room_models.cushion
-            vertices, faces = generate(dims)
+            vertices, faces = generate(dims, draft=quick)
         mesh.from_pydata(vertices, [], faces)
         mesh.polygons.foreach_set('use_smooth', [True] * len(faces) if smooth is None else smooth)
         mesh.materials.append(surface)
@@ -75,17 +81,23 @@ def primitive(shape, dims, bevel, taper, surface):
         bmesh.ops.create_cube(bm, size=1)
     elif shape == 'cylinder':
         sides = 10 if max(w, d) < .015 else 24 if max(w, d) < .08 else 48
+        if max(w,d) >= .12:
+            sides = 96 if max(w,d) >= .28 else 64
         bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=sides,
                               radius1=.5, radius2=.5 * taper, depth=1)
     else:
         high = surface.name.startswith('globe')
-        bmesh.ops.create_uvsphere(bm, u_segments=96 if high else 32,
-                                  v_segments=64 if high else 20, radius=.5)
+        # Silhouettes of near objects need more samples than little studs.
+        segments = 96 if high else 64 if max(dims) >= .15 else 48 if max(dims) >= .055 else 24
+        bmesh.ops.create_uvsphere(bm, u_segments=segments,
+                                  v_segments=64 if high else segments//2, radius=.5)
     bmesh.ops.scale(bm, vec=Vector((w, d, h)), verts=list(bm.verts))
     bm.normal_update()
-    if bevel > 1e-5:
+    if bevel > (.001 if quick else 1e-5):
         edges = [e for e in bm.edges if shape == 'box' or e.calc_face_angle() > 1.]
         segments = 6 if bevel > .01 else 3 if bevel > .001 else 1
+        if quick:
+            segments = min(segments, 2)
         bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=segments,
                         profile=.5, clamp_overlap=True, affect='EDGES')
     bm.normal_update()
@@ -194,11 +206,11 @@ def add_throw(kind, options, parent, collection=None, source=None):
     blanket.modifiers.new('Wool thickness', 'SOLIDIFY').thickness = .004
 
 
-def model_parts(kind, color, power, shelves, stocked, spin, empty, rows, seed, finish, decor,
+def model_parts(kind, color, power, shelves, stocked, spin, empty, rows, seed, finish, decor, quick,
                 parent=None, collection=None):
     options = dict(decor)
     if kind == 'pillow':
-        vertices, faces, slots = room_pillows.mesh(*options['cut'])
+        vertices, faces, slots = room_pillows.mesh(*options['cut'], draft=quick)
         cloth = bpy.data.meshes.new('Pillow')
         cloth.from_pydata(vertices, [], faces)
         for tint in room_pillows.palette(color,options['trim'])[:max(slots)+1]:
@@ -217,16 +229,30 @@ def model_parts(kind, color, power, shelves, stocked, spin, empty, rows, seed, f
             continue
         if family == 'fabric' and (shape in ('cushion', 'drape') or max(size) > .55):
             family = 'weave'
+        veneer = family if family in room_mantels.shelves.WOODS else ''
+        if veneer:
+            family = 'wood'
         axis = size.index(max(size)) if family == 'wood' else 0
+        if kind=='fireplace' and family=='wood':
+            axis = room_mantels.grain_axis(size)
         if family == 'paper' and shape != 'shelf_pages':
             axis = 2
         intensity = power if family in ('flame', 'shade') else 1.
-        if family == 'wood' and finish != 'original':
+        if family=='flame' and shape=='mantel_coal':
+            surface = material('ember',paint,power=intensity)
+        elif family == 'shade' and shape in ('fairy_light', 'lantern_glow'):
+            surface = material(shape, paint, power=intensity)
+        elif family == 'rug':
+            surface = material(family, paint, rug=decor)
+        elif family == 'wood' and finish != 'original' and not veneer:
             surface = material(family, WOODS[finish], axis, finish=finish)
         else:
-            surface = material(family, paint, axis, intensity)
-        mesh = primitive(shape, tuple(size), bevel, taper, surface)
+            scan = room_mantels.scan(options.get('hearth_style'),veneer or family) if kind=='fireplace' else ''
+            surface = material(family, paint, axis, intensity, scan=scan)
+        mesh = primitive(shape, tuple(size), bevel, taper, surface, quick, options.get('rug_outline',()))
         part = link(shape, mesh, parent, loc, collection)
+        if family == 'rug' and not quick:
+            room_rug_fibres.add(size, options, surface, link, parent, loc, collection)
         part.rotation_euler = Euler(tuple(map(radians, rotation)))
         if family in ('flame', 'shade'):
             part.visible_shadow = False
@@ -240,7 +266,7 @@ def prototype(*options):
     return collection
 
 
-def furniture(item, room, actors):
+def furniture(item, room, actors, quick):
     kind, power = item['kind'], item['power']
     group = link(kind, None, location=(item['x'], item['y'], item['z']))
     group.rotation_euler.z = radians(item['angle'])
@@ -257,11 +283,15 @@ def furniture(item, room, actors):
             add_throw(kind,dict(room_models.decor_options(item)),group,source=(meshes,dims))
     else:
         dims = room_models.local_dimensions(item)
+        decor = room_models.decor_options(item)
+        if kind == 'rug':
+            scale = (item['w']/dims[0],item['d']/dims[1])
+            decor += (('rug_scale',scale),)
         options = (kind, item['color'], power if kind in room_models.LIGHTS else 1.,
                    item.get('shelves', 0), item.get('stocked', True),
                    item.get('spin', 0), tuple(item.get('empty', ())),
                    tuple(item.get('rows', ())), item.get('seed', 0),
-                   item.get('finish', 'original'), room_models.decor_options(item))
+                   item.get('finish', 'original'), decor, quick)
         if item.get('taper') or item.get('lean'):
             model_parts(*options, parent=group)
         else:
@@ -271,6 +301,20 @@ def furniture(item, room, actors):
     if kind in room_models.LIGHTS and power and not (kind == 'tree' and item.get('lights') == 'Off'):
         loc, watts, color, radius = room_models.LIGHTS[kind]
         if kind == 'tree':
+            # Trace local pools of light between the needles. Sample across
+            # the whole string and share the fixture's total power.
+            bulbs = [(pos, tint) for shape, pos, _, tint, *_ in
+                     room_models.parts(kind, item['color'], detail=True, decor=decor)
+                     if shape == 'fairy_light']
+            points = bulbs[::max(1, len(bulbs)//26)]
+            for pos, tint in points:
+                glow = bpy.data.lights.new('String light', 'POINT')
+                glow.energy = .75 * watts * power / len(points)
+                glow.color = rgb(tint)
+                glow.shadow_soft_size = .027 * min(group.scale)
+                link('String light',glow,group,pos)
+            if points:
+                watts *= .25
             color = {'Ice blue':'#9ddcff', 'Candlelight':'#ffac54'}.get(item.get('lights'),color)
         light = bpy.data.lights.new(kind, 'POINT')
         light.energy = watts * power
@@ -398,7 +442,7 @@ def wall(room, index, path):
             start = right+.065
 
 
-def build(room):
+def build(room, quick=False):
     scene = bpy.context.scene
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -413,7 +457,7 @@ def build(room):
         room_coats.grass(room,extent,link)
     actors=[]
     for item in room['objects']:
-        furniture(item, room, actors)
+        furniture(item, room, actors, quick)
     scene.world = bpy.data.worlds.new('Landscape')
     outside(scene.world, room)
     if room['sun']:
@@ -497,17 +541,20 @@ def render(source, output, width, height, samples, *extra):
     cycles = scene.cycles
     configure_device(cycles)
     cycles.samples = int(samples)
+    # The short passes keep Cycles lighting, materials and denoising. Spend
+    # less time tessellating upholstery and tracing secondary reflections.
+    quick = cycles.samples <= 4
     cycles.use_denoising = True
-    cycles.use_adaptive_sampling = True
+    cycles.use_adaptive_sampling = not quick
     cycles.adaptive_threshold = .035
-    cycles.max_bounces = 6
-    cycles.diffuse_bounces = 3
-    cycles.glossy_bounces = 3
+    cycles.max_bounces = 4 if quick else 6
+    cycles.diffuse_bounces = 2 if quick else 3
+    cycles.glossy_bounces = 2 if quick else 3
     cycles.sample_clamp_indirect = 5
     cycles.caustics_reflective = False
     cycles.caustics_refractive = False
     scene.render.use_persistent_data = bool(extra)
-    actors=build(room)
+    actors=build(room, quick)
     if extra and extra[0]=='--poses':
         # Keep materials, acceleration structures and the camera alive for
         # the shot. Publish only complete files to the downstream encoder.

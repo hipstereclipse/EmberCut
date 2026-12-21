@@ -16,6 +16,12 @@ MODELS = {
     'openrack': ('Iron & oak rack', 'Storage', 1.32, .38, 2.24, '#ac7141'),
     'fluted': ('Fluted bookcase', 'Storage', 1.32, .38, 2.24, '#eadbbd'),
     'shoji': ('Lattice bookcase', 'Storage', 1.32, .38, 2.24, '#a45d34'),
+    'provencal': ('Provençal arches', 'Storage', 1.32, .38, 2.24, '#b7c8bf'),
+    'bauhaus': ('Modular colour blocks', 'Storage', 1.32, .38, 2.24, '#dbc1a0'),
+    'deco': ('Sunburst vitrine', 'Storage', 1.32, .38, 2.24, '#392524'),
+    'scaffold': ('Foundry pipe rack', 'Storage', 1.32, .38, 2.24, '#97623a'),
+    'artsandcrafts': ('Mission oak case', 'Storage', 1.32, .38, 2.24, '#875029'),
+    'cane': ('Rattan étagère', 'Storage', 1.32, .38, 2.24, '#c88e4f'),
 }
 
 ARRANGEMENTS = {
@@ -69,8 +75,197 @@ def build(m, kind, color, shelves, stocked, empty, rows, seed):
             _contents(m, style, x, z, scale, side, rng)
 
 
+def _framed_case(m, wood, back):
+    """Rebated sides, recessed toe kick and an inset back."""
+    m.box(0,.177,1.132,1.256,.022,2.12,back,'fabric')
+    m.box(0,.009,.038,1.241,.337,.076,wood)
+    for x in (-.621,0,.621):
+        m.box(x,.002,1.128,.042,.344,2.11,wood)
+    m.box(0,0,2.207,1.29,.366,.053,wood)
+
+
+def _provencal(m, wood, rows):
+    """Soft basket arches with a beaded intrados and turned corner columns."""
+    _framed_case(m,wood,'#6a807d')
+    for x in (-.621,0,.621):
+        m.drum(x,-.166,1.035,.048,.048,1.918,wood)
+        for z in (.111,1.951):
+            m.box(x,-.174,z,.072,.031,.069,wood)
+            m.drum(x,-.174,z+.026,.072,.032,.012,_GOLD,'metal')
+        if m.detail:
+            for dx in (-.019,.019):
+                m.drum(x+dx,-.179,1.042,.012,.012,1.803,wood)
+    segments = 40 if m.detail else 20
+    for x in _BAYS:
+        last = (x-.309,-.176,1.965)
+        for i in range(1,segments+1):
+            a = tau*i/(2*segments)
+            point = (x-.309*cos(a),-.176,1.965+.186*sin(a))
+            m.rod(last,point,.027,wood)
+            if m.detail:
+                m.rod((last[0],-.186,last[2]-.009),(point[0],-.186,point[2]-.009),.006,_GOLD,'metal')
+            last = point
+        # Narrow vertical boards fill the spandrels behind the arch.
+        count = 48 if m.detail else 28
+        for i in range(count):
+            t = (i+.5)*2/count-1
+            low = 1.963+.186*(1-t*t)**.5
+            m.box(x+.309*t,-.167,(low+2.2)/2,.618/count,.016,2.2-low,wood,bevel=.0003)
+        m.box(x,-.176,2.16,.051,.026,.064,wood)
+        m.drum(x,-.184,2.16,.029,.029,.012,_GOLD,'metal',rot=(90,0,0))
+    for z in (.071,2.195):
+        m.box(0,0,z,1.303,.364,.029,wood)
+    m.box(0,0,2.223,1.32,.38,.034,wood,bevel=.007)
+    m.box(0,0,.017,1.29,.38,.034,wood)
+    for _,z,thick,_ in rows:
+        m.box(0,0,z-thick/2,1.212,.358,thick,wood)
+        m.box(0,-.183,z-thick*.53,1.202,.012,thick*.68,wood)
+
+
+def _bauhaus(m, wood, rows):
+    """Cantilevered outer boards with alternating returns and colour panels."""
+    for x in (-.505,.505):
+        m.box(x,0,.037,.045,.32,.074,_INK,'metal')
+    m.box(0,0,2.21,1.32,.38,.06,wood,bevel=.006)
+    m.box(0,0,1.13,.042,.372,2.11,wood)
+    colors = ('#345b73','#be572f','#e0c89f','#62756a','#db9e31')
+    for i,z,thick,top in rows:
+        sign = (-1)**i
+        mid = (z+top)/2
+        m.box(0,0,z-thick/2,1.32,.38,thick,wood)
+        m.box(.63*sign,0,mid,.046,.38,top-z,wood)
+        m.box(.318*sign,.174,mid,.595,.029,top-z,colors[i%len(colors)],'paint')
+        m.box(-.632*sign,.167,mid,.026,.029,top-z,_INK,'metal')
+        if m.detail:
+            for end in (-1,1):
+                m.drum(end*.584,-.188,z-thick/2,.006,.006,.004,_GOLD,'metal',rot=(90,0,0))
+
+
+def _deco(m, wood, rows):
+    """Stepped bronze crown and a sunburst picked out on the glass doors."""
+    _framed_case(m,wood,'#364a50')
+    for i in range(3):
+        m.box(0,0,2.19+.02*i,1.32-.032*i,.38-.014*i,.02,wood)
+        m.box(0,0,.012+.023*i,1.26+.029*i,.349+.014*i,.023,wood)
+        m.box(0,-.187+.007*i,2.183+.02*i,1.304-.032*i,.006,.006,_GOLD,'metal')
+    for x in (-.621,0,.621):
+        m.box(x,-.173,1.129,.069,.03,2.122,wood)
+        for dx in (-.023,.023):
+            m.box(x+dx,-.185,1.123,.006,.009,2.096,_GOLD,'metal')
+    for x in _BAYS:
+        if m.detail:
+            m.box(x,-.161,1.136,.568,.003,2.06,'#cfdddd','glass',0.)
+        for z in (.092,2.16):
+            m.box(x,-.175,z,.578,.024,.044,wood)
+        for dx in (-.269,.269):
+            m.box(x+dx,-.17,1.122,.022,.023,2.048,wood)
+        for j in range(-6,7):
+            a = j*tau/26
+            end = (x+.252*sin(a),-.173,2.134-.224*cos(a))
+            m.rod((x,-.173,2.134),end,.008,_GOLD,'metal')
+        m.drum(x,-.176,2.137,.115,.115,.023,_GOLD,'metal',rot=(90,0,0))
+        m.drum(x,-.185,2.137,.086,.086,.009,wood,rot=(90,0,0))
+        handle = x*.205
+        m.box(handle,-.171,1.1,.036,.015,.349,wood)
+        m.drum(handle,-.18,1.1,.019,.019,.295,_GOLD,'metal')
+    for _,z,thick,_ in rows:
+        m.box(0,-.009,z-thick/2,1.224,.36,thick,wood)
+        m.box(0,-.186,z-thick/2,1.205,.006,.005,_GOLD,'metal')
+
+
+def _pipe_rack(m, wood, rows):
+    """Threaded steel uprights, flanges and pipe tees under thick oak boards."""
+    for x in (-.625,.625):
+        for y in (-.153,.153):
+            m.drum(x,y,1.12,.038,.038,2.21,_INK,'metal')
+            for z in (.012,2.228):
+                m.drum(x,y,z,.07,.07,.024,_INK,'metal')
+            for _,z,thick,_ in rows:
+                m.drum(x,y,z-thick-.009,.054,.054,.042,_INK,'metal')
+                if m.detail:
+                    m.drum(x,y,z-thick-.024,.055,.055,.006,_GOLD,'metal')
+        for _,z,thick,_ in rows:
+            m.rod((x,-.153,z-thick-.009),(x,.153,z-thick-.009),.032,_INK,'metal')
+    for x in (-.617,0,.617):
+        m.drum(x,.175,1.13,.023,.023,2.10,_INK,'metal')
+    m.box(0,0,2.202,1.32,.376,.044,wood,bevel=.005)
+    for i,z,thick,top in rows:
+        m.box(0,0,z-thick/2,1.32,.38,thick,wood)
+        if top-z>.15:
+            for x in _BAYS:
+                start,end = (x-.304,.174,z),(x+.304,.174,top)
+                if i%2:
+                    start,end = (end[0],end[1],z),(start[0],start[1],top)
+                m.rod(start,end,.013,_INK,'metal')
+
+
+def _mission(m, wood, rows):
+    """Quarter-sawn oak stiles and pegged through-tenons on the open ends."""
+    for x in (-.628,.628):
+        for y in (-.147,.147):
+            m.box(x,y,1.1,.057,.078,2.2,wood)
+            for z in (.105,2.084):
+                m.box(x,y,z,.063,.082,.115,wood)
+        for j in range(-2,3):
+            m.box(x,j*.046,1.12,.029,.029,2.09,wood)
+    m.box(0,0,1.12,.036,.368,2.132,wood)
+    m.box(0,0,2.21,1.32,.38,.06,wood,bevel=.005)
+    for x in _BAYS:
+        for j in range(-2,3):
+            m.box(x+j*.119,.175,1.12,.085,.025,2.134,wood)
+        for z in (.064,2.131):
+            m.box(x,-.171,z,.583,.025,.091,wood)
+            for dx in (-.049,0,.049):
+                m.box(x+dx,-.183,z,.031,.012,.031,_INK,'metal',rot=(0,45,0))
+    for _,z,thick,_ in rows:
+        m.box(0,0,z-thick/2,1.211,.357,thick,wood)
+        for side in (-1,1):
+            for y in (-.092,.092):
+                m.box(side*.631,y,z-thick/2,.056,.052,thick,'#57351f')
+            if m.detail:
+                m.box(.622*side,-.186,z-thick/2,.027,.007,thick*.6,_INK,'metal',.001)
+
+
+def _cane(m, wood, rows):
+    """Natural cane uprights, bound joints and a woven diamond on each end."""
+    trim = '#795338'
+    for x in (-.627,.627):
+        for y in (-.161,.161):
+            m.drum(x,y,1.12,.052,.052,2.24,wood)
+            for z in (.072,2.19):
+                m.drum(x,y,z,.057,.057,.036,trim,'fabric')
+        for j in range(14):
+            z = .11+.146*j
+            for sign in (-1,1):
+                # Threads cross half-way up each diamond.
+                m.rod((x,sign*.153,z),(x,-sign*.153,z+.146),.009,wood)
+                if m.detail:
+                    m.rod((x+.009,sign*.153,z),(x+.009,-sign*.153,z+.146),.005,trim)
+        m.drum(x,0,1.121,.024,.024,2.12,wood)
+    m.box(0,0,2.204,1.262,.352,.048,wood)
+    m.drum(0,-.164,2.213,.051,.051,1.31,wood,rot=(0,90,0))
+    m.box(0,.172,1.12,.036,.031,2.121,wood)
+    for _,z,thick,_ in rows:
+        m.box(0,0,z-thick/2,1.262,.331,thick,wood)
+        m.drum(0,-.168,z-thick/2,thick,thick,1.263,wood,rot=(0,90,0))
+        for side in (-1,1):
+            m.drum(.627*side,-.161,z-thick/2,.057,.057,thick*1.51,trim,'fabric')
+            if m.detail:
+                for index in (-1,0,1):
+                    m.drum(.627*side,-.161,z-thick/2+index*thick*.4,.058,.058,thick*.17,'#eac690','fabric')
+
+
+_CASES = {'provencal':_provencal, 'bauhaus':_bauhaus, 'deco':_deco,
+          'scaffold':_pipe_rack, 'artsandcrafts':_mission, 'cane':_cane}
+
+
 def _frame(m, kind, wood, levels, scale):
     """Keep the frame clear of both .57 m wide, .3154 m deep usable bays."""
+    if kind in _CASES:
+        rows = [(i,z,.036*(scale if i else 1.),levels[i+1]-.036*scale if i+1<len(levels) else 2.18)
+                for i,z in enumerate(levels)]
+        _CASES[kind](m,wood,rows)
+        return
     posts = (-.621,0,.621)
     rack = kind == 'openrack'
     classical = kind in ('shelf','gothic','fluted')
@@ -169,7 +364,8 @@ def _capital(m, x, wood):
         m.box(x,-.174,z+.051*sign,.072,.031,.01,wood)
         if m.detail:
             m.box(x,-.175,z+.059*sign,.067,.029,.006,_GOLD,'metal')
-            m.drum(x,-.188,z+.023*sign,.015,.015,.004,_GOLD,'metal',rot=(90,0,0))
+            m.items.append(('patera',(x,-.187,z+.023*sign),(.036,.006,.036),
+                            _GOLD,'metal',(0,0,0),0.,1.))
 
 
 def _glazed_doors(m, z, top, scale, wood):
@@ -220,7 +416,8 @@ def _lancets(m, wood):
         m.box(x,-.176,2.152,.041,.028,.041,_GOLD,'metal',rot=(0,45,0))
         if m.detail:
             m.box(x,-.186,2.152,.024,.007,.024,wood,rot=(0,45,0))
-            m.drum(x,-.188,2.152,.014,.014,.004,_GOLD,'metal',rot=(90,0,0))
+            m.items.append(('patera',(x,-.188,2.152),(.022,.004,.022),
+                            _GOLD,'metal',(0,0,0),0.,1.))
     if m.detail:
         for j in range(-14,15):
             m.box(j*.043,-.181,2.195,.021,.017,.024,wood)

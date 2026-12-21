@@ -5,7 +5,10 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 
 import behavior
 import engine
-from object_pick import alpha, geometry
+import fire_fit
+import mantel
+import motion
+from object_pick import alpha, fire_contains, geometry
 from window_pick import source_point, top_picture
 from scenery import HEARTHS, MANTELS
 
@@ -85,17 +88,35 @@ def hearth_target(project, seconds, x, y, layer_index=-1):
                     linked = base['scene_id']
 
     frame = QRectF(0, 0, *engine.dimensions(project))
-    point = QPointF(x*frame.width(), y*frame.height())
+    top = top_picture(project, seconds)
+    framed = (motion.camera_members(clips).get(top, ()) if top >= 0
+              and (clips[top].get('framing') or clips[top].get('keyframes')) else ())
     for i in range(len(clips)-1, -1, -1):
         clip = clips[i]
         if clip.get('prop') not in behavior.HEARTHS or not _visible(clip, seconds):
             continue
         if hit and not hit.get('decoration') and layer_index != i:
             continue
+        view = mantel.view_for(clip, clips, seconds, frame.width(), frame.height())
+        u, v = motion.camera_point(project,clips[top],seconds,x,y) if i in framed else (x,y)
+        if mantel.occluded(view, u, v):
+            continue
+        point = QPointF(u*frame.width(), v*frame.height())
+        if clip.get('fire_fit') and (not hit or layer_index == i):
+            # A moved fire can overlap the room's original lintel or shelf.
+            # Prefer the visible fuel there, but never through a clipped edge.
+            aspect = frame.width()/frame.height()
+            if fire_contains(clip, aspect, u, v):
+                insert = fire_fit.placed(mantel.insert(clip), aspect)
+                mode = _part(insert, seconds, frame, point, layer_index == i and clip['prop'] == 'inset')
+                if mode:
+                    return i, mode
         if linked and clip.get('scene_id') == linked:
             return i, 'mantel'
         if not hit or layer_index == i:
+            if clip.get('fire_fit') and clip['prop'] == 'inset':
+                continue
             mode = _part(clip, seconds, frame, point, layer_index == i)
             if mode:
-                return i, mode
+                return i, 'mantel' if clip.get('fire_fit') else mode
     return _MISS

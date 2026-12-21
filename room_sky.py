@@ -41,6 +41,8 @@ DEFAULTS = {'sky_speed':120.,'sky_azimuth':180.,'sky_elevation':18.,'sky_north':
 RANGES = {'sky_speed':(0,3600),'sky_azimuth':(0,360),'sky_elevation':(-90,90),
           'sky_north':(0,360),'sky_latitude':(-90,90),'sidereal_time':(0,24),
           'star_light':(0,4),'moon_phase':(0,1),'sky_offset':(-24,86400)}
+# Each shot can reframe the background without changing the room lens.
+FRAMING = {'sky_zoom':(.4,4),'sky_x':(-2,2),'sky_y':(-2,2)}
 SIDEREAL_DAY = 86164.0905
 SOLAR_DAY = 86400.
 LUNAR_DAY = 1/(1/SIDEREAL_DAY-1/(27.322*SOLAR_DAY))
@@ -58,26 +60,38 @@ def value(room,key):
     return room.get(key,DEFAULTS[key])
 
 
-def _target(room):
+def framed(camera):
+    return camera.get('sky_zoom',1) != 1 or bool(camera.get('sky_x') or camera.get('sky_y'))
+
+
+def _target(room,dimensions=(16,9)):
     """Aim a little above the centre of the current shot."""
     shot = room['cameras'][room['active']]
-    x,y,z = (shot['t'+k]-shot[k] for k in 'xyz')
+    if framed(shot):
+        from room_view import Projection
+        from room_outside import sky_ray
+        view = Projection(room,'camera',*dimensions)
+        x,y,z = sky_ray(room,view,0,-.2)
+        lift = 0
+    else:
+        x,y,z = (shot['t'+k]-shot[k] for k in 'xyz')
+        lift = min(10,230/shot['lens'])
     az = degrees(atan2(x,y))%360
     el = degrees(atan2(z,hypot(x,y)))
-    return round(az,2),round(min(85,max(4,el+min(10,230/shot['lens']))),2)
+    return round(az,2),round(min(85,max(4,el+lift)),2)
 
 
-def find_stars(room,name):
+def find_stars(room,name,dimensions=(16,9)):
     """Place the selected group on the meridian at this camera's elevation."""
     hours,dec = STAR_VIEWS[name]
-    az,el = _target(room)
+    az,el = _target(room,dimensions)
     # Altitude at upper transit is 90° minus the latitude/declination gap.
     lat = dec-(90-el) if dec>0 else dec+(90-el)
     room.update(sky_latitude=lat,sidereal_time=hours,sky_offset=0.,
                 sky_north=az if dec>0 else (az+180)%360)
 
 
-def select(room,key):
+def select(room,key,dimensions=(16,9)):
     room['sky'] = key
     if key==ORIGINAL:
         return
@@ -85,7 +99,7 @@ def select(room,key):
     for field in ('sky_count','sky_zenith','sky_horizon','sky_offset',
                   *(f'sky_{key}{i}' for key in ('color','distance') for i in range(3))):
         room.pop(field,None)
-    room['sky_azimuth'],room['sky_elevation'] = _target(room)
+    room['sky_azimuth'],room['sky_elevation'] = _target(room,dimensions)
 
 
 def bodies(room):

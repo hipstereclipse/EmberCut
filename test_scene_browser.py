@@ -7,8 +7,9 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import QPoint, QThreadPool, Qt
 from PySide6.QtGui import QImage
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 import scene_ui
 import scenery
@@ -70,6 +71,65 @@ class SceneBrowserTests(unittest.TestCase):
             self.assertTrue(d.preview.delay.isActive())
             self.assertEqual(d.room['clips'][0]['animation']['intensity'], .3)
             self.assertEqual(d.preview.project['clips'][1]['track'], 'T1')
+
+    def test_move_replacement_and_reopen_mirrored_scene(self):
+        d = self.dialog
+        d.select(scenery.BY_KEY['chalet'])
+        self.assertTrue(d.framing.isHidden())
+        d.show()
+        with patch.object(scene_ui.ScenePreview, 'draw_draft'):
+            d.view.setCurrentIndex(d.view.findData('arches'))
+            self.assertTrue(d.framing.isVisible())
+            d.weather.setCurrentText('Rain')
+            d.aurora.setCurrentText('Violet')
+            d.mirror.setChecked(True)
+            d.framing.slider.setValue(200)
+            screen = d.preview.screen
+            start = screen.rect().center()
+            end = start + QPoint(24, 18)
+            QTest.mousePress(screen, Qt.LeftButton, pos=start)
+            QTest.mouseMove(screen, end)
+            self.assertFalse(d.preview.delay.isActive())
+            QTest.mouseRelease(screen, Qt.LeftButton, pos=end)
+            self.assertTrue(d.preview.delay.isActive())
+        saved = d.room['clips'][0]
+        settings = saved['animation']
+        self.assertEqual(settings, d.preview.project['clips'][0]['animation'])
+        self.assertEqual(settings['view_zoom'], 2)
+        self.assertLess(settings['view_x'], 0)
+        self.assertGreater(settings['view_y'], 0)
+        edit = scene_ui.SceneDialog(None, d.spec, clip=saved, layers=d.room['clips'])
+        self.addCleanup(edit.deleteLater)
+        self.addCleanup(edit.reject)
+        self.assertEqual(edit.framing.settings(), d.framing.settings())
+        edit.framing.reset.click()
+        self.assertNotIn('view_zoom', edit.clip['animation'])
+        self.assertEqual(edit.clip['animation']['view'], 'arches')
+        self.assertEqual(edit.weather.currentText(), 'Rain')
+        self.assertEqual(edit.aurora.currentText(), 'Violet')
+        self.assertEqual(saved['animation']['view_zoom'], 2)
+
+    def test_first_drag_makes_room_on_the_fitted_axis(self):
+        d = self.dialog
+        d.select(scenery.BY_KEY['chalet'])
+        d.show()
+        with patch.object(scene_ui.ScenePreview, 'draw_draft'), patch.object(
+                scene_ui.scenery_native, 'view_travel',
+                side_effect=lambda index,view,w,h,zoom:(100, 100*(zoom-1))):
+            d.view.setCurrentIndex(d.view.findData('arches'))
+            screen = d.preview.screen
+            start = screen.rect().center()
+            end = start + QPoint(28, -15)
+            QTest.mousePress(screen, Qt.LeftButton, pos=start)
+            QTest.mouseMove(screen, end)
+            QTest.mouseRelease(screen, Qt.LeftButton, pos=end)
+            self.assertGreater(d.framing.zoom.value(), 100)
+            self.assertGreater(d.framing.x.value(), 0)
+            self.assertLess(d.framing.y.value(), 0)
+            d.framing.reset.click()
+            self.assertEqual(d.framing.settings(), {})
+            d.framing.y.setValue(25)
+            self.assertGreater(d.framing.zoom.value(), 100)
 
     def test_bad_custom_photo_cannot_apply_or_override_new_choice(self):
         d = self.dialog

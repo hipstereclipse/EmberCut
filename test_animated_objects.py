@@ -6,6 +6,7 @@ from hashlib import blake2b
 import os
 from pathlib import Path
 import shutil
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -28,6 +29,66 @@ def sample(key, **changes):
 
 
 class ObjectTests(unittest.TestCase):
+    def test_steam_defaults_and_bounds(self):
+        for n in range(20):
+            prop = f'atelier-kitchen-{n:03d}'
+            old = sample(prop)
+            self.assertTrue(atelier.has_steam(old))
+            self.assertEqual(atelier.steam_settings(old), (1.,0.))
+            self.assertEqual(atelier.steam_settings(dict(old, **atelier.new_drink(prop))), (.35,0.))
+        self.assertFalse(atelier.has_steam(sample('atelier-light-002')))
+        for bad in ([], True, '3', -4, 43201, float('nan'), float('inf'), 10**500):
+            self.assertEqual(atelier.steam_settings(dict(steam_strength=bad, steam_seconds=bad)), (1.,0.))
+
+    @unittest.skipUnless(shutil.which('c++'), 'Native animation needs a C++17 compiler')
+    def test_mug_plume_crosses_the_loop_seam_smoothly(self):
+        import numpy as np
+        mug = sample('atelier-kitchen-010', steam_strength=.35)
+        def alpha(t):
+            image = atelier.poster(mug, t)
+            return np.frombuffer(image.constBits(), np.uint8)[3::4].astype(np.int16)
+        before, seam, after = (alpha(6+frame/24) for frame in (-1, 0, 1))
+        self.assertLess(np.abs(seam-before).sum(), 2*np.abs(after-seam).sum())
+
+    @unittest.skipUnless(shutil.which('c++'), 'Native animation needs a C++17 compiler')
+    def test_steam_fades_once_even_inside_a_cue(self):
+        mug = sample('atelier-kitchen-010', steam_seconds=8, steam_strength=.35,
+                     cues=[dict(start=6.25, duration=4., state='whistle')])
+        continuous = dict(mug, steam_seconds=0)
+        cold = dict(mug, steam_strength=0)
+        self.assertEqual(atelier.poster(mug, 6), atelier.poster(continuous, 6))
+        boosted = atelier.poster(dict(continuous, steam_strength=1.5), 6)
+        self.assertNotEqual(boosted, atelier.poster(dict(continuous, steam_strength=1.), 6))
+        self.assertNotEqual(boosted, atelier.poster(cold, 6))
+        self.assertNotEqual(atelier.poster(mug, 7), atelier.poster(cold, 7))
+        self.assertEqual(atelier.poster(mug, 7),
+                         atelier.poster(dict(continuous, steam_strength=.175), 7))
+        for time in (8, 9, 12, 14):
+            self.assertEqual(atelier.poster(mug, time), atelier.poster(cold, time))
+        self.assertNotEqual(atelier.poster(continuous, 12), atelier.poster(cold, 12))
+        self.assertEqual(atelier.poster(continuous, 12), atelier.poster(continuous, 0))
+
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('c++'), 'Needs FFmpeg and C++17')
+    def test_mug_cooling_survives_save_seek_and_split(self):
+        import numpy as np
+        from test_firelight_engine import frames
+        cup = sample('atelier-kitchen-004', name='Tea', x=.5, y=.6, w=.4, duration=4,
+                     steam_strength=.35, steam_seconds=8, offset=5., speed=1.5)
+        project = dict(util.baseproject(), width=320, height=180, fps=12, clips=[cup])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'tea.ember'
+            util.savejson(path, project)
+            saved = util.loadproject(path)
+        self.assertEqual(saved, project)
+        split = dict(project, clips=[dict(cup, duration=1.5),
+                                     dict(cup, start=1.5, duration=2.5, offset=7.25)])
+        for preview in (True, False):
+            movie = frames(saved, 0, 36, preview)
+            self.assertGreater(movie[2].sum(), movie[24].sum())
+            np.testing.assert_array_equal(movie[24], movie[35])
+            np.testing.assert_array_equal(frames(split, 0, 36, preview), movie)
+            np.testing.assert_array_equal(frames(split, 1.5, 12, preview), movie[18:30])
+
     def test_complete_collection(self):
         catalog = props.catalog()
         items = [p for p in catalog if p['id'] in atelier.ITEMS]
@@ -85,6 +146,40 @@ class PlacementTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_drink_controls_in_layers_and_inspector(self):
+        from controls import Inspector
+        from layers import LayerEditor
+        from PySide6.QtWidgets import QDoubleSpinBox
+        with patch.object(LayerEditor, 'load_frame'):
+            editor = LayerEditor(None, util.baseproject(), 0, 'browse')
+        self.addCleanup(editor.deleteLater)
+        self.addCleanup(editor.reject)
+        with patch.object(editor.shelf, 'record_add'):
+            editor.add_prop(editor.prop_choice.findData('atelier-kitchen-011'))
+        self.assertFalse(editor.steam_box.isHidden())
+        self.assertEqual(editor.steam_strength.value(), 35)
+        self.assertEqual(editor.steam_strength.maximum(), 150)
+        self.assertEqual(editor.steam_seconds.text(), 'Continuous')
+        editor.steam_seconds.setValue(14.5)
+        editor.steam_strength.setValue(22)
+        self.assertEqual(atelier.steam_settings(editor.current()), (.22,14.5))
+        editor.undo()
+        self.assertEqual(atelier.steam_settings(editor.current()), (.35,14.5))
+        editor.swap_prop(editor.prop_choice.findData('atelier-kitchen-005'))
+        self.assertEqual(editor.steam_seconds.value(), 14.5)
+        inspector = Inspector()
+        self.addCleanup(inspector.deleteLater)
+        inspector.load(dict(util.baseproject(), clips=editor.layers), 0)
+        edits = []
+        inspector.edit.connect(lambda *args: edits.append(args))
+        fields = {f.accessibleName():f for f in inspector.scroll.widget().findChildren(QDoubleSpinBox)}
+        self.assertEqual(fields['Steam duration'].value(), 14.5)
+        fields['Steam duration'].setValue(4.5)
+        fields['Steam in percent'].setValue(150)
+        self.assertEqual(edits, [('steam_seconds',4.5), ('steam_strength',1.5)])
+        editor.swap_prop(editor.prop_choice.findData('atelier-light-002'))
+        self.assertTrue(editor.steam_box.isHidden())
 
     def test_add_filtered_object_at_pointer_and_undo(self):
         from layers import LayerEditor

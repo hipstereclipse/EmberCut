@@ -17,18 +17,23 @@ import style
 from util import baseproject
 
 
-def thumbnail(clip, job):
-    """Show live wood and the model pose at the source in point."""
+def shot_frame(clip, job, limit):
+    """Read one frame at the source in point, preserving the camera's aspect ratio."""
     info = engine.probe(clip['path'])
-    scale = min(1., 320 / max(info['width'], info['height']))
+    scale = min(1., limit / max(info['width'], info['height']))
     base = dict(clip, start=0., duration=1., hidden=False, fade=0., zoom=1., motion='None')
     project = baseproject()
     project.update(width=round(info['width']*scale), height=round(info['height']*scale), clips=[base])
     with tempfile.TemporaryDirectory() as tmp:
         target = str(Path(tmp)/'shot.jpg')
         engine.still(project, 0., target, cancelled=lambda: bool(job and job.cancel))
-        image = QImage(target).scaled(160,90,Qt.KeepAspectRatioByExpanding,Qt.SmoothTransformation)
-        return image.copy((image.width()-160)//2,(image.height()-90)//2,160,90)
+        return QImage(target)
+
+
+def thumbnail(clip, job):
+    """Show live wood and the model pose at the source in point."""
+    image = shot_frame(clip, job, 320).scaled(160,90,Qt.KeepAspectRatioByExpanding,Qt.SmoothTransformation)
+    return image.copy((image.width()-160)//2,(image.height()-90)//2,160,90)
 
 
 def hearths(clip):
@@ -42,7 +47,7 @@ def hearths(clip):
 def replace_shot(project, index, result):
     clip = project['clips'][index]
     old = clip['room3d']
-    if clip.get('name') in (None, f"{old['name']} · {old['cameras'][old['active']]['name']}"):
+    if 'name' in result and clip.get('name') in (None, f"{old['name']} · {old['cameras'][old['active']]['name']}"):
         clip['name'] = result['name']
     for field in ('room3d', 'room_samples', 'path', 'room_fires', 'room_segments', 'room_span'):
         if field in result:
@@ -108,7 +113,9 @@ def edit(studio, item, *, fire=False, schedule=False, state=None, seconds=None, 
         import room_fire_ui
         if obj['kind'] not in ('fireplace','stove') or not obj['power']:
             return
-        settings = room_fire_ui.edit(studio, obj, room_fire.clock(clip), studio.t, fps, schedule=schedule)
+        camera = (clip, item, engine.dimensions(studio.p, False))
+        settings = room_fire_ui.edit(studio, obj, room_fire.clock(clip), studio.t, fps,
+                                     schedule=schedule, camera=camera)
         if settings is None:
             return
         obj['fire'] = settings

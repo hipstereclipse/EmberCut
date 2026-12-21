@@ -305,7 +305,11 @@ class FlightDialog(QDialog):
         self.timing.setVisible(timed)
         self.random.setVisible(random)
         self.gaps.setVisible(timed)
-        self.travel_note.setText({
+        drawn = bool(self.clip.get('motion_path'))
+        for widget in (self.motion, self.direction, self.travel):
+            widget.setEnabled(not drawn)
+        self.travel_note.setText('Each visit follows your drawn flight path. Motion, Direction and Travel '
+                                 'return if you remove the path.' if drawn else {
             'hover': 'Travel changes the size of the hovering motion.',
             'rise': 'Travel sets the climb as a percentage of frame height.'
         }.get(data['motion'], 'Travel sets the distance as a percentage of frame width.'))

@@ -37,12 +37,13 @@ The last command renders one test frame. An unsupported option means your FFmpeg
 | `rooms.zip` | 1.72 GB | Room plates, fireplace surrounds, fuel stages, candles, other props and ten fire recordings |
 | `motion.zip` | 1.22 GB | Animated animals, fabric, plants, smoke, window views, playback proxies, castle media, wind and effects |
 | `acoustic.zip` | 1.25 GB | Environmental loops, six Fireside Ballads, and the original music and fire archives |
+| `interiors.zip` | 1.58 GB | 552 mantel renders for the fireplace rooms, rugs and floors, and mantel materials |
 | `journeys.zip` | 0.68 GB | 20 standalone pieces |
 | `concert.zip` | 1.10 GB | 14 classical performances |
 | `sets.zip` | 0.95 GB | Six themed music sets |
 | `atmospheres.zip` | 0.84 GB | 16 ambient tracks |
 
-The first three packs are the default. The last four add 56 music selections. The `.zip` and `.tar.gz` files labeled **Source code** by GitHub contain the checkout alone.
+The first four packs are the default. The last four add 56 music selections. The `.zip` and `.tar.gz` files labeled **Source code** by GitHub contain the checkout alone.
 
 ### Offline media installation
 

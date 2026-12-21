@@ -3,6 +3,7 @@
 #include "canopy.hpp"
 #include "scintillation.hpp"
 #include "weather_scene.hpp"
+#include "estate.hpp"
 #include <cstring>
 #include <optional>
 
@@ -181,14 +182,16 @@ public:
         if(id==8 || id==9) canopy.emplace(src,w,h,id,seed);
     }
 
+    bool kitchen() const { return id>=67 && id<=76 && id%2; }
     Aperture aperture() const { return airspace.aperture(); }
     const std::vector<uint8_t>& glassMask() const { return airspace.mask(); }
 
     void render(const Pixel* src,Pixel* dst,double seconds,float main,float atmosphere,
-                int mode,int weather,float intensity,int aurora=0,float brightness=0) const {
+                int mode,int weather,float intensity,int aurora=0,float brightness=0,
+                estate::Bath bath={},const float* colors=nullptr) const {
         std::memcpy(dst,src,size_t(w)*h*sizeof(Pixel));
         float t=float(seconds/16);
-        if(aurora && brightness>0) airspace.northernLights(dst,t,aurora,brightness);
+        if(aurora && brightness>0) airspace.northernLights(dst,t,aurora,brightness,colors);
         if(lights && main) lights->draw(dst,seconds,main,mode);
         if(canopy && main) canopy->draw(src,dst,seconds,main);
         if(id==1 && atmosphere) meteors(dst,t,atmosphere);
@@ -204,6 +207,9 @@ public:
         if(id==13 && main) pond(dst,t,main);
         airspace.draw(dst,t,weather,intensity);
         if((weather && intensity>0) || (aurora && brightness>0)) airspace.softenEdges(src,dst);
+        // Reflect this instant of the composited exterior, including weather.
+        if (id>=67 && id<=76)
+            estate::draw(src,dst,w,h,id,t,main,atmosphere,bath,airspace.motes);
     }
 };
 } // namespace scenery

@@ -5,6 +5,7 @@
 #include "hearth.hpp"
 #include "smoke.hpp"
 #include "flight.hpp"
+#include "motion.hpp"
 #include "atelier.hpp"
 #include <cstring>
 #ifdef _WIN32
@@ -26,14 +27,24 @@ struct Pose {
     }
 };
 
-struct Layer {
+struct Layer : animation::Transform {
     float x, y, width, angle, opacity;
     double start, duration, phase, span, fade, offset, speed;
 
     bool read(std::istream& in, Score& score) {
         int count;
         if (!(in >> x >> y >> width >> angle >> opacity >> start >> duration >> phase
-                 >> span >> fade >> offset >> speed >> count) || count<1 || count>12) return false;
+                 >> span >> fade >> offset >> speed >> count) || !count || count < -12 || count>12) return false;
+        for (auto& curve:curves) curve.clear();
+        if (count<0) {
+            count=-count;
+            int total,index;
+            double time,value;
+            if (!(in >> total) || total<0 || total>640) return false;
+            for (int i=0; i<total; i++) {
+                if (!(in >> index >> time >> value) || !append(index,time,value,in)) return false;
+            }
+        }
         score.cues.resize(count);
         for (auto &cue : score.cues) {
             if (!(in >> cue.end >> cue.state >> cue.motion >> cue.amount)) return false;
@@ -46,15 +57,17 @@ struct Layer {
     Pose pose(int w, int h, float aspect, double time, const Cue &cue) const {
         float ew = std::round(w*width), eh = std::round(w*width*aspect);
         double u = phase+time-start;
-        float a = opacity;
+        float a = opacity*sample(4,u,1);
         if (time+1e-8<start || time+1e-8>=start+duration) a = 0;
         else if (fade>0) a *= std::clamp(std::min(u,span-u)/fade,0.,1.);
         double p = pi*clock(time)/6;
-        Point center{w*x,h*y};
+        Point center{w*sample(0,u,x),h*sample(1,u,y)};
         if (cue.motion==2 || cue.motion==3) center.x += ew*.08*cue.amount*std::sin(2*p);
         if (cue.motion==1 || cue.motion==3 || cue.motion==4)
             center.y -= eh*(cue.motion==4?.26:.07)*cue.amount*sq(std::sin(p));
-        return {center,ew,eh,std::cos(angle),std::sin(angle),a};
+        float scale=sample(2,u,1);
+        float turn=sample(3,u,angle);
+        return {center,ew*scale,eh*scale,std::cos(turn),std::sin(turn),a};
     }
 };
 
@@ -219,7 +232,7 @@ struct Light {
 struct Effect {
     Frame defaults;
     sky::Flight flight;
-    bool airborne=false, object=false;
+    bool airborne=false, object=false, opacity=false;
     atelier::Animation animation;
     Score score;
     Layer layer;
@@ -267,8 +280,22 @@ struct Effect {
         name=param;
         airborne=!name.empty() && name.front()=='s';
         object=!name.empty() && name.front()=='a';
-        if (name.size()<=size_t(airborne || object) || name.size()>10 ||
-            name.find_first_not_of("0123456789",airborne || object)!=std::string::npos) return false;
+        opacity=!name.empty() && name.front()=='p';
+        const size_t prefix=airborne || object || opacity;
+        if (name.size()<=prefix || name.size()>10 ||
+            name.find_first_not_of("0123456789",prefix)!=std::string::npos) return false;
+        if (opacity) {
+            std::ifstream in("opacity-"+name.substr(1)+".scene");
+            layer.curves[4].clear();
+            int count,channel;
+            double time,value;
+            if (!(in >> start >> count) || count<1 || count>128) return false;
+            for (int i=0; i<count; i++) {
+                if (!(in >> channel >> time >> value) || channel!=-5 ||
+                    !layer.append(channel,time,value,in)) return false;
+            }
+            return true;
+        }
         if (object) {
             std::ifstream in("object-"+name.substr(1)+".scene");
             return animation.read(in);
@@ -338,6 +365,12 @@ struct Effect {
         if (!ready || (live && !controls())) return;
         Frame f=defaults;
         f.pixels=pixels;
+        if (opacity) {
+            // Evaluate the cubic once per frame, independent of resolution.
+            unsigned gain=std::lround(std::clamp(layer.sample(4,start+time,1),0.f,1.f)*65536.f);
+            for (int i=0; i<f.w*f.h; ++i) pixels[i].a=(pixels[i].a*gain+32768u)>>16;
+            return;
+        }
         if (object) {
             animation.draw(pixels,f.w,f.h,time);
             return;
@@ -353,6 +386,7 @@ struct Effect {
         if (pose.opacity<=0 || pose.width<1) return;
         f.opacity=pose.opacity;
         f.size=pose.width;
+        f.angle=layer.sample(3,layer.phase+f.seconds-layer.start,layer.angle);
         f.tavern=cue.state==3;
         f.origin=f.candle ? pose.map(f.taper?0:-13*f.size/512,(f.taper?-201:-24)*f.size/512)
                           : pose.map(0,210*f.size/960);

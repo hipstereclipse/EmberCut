@@ -22,14 +22,16 @@ import engine
 import firelight
 import flight
 import props
+import rug_ui
 import scenery
+import mantel
 import style
 import util
 import behavior
 import weather
-from object_pick import alpha, geometry, pick_layer, pick_stack
+from object_pick import alpha, fire_candidates, geometry, pick_layer, pick_stack
 from prop_preview import Thumbnails
-from prop_preview import MenuPreview, show_pairing, wood_picker
+from prop_preview import MenuPreview, show_pairing, steam_duration, wood_picker
 
 PRESETS = {
     'Cinema': dict(font='DejaVu Serif', bold=False, italic=False, color='#fff0ce',
@@ -177,6 +179,8 @@ class Canvas(QWidget):
         self.setAcceptDrops(True)
         self.sky_ready = self.sky_loading = False
         self.drag = self.hearth_click = None
+        self.rug_drag = None
+        self.rug_hover = -1
         self.setMinimumSize(270, 185)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -260,25 +264,32 @@ class Canvas(QWidget):
             with QPainter(image) as brush:
                 brush.setRenderHint(QPainter.SmoothPixmapTransform)
                 brush.drawImage(image.rect(), self.frame)
+        fitted = mantel.paint_rooms(image, ed.base, ed.layers, ed.seconds)
         for c in sorted(ed.layers, key=lambda c: not nature.outside(c)):
-            if not active(c, ed.seconds):
+            if not active(c, ed.seconds) or not nature.belongs(c,ed.current_picture()):
                 continue
             if flight.enabled(c):
                 self.prepare_sky()
                 if self.sky_ready:
-                    pose = flight.paint(image, c, ed.seconds)
+                    pose = nature.sky(image,c,ed.current_picture(),ed.seconds)
                     if pose:
                         x, y, w, angle = pose
                         self.poses[id(c)] = (x, y, w, degrees(angle))
                     continue
             if atelier.enabled(c) and not firelight.poster_ready():
                 self.prepare_sky()
+            if c.get('fire_fit') and c.get('prop') in behavior.HEARTHS:
+                from scene_overlay import paint_fire
+                paint_fire(image, c, ed.seconds, surround=id(c) not in fitted, art=ed.art(mantel.insert(c)))
+                continue
+            if id(c) in fitted:
+                c = mantel.insert(c)
             tx, rect = self.geometry_for(c)
             if nature.outside(c):
                 from PySide6.QtGui import QTransform
                 base = ed.current_picture()
                 transform = tx * QTransform.fromTranslate(-stage.left(),-stage.top())
-                nature.draw(image, c, base, transform, rect, ed.art(c), alpha(c, ed.seconds))
+                nature.draw(image, c, base, transform, rect, ed.art(c), alpha(c, ed.seconds),ed.seconds)
                 continue
             with QPainter(image) as brush:
                 brush.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -329,7 +340,7 @@ class Canvas(QWidget):
             p.drawLine(QPointF(stage.center().x(), stage.top()), QPointF(stage.center().x(), stage.bottom()))
             p.drawLine(QPointF(stage.left(), stage.center().y()), QPointF(stage.right(), stage.center().y()))
         p.restore()
-        c = ed.current()
+        c = ed.current() if not self.rug_drag else None
         if c and active(c, ed.seconds):
             tx, rect = self.geometry_for(c)
             p.setTransform(tx)
@@ -341,6 +352,11 @@ class Canvas(QWidget):
             for point in handles:
                 p.drawEllipse(point, 4.1, 4.1)
         p.end()
+        index = self.rug_drag[0] if self.rug_drag else self.rug_hover
+        if index >= 0:
+            view = dict(ed.project, clips=ed.base)
+            if rug_ui.room_at(view, ed.seconds) == index:
+                rug_ui.Placement(ed.base[index], stage, view, ed.seconds).draw(self)
 
     def hit(self, pos):
         ed = self.editor
@@ -355,11 +371,20 @@ class Canvas(QWidget):
             def candidates():
                 for i in sorted(reversed(range(len(ed.layers))),key=lambda i:nature.outside(ed.layers[i])):
                     clip = ed.layers[i]
-                    if (nature.outside(clip) and nature.glass(ed.current_picture())
-                            and self.window_at(pos, ed.seconds)<0):
+                    if nature.outside(clip) and (not nature.belongs(clip,ed.current_picture()) or
+                            not nature.contains(ed.current_picture(),*self.normalized(pos))):
                         continue
+                    if nature.outside(clip) and (ed.current_picture() or {}).get('foreground_masks'):
+                        import occlusion
+                        if not occlusion.visible(ed.current_picture(),clip,ed.seconds,*self.normalized(pos),ed.aspect):continue
                     if active(clip, ed.seconds) and alpha(clip, ed.seconds) > 0:
-                        yield i, clip, *self.geometry_for(clip), (ed.art(clip),)
+                        stage = self.stage()
+                        view = mantel.view_for(clip, ed.base, ed.seconds, stage.width(), stage.height())
+                        if not mantel.occluded(view, *self.normalized(pos)):
+                            if clip.get('fire_fit') and clip.get('prop') in behavior.HEARTHS:
+                                yield from fire_candidates(i, clip, ed.seconds, stage, self.normalized(pos))
+                            else:
+                                yield i, clip, *self.geometry_for(clip), (ed.art(clip),)
             idx = pick_stack(pos, candidates())
             if idx >= 0:
                 return idx, 'move'
@@ -385,11 +410,26 @@ class Canvas(QWidget):
         index = len(ed.base) + idx if idx >= 0 else -1
         return hearth_target(view, seconds, *self.normalized(pos), index)
 
+    def rug_at(self, pos, seconds):
+        ed = self.editor
+        view = dict(ed.project, clips=ed.base)
+        index = rug_ui.room_at(view, seconds)
+        if index >= 0:
+            place = rug_ui.Placement(ed.base[index], self.stage(), view, seconds)
+            if place.hit(pos, handles=self.rug_hover == index) is not None:
+                return index, place
+        return -1, None
+
+    def leaveEvent(self, event):
+        self.rug_hover = -1
+        self.update()
+        super().leaveEvent(event)
+
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
         ed, pos = self.editor, event.position()
-        self.drag = self.hearth_click = None
+        self.drag = self.hearth_click = self.rug_drag = None
         if not self.playback.isNull():
             # Hit the frame the user saw, including moving props and draft
             # titles, before releasing the temporary preview artwork.
@@ -397,7 +437,10 @@ class Canvas(QWidget):
             idx = pick_layer(ed.preview_view, when, *self.normalized(pos))
             target, mode = self.hearth_at(pos, when, idx)
             ed.stop_preview()
-            if target >= 0:
+            if idx < 0 and (room := self.rug_at(pos, when)[0]) >= 0:
+                ed.seek(when, now=True)
+                ed.change_rug(room)
+            elif target >= 0:
                 self.hearth_click = pos, idx, target, mode, when
             elif idx >= 0:
                 ed.seek(when, now=True)
@@ -409,6 +452,13 @@ class Canvas(QWidget):
                     ed.change_weather(ed.base[room])
             return
         idx, op = self.hit(pos)
+        if idx < 0:
+            room, place = self.rug_at(pos, ed.seconds)
+            if room >= 0:
+                mode = place.hit(pos, self.rug_hover == room)
+                self.rug_drag = room, rug_ui.Drag(place, mode, pos), ed.seconds
+                ed.group = None
+                return
         if op in ('', 'move'):
             target, mode = self.hearth_at(pos, ed.seconds, idx)
             if target >= 0:
@@ -434,6 +484,13 @@ class Canvas(QWidget):
 
     def mouseMoveEvent(self, event):
         ed, pos, stage = self.editor, event.position(), self.stage()
+        if self.rug_drag:
+            room, drag, seconds = self.rug_drag
+            if seconds == ed.seconds:
+                value = drag.update(event, QApplication.startDragDistance() if drag.mode == 'move' else 1)
+                if value is not None:
+                    ed.set_rug(room, value, 'drag')
+            return
         if self.hearth_click:
             start, idx, *_ = self.hearth_click
             if (pos - start).manhattanLength() < QApplication.startDragDistance():
@@ -446,6 +503,14 @@ class Canvas(QWidget):
                 self.setCursor(Qt.PointingHandCursor)
                 return
             idx, op = self.hit(pos)
+            room, place = self.rug_at(pos, ed.seconds) if idx < 0 else (-1, None)
+            if self.rug_hover != room:
+                self.rug_hover = room
+                self.update()
+            if room >= 0:
+                self.setToolTip('Drag to move · Click to change design, size or rotation')
+                self.setCursor(place.cursor(place.hit(pos)))
+                return
             if op in ('', 'move'):
                 target, mode = self.hearth_at(pos, ed.seconds, idx)
                 if target >= 0:
@@ -483,6 +548,14 @@ class Canvas(QWidget):
     def mouseReleaseEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
+        if self.rug_drag:
+            room, drag, seconds = self.rug_drag
+            self.mouseMoveEvent(event)
+            self.rug_drag = self.editor.group = None
+            self.update()
+            if seconds == self.editor.seconds and drag.value is None and drag.mode == 'move':
+                self.editor.change_rug(room)
+            return
         click = self.hearth_click
         self.drag = self.hearth_click = None
         self.editor.group = None
@@ -518,6 +591,7 @@ class LayerEditor(QDialog):
         self.base, self.layers, self.catalog = [], [], props.catalog()
         self.by_id = {p['id']: p for p in self.catalog}
         self.cache, self.history, self.future = {}, [], []
+        self.lit = {}
         self.group, self.loading, self.closed, self.job = None, False, False, None
         self.generation = 0
         self.background = None
@@ -531,7 +605,7 @@ class LayerEditor(QDialog):
         self.seconds = clamp(round(seconds * self.fps), 0, ceil(self.length * self.fps) - 1) / self.fps
         selected = -1
         for i, c in enumerate(self.project['clips']):
-            if c.get('track') != 'T1':
+            if c.get('track') != 'T1' or c.get('subtitle'):
                 self.base.append(c)
                 continue
             if i == idx:
@@ -578,6 +652,8 @@ class LayerEditor(QDialog):
         self.guides.setToolTip('Show the center and 5% safe margins')
         self.outside=style.button('Window && weather',self.change_weather,'ai','Wind')
         self.outside.setToolTip('Choose the view through the window, weather and intensity in a built-in room.')
+        self.rugs = style.button('Rugs…', self.change_rug, 'ai', 'rug',
+                                 tip='Change the rug design, size and placement on this floor')
         self.show_catalog = style.button('Objects', style='flat', symbol='layers',
                                          tip='Show or hide the object catalog')
         self.show_catalog.setCheckable(True)
@@ -585,6 +661,7 @@ class LayerEditor(QDialog):
         root.addWidget(row(style.label('Scene layers', 'head'), None,
                            self.show_catalog,
                            self.outside,
+                           self.rugs,
                            style.button('Text', self.add_text, symbol='type'),
                            style.button('Image…', self.add_image, symbol='image'),
                            style.button('Preview props', lambda: self.browse_prop(max(0, self.shelf.selected_index())), symbol='Fire'),
@@ -736,12 +813,15 @@ class LayerEditor(QDialog):
         self.nature_light = style.spin(0,150,90,5,0,'%')
         self.nature_light.setAccessibleName('Nature brightness')
         self.nature_light.valueChanged.connect(lambda v:self.change('exposure',exposure=v/100))
-        self.auto_light = style.button('Match light', self.match_nature_light, 'flat',
+        self.auto_light = style.button('Match light', self.match_light, 'flat',
                                        tip='Set brightness from the picture behind this object')
         self.flip_subject = style.button('Flip', self.flip_nature, 'flat', tip='Flip horizontally')
         self.nature_brightness = row(style.label('Light','hint'),self.nature_light,
                                      self.auto_light, self.flip_subject)
         choices.addWidget(self.nature_brightness)
+        self.route_button=style.button('Animal path…',self.animal_path,'ai','controls',
+            tip='Draw a walking route or choose an entrance, exit or horizon path')
+        choices.addWidget(self.route_button)
         self.flight = style.button('Flight && timing…', self.set_flight, 'ai', 'spark',
                                    tip='Choose a flight path, a single appearance or random visits')
         choices.addWidget(self.flight)
@@ -795,6 +875,9 @@ class LayerEditor(QDialog):
         form.addWidget(self.replace_btn)
         self.cues=style.button('Animation sequence…',self.set_program,'','list')
         form.addWidget(self.cues)
+        self.path_button = style.button('Motion path…', self.motion_path, 'ai', 'controls',
+                                        tip='Drag waypoints across the screen and choose where it passes behind scenery')
+        form.addWidget(self.path_button)
         self.schedule_cues = style.button('Schedule cues…', self.set_cues, 'ai', 'marker',
                                           tip='Trigger animations at precise times in the scene')
         form.addWidget(self.schedule_cues)
@@ -805,7 +888,34 @@ class LayerEditor(QDialog):
         self.contact = style.spin(0, 100, 70, 5, 0, '%')
         self.contact.setAccessibleName('Ground shadow')
         self.contact.valueChanged.connect(lambda v: self.change('contact', contact=v/100))
-        lights.addWidget(row(style.label('Light', 'hint'), self.exposure, None, style.label('Shadow', 'hint'), self.contact))
+        self.light_match = style.button('Match light', self.match_light, 'flat',
+                                        tip='Set brightness from the picture behind this object')
+        self.shadow_label = style.label('Shadow', 'hint')
+        # A grid like TRANSFORM: one row with Match light was wider than the inspector.
+        for spin in (self.exposure, self.contact):
+            spin.setMinimumWidth(60)
+            spin.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        light_grid = QGridLayout()
+        light_grid.setContentsMargins(0, 0, 0, 0)
+        light_grid.setColumnStretch(1, 1)
+        light_grid.setColumnStretch(3, 1)
+        light_grid.addWidget(style.label('Light', 'hint'), 0, 0)
+        light_grid.addWidget(self.exposure, 0, 1)
+        light_grid.addWidget(self.shadow_label, 0, 2)
+        light_grid.addWidget(self.contact, 0, 3)
+        lights.addLayout(light_grid)
+        lights.addWidget(self.light_match)
+        self.steam_box, steam = style.box(gap=5)
+        self.steam_strength = style.spin(0, 150, 100, 5, 0, '%')
+        self.steam_strength.setButtonSymbols(self.steam_strength.ButtonSymbols.UpDownArrows)
+        self.steam_strength.setAccessibleName('Steam')
+        self.steam_strength.setToolTip('Adjust the plume during steam animations. Set zero to turn it off.')
+        self.steam_strength.valueChanged.connect(lambda v: self.change('steam_strength', steam_strength=v/100))
+        self.steam_seconds = steam_duration()
+        self.steam_seconds.valueChanged.connect(lambda v: self.change('steam_seconds', steam_seconds=v))
+        steam.addWidget(row(style.label('Steam', 'hint'), None, self.steam_strength))
+        steam.addWidget(row(style.label('Steam duration', 'hint'), None, self.steam_seconds))
+        lights.addWidget(self.steam_box)
         form.addWidget(self.lighting_box)
         form.addWidget(style.line())
         form.addWidget(row(style.label('TRANSFORM', 'section'), None,
@@ -887,6 +997,18 @@ class LayerEditor(QDialog):
             self.plate_done(prop_art(self.by_id[self.plate_key[0]]['preview']))
 
     def art(self, c):
+        image = self.plain_art(c)
+        level = props.gain(c)
+        if level is None or image.isNull():
+            return image
+        key = (image.cacheKey(), level)
+        if key not in self.lit:
+            while len(self.lit) >= max(20, len(self.layers)+1):
+                del self.lit[next(iter(self.lit))]
+            self.lit[key] = props.relight(image, level)
+        return self.lit[key]
+
+    def plain_art(self, c):
         if c['layer'] == 'text':
             # Avoid expensive text strokes on every keystroke. Restore the
             # full drawing as soon as the user pauses typing.
@@ -969,7 +1091,8 @@ class LayerEditor(QDialog):
         self.play.setText('Stop')
         self.play.setIcon(style.icon('pause', style.ACCENT))
         self.status.setText('Starting preview…')
-        self.preview_view = dict(view, clips=[c for c in view['clips'] if c['track'] == 'T1'])
+        self.preview_view = dict(view, clips=[c for c in view['clips'] if c['track'] == 'T1' and not c.get('subtitle')]
+                                 +[c for c in view['clips'] if c['track'].startswith('V')])
         self.preview_seconds = self.seconds
         self.player.play(view, self.seconds)
         # Deleting a parent window can bypass the normal done() path.
@@ -1014,6 +1137,7 @@ class LayerEditor(QDialog):
         has_room = self.current_room() is not None
         self.outside.setEnabled(has_room)
         self.outside.setVisible(has_room)
+        self.rugs.setVisible(rug_ui.room_at(dict(self.project, clips=self.base), self.seconds) >= 0)
         frame = round(self.seconds * self.fps)
         self.slider.blockSignals(True)
         self.slider.setValue(frame)
@@ -1188,15 +1312,29 @@ class LayerEditor(QDialog):
             scheduled=bool(c.get('burn'))
             self.cues.setVisible(not scheduled and not flight.enabled(c))
             self.schedule_cues.setVisible(atelier.enabled(c))
-            self.lighting_box.setVisible(atelier.enabled(c))
+            self.lighting_box.setVisible(atelier.enabled(c) or props.relightable(c))
+            self.steam_box.setVisible(atelier.has_steam(c))
+            if atelier.has_steam(c):
+                strength, seconds = atelier.steam_settings(c)
+                self.steam_strength.setValue(strength*100)
+                self.steam_seconds.setValue(seconds)
+            if atelier.enabled(c) or props.relightable(c):
+                self.exposure.setValue(props.exposure(c)*100)
+            self.shadow_label.setVisible(atelier.enabled(c))
+            self.contact.setVisible(atelier.enabled(c))
             if atelier.enabled(c):
                 item = atelier.ITEMS[c['prop']]
-                self.exposure.setValue(firelight.number(c.get('exposure'), .9, 0, 1.5)*100)
                 self.contact.setValue(firelight.number(c.get('contact'), .7, 0, 1)*100)
                 self.contact.setEnabled(atelier.on_floor(item))
             count = len(prop_cues.cues(c))
             self.schedule_cues.setText(f'Schedule cues…  ·  {count}' if count else 'Schedule cues…')
             self.cues.setText(f"Animation  ·  {len(c['program'])} actions" if c.get('program') else 'Animation sequence…')
+            import motion_path
+            self.path_button.setVisible(motion_path.available(c))
+            if flight.enabled(c):
+                self.path_button.setText('Edit flight path…' if c.get('motion_path') else 'Draw flight path…')
+            else:
+                self.path_button.setText('Edit motion path…' if c.get('motion_path') else 'Motion path…')
             if (atelier.enabled(c) or nature.placeable(c)) and len(c.get('program', [])) == 1:
                 state = behavior.program(c)[0]['state']
                 self.cues.setText('Loop  ·  ' + behavior.states(c)[state].replace('&', '&&') + '…')
@@ -1209,6 +1347,8 @@ class LayerEditor(QDialog):
                                             if fireplace else '')
                 self.prop_choice.setCurrentIndex(self.prop_choice.findData(c.get('prop')))
                 self.nature_row.setVisible(nature.placeable(c))
+                self.route_button.setVisible(nature.placeable(c) and not nature.seasonal(c.get('prop')))
+                self.route_button.setText('Edit animal path…' if c.get('animal_path') else 'Animal path…')
                 self.nature_brightness.setVisible(nature.placeable(c))
                 if nature.placeable(c):
                     self.placement.setCurrentIndex(int(nature.outside(c)))
@@ -1320,7 +1460,13 @@ class LayerEditor(QDialog):
         if self.loading or c is None or all(c.get(k) == v for k, v in fields.items()):
             return
         self.checkpoint(group)
-        if 'w' in fields and 'y' not in fields and nature.placeable(c) and 'prop' not in fields:
+        if c.get('animal_path') and ('x' in fields or 'y' in fields):
+            import animal_routes
+            animal_routes.translate(c,fields)
+        if c.get('motion_path') and ('x' in fields or 'y' in fields):
+            import motion_path
+            motion_path.translate(c,fields)
+        if 'w' in fields and 'y' not in fields and nature.placeable(c) and 'prop' not in fields and not c.get('animal_path'):
             fields.update(nature.resize(c, fields['w'], self.aspect))
         if fields.get('prop') in behavior.HEARTHS and c.get('prop') in behavior.HEARTHS:
             scenery.fit_mantel(self.linked_room(c), c, fields['prop'], self.layers)
@@ -1340,6 +1486,14 @@ class LayerEditor(QDialog):
         elif c['layer'] == 'text' and 'w' in fields:
             c.pop('em', None)
         c.update(fields)
+        if not c.get('fire_fit') or c.get('prop') not in behavior.HEARTHS:
+            c.pop('fire_fit', None)
+        if c.get('animal_path') and (not nature.placeable(c) or nature.seasonal(c.get('prop'))):
+            c.pop('animal_path',None)
+        if c.get('motion_path'):
+            import motion_path
+            if not motion_path.available(c):
+                c.pop('motion_path',None)
         if 'text' in fields:
             c['name'] = title(c)
             if group == 'typing':
@@ -1431,9 +1585,40 @@ class LayerEditor(QDialog):
     def current_picture(self):
         return nature.picture(dict(self.project, clips=self.base),self.seconds)
 
-    def match_nature_light(self):
-        if self.current() and not self.canvas.frame.isNull():
-            self.change(exposure=nature.match_light(self.current(), self.canvas.frame))
+    def animal_path(self):
+        from route_ui import RouteDialog
+        self.stop_preview()
+        view=dict(self.project,clips=self.base+self.layers)
+        dlg=RouteDialog(self,view,len(self.base)+self.selected,self.seconds)
+        try:
+            if dlg.exec():
+                self.checkpoint()
+                dlg.apply(self.current())
+                self.seek(dlg.seconds(),now=True)
+                self.sync()
+                self.update_buttons()
+                self.hint.setText('Use Play scene to preview the full path with the background and other objects.')
+        finally:dlg.deleteLater()
+
+    def motion_path(self):
+        from path_ui import PathDialog
+        self.stop_preview()
+        view=dict(self.project,clips=self.base+self.layers)
+        dlg=PathDialog(self,view,len(self.base)+self.selected,self.seconds,art=self.art)
+        try:
+            if dlg.exec():
+                self.checkpoint()
+                dlg.apply(self.current())
+                self.seek(dlg.seconds(),now=True)
+                self.sync()
+                self.update_buttons()
+                self.hint.setText('Path updated. Use Play scene to preview it, then Apply layers to keep it.')
+        finally:dlg.deleteLater()
+
+    def match_light(self):
+        c = self.current()
+        if c and c['layer'] == 'prop' and not flight.enabled(c) and not self.canvas.frame.isNull():
+            self.change(exposure=props.match_light(c, self.canvas.frame))
 
     def flip_nature(self):
         if self.current():
@@ -1492,11 +1677,14 @@ class LayerEditor(QDialog):
                 if outdoors:
                     settings['outside'] = True
                     p = dict(p,**nature.place(dict(prop=p['id']),self.current_picture()))
-                if not self.canvas.frame.isNull():
-                    settings['exposure'] = nature.match_light(dict(p,**settings),self.canvas.frame)
                 self.hint.setText('Choose Scene object or Outside. Use Animation to combine movements.')
             if p['id'] in atelier.ITEMS and state in atelier.states(p['id']):
                 program[0]['state'] = state
+            settings.update(atelier.new_drink(p['id']))
+            if p['id'] not in flight.MOTIONS and not self.canvas.frame.isNull():
+                # Every new prop starts at the light of the picture behind it.
+                probe = dict(p, layer='prop', prop=p['id'], **settings)
+                settings['exposure'] = props.match_light(probe, self.canvas.frame)
             self.new('prop', prop=p['id'], path=p['path'], name=p['name'], w=p['w'], x=p['x'], y=p['y'],
                      program=program, **settings)
             self.shelf.record_add(index)
@@ -1511,6 +1699,7 @@ class LayerEditor(QDialog):
             # Keep position, loop and cues when switching compatible designs.
             if not old or old.get('kind') != p.get('kind'):
                 geometry.update(program=props.default_actions(p['id']), cues=[])
+                geometry.update(atelier.new_drink(p['id']))
         if geometry and p['id'] == 'inset':
             geometry.update(rotation=p.get('rotation', 0), skew=p.get('skew', 0))
         if p['id'] in flight.MOTIONS and p['id'] != self.current().get('prop'):
@@ -1556,8 +1745,8 @@ class LayerEditor(QDialog):
                 return
             clips = dialog.project['clips']
             target = clips[dialog.index]
-            base = [clip for clip in clips if clip['track'] != 'T1']
-            layers = [clip for clip in clips if clip['track'] == 'T1']
+            base = [clip for clip in clips if clip['track'] != 'T1' or clip.get('subtitle')]
+            layers = [clip for clip in clips if clip['track'] == 'T1' and not clip.get('subtitle')]
             selected = next(i for i, clip in enumerate(layers) if clip is target)
             for clip in layers:
                 clip.setdefault('fade', 0.)
@@ -1571,6 +1760,25 @@ class LayerEditor(QDialog):
             self.select(selected, reveal=False)
         finally:
             dialog.deleteLater()
+
+    def set_rug(self, index, value, group=None):
+        if self.base[index].get('rug') == value:
+            return
+        self.checkpoint(group)
+        self.base[index] = dict(self.base[index], rug=value)
+        self.seek(self.seconds, now=not group)
+        self.update_buttons()
+        self.hint.setText('Rug updated. Choose Apply layers to keep the changes.')
+
+    def change_rug(self, index=None):
+        self.stop_preview()
+        view = dict(self.project, clips=self.base+self.layers)
+        if index is None:
+            index = rug_ui.room_at(view, self.seconds)
+        if index >= 0:
+            value = rug_ui.edit_rug(self, view, index, self.seconds)
+            if value is not None:
+                self.set_rug(index, value)
 
     def change_weather(self, clip=None):
         self.stop_preview()
@@ -1633,7 +1841,7 @@ class LayerEditor(QDialog):
         # A single action can lengthen several clips or add an audio bed.
         # Keep the original interleaving and leave unrelated titles untouched.
         clips = self.project['clips']
-        indices = [i for i, clip in enumerate(clips) if clip.get('track') == 'T1']
+        indices = [i for i, clip in enumerate(clips) if clip.get('track') == 'T1' and not clip.get('subtitle')]
         before = self.history[0][0]
         for i, index in enumerate(indices):
             if self.layers[i] != before[i]:
@@ -1719,6 +1927,8 @@ class LayerEditor(QDialog):
                 fields.update(nature.place(self.current(), self.current_picture()))
             if p['id'] in behavior.HEARTHS:
                 fields['skew'] = p.get('skew', 0)
+                if self.current().get('fire_fit'):
+                    fields['fire_fit'] = None
                 base = self.linked_room(self.current())
                 if base:
                     fields.update(scenery.placement(base, p['id']))

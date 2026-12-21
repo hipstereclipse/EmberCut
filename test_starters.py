@@ -31,7 +31,7 @@ class StarterTests(unittest.TestCase):
     def test_full_catalog(self):
         import scenery
         entries = starters.originals(True)
-        self.assertEqual(len({s.key for s in entries}), 72)
+        self.assertEqual(len({s.key for s in entries}), 82)
         self.assertEqual({item.spec for item in entries if item.spec}, set(scenery.SCENES))
         for item in entries:
             if not item.spec:
@@ -55,3 +55,29 @@ class StarterTests(unittest.TestCase):
         self.assertEqual(len({s.key for s in entries}), len(entries))
         self.assertEqual(tuple(s for s in entries if not s.layered), starters.originals(True))
         self.assertGreaterEqual(sum(s.layered for s in entries), 30)
+
+    @unittest.skipUnless((util.ROOT/'scenery.py').is_file(), 'Classic edition')
+    def test_paired_estate_rooms(self):
+        import scenery
+        import window_view
+        rooms = {s.key: s for s in starters.originals(True) if 'private estate' in s.keywords}
+        estates = ('como', 'alpine', 'sur', 'kyoto', 'paris')
+        self.assertEqual(len(rooms), 2 * len(estates))
+        for i, (site, style) in enumerate(zip(estates, ('oval', 'slipper', 'travertine', 'ofuro', 'clawfoot'))):
+            for offset, (suffix, group, effect) in enumerate((
+                    ('kitchen', 'Kitchens', 'Steam'), ('bath', 'Bathrooms', 'Water ripples'))):
+                item = rooms[site+suffix]
+                with self.subTest(room=item.key):
+                    spec = item.spec
+                    self.assertEqual((spec.index, item.group, spec.primary), (67+2*i+offset, group, effect))
+                    self.assertIn(spec.index, scenery.WINDOW_IDS)
+                    self.assertNotIn(spec.key, window_view.VIEWS)
+                    self.assertTrue(spec.uses_seed)
+                    self.assertFalse(item.fireplace)
+                    self.assertIn(site, item.keywords)
+                    if suffix == 'bath':
+                        self.assertIn('tub', item.keywords)
+                        self.assertIn(style, item.keywords)
+                    clip, = item.project()['clips']
+                    self.assertEqual(clip['animation']['view'], 'original')
+                    self.assertGreater(clip['animation']['strength'], 0)

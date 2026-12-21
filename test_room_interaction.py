@@ -131,6 +131,22 @@ class LiveDraft(unittest.TestCase):
         self.assertEqual(c._shown.mode,'camera')
         self.assertEqual(c.ids.shape,(540,960))
 
+    def test_double_click_only_opens_the_sky_through_glass(self):
+        c = self.canvas
+        entered = []
+        self.editor.sky_dialog = lambda:entered.append(c.mode)
+        c.mode = 'camera'
+        c.show()
+        self.app.processEvents()
+        w = c._ids.shape[1]
+        c._ids[:,:w//2] = -1
+        c._ids[:,w//2:3*w//4] = -2
+        for x,y in [(100,20),(600,320),(800,320)]:
+            QTest.mouseDClick(c,Qt.LeftButton,pos=QPoint(x,y))
+        self.assertFalse(entered)
+        QTest.mouseDClick(c,Qt.LeftButton,pos=QPoint(100,320))
+        self.assertEqual(entered,['camera'])
+
     def test_lens_wheel_updates_controls_and_history_without_rebuilding(self):
         import room_ui
         with patch.object(room_ui,'Job'):  # skip renderer warmup

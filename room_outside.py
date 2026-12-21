@@ -53,6 +53,14 @@ def _projection(width, height, source_key, settings):
     return np.zeros((height,width),np.uint32)
 
 
+def sky_ray(room,view,x,y):
+    """Undo this shot's pan and zoom at a centred, image-relative point."""
+    camera = room['cameras'][room['active']]
+    dx = (x-camera.get('sky_x',0))*view.w
+    dy = (y-camera.get('sky_y',0))*view.h
+    return view.front + (dx*view.right-dy*view.up)/(view.scale*camera.get('sky_zoom',1))
+
+
 def fill(image, room, view, ids, renderer, phase=0., elapsed=0.):
     """Project into visible openings only, leaving every interior pixel untouched."""
     w,h = image.width(), image.height()
@@ -70,6 +78,17 @@ def fill(image, room, view, ids, renderer, phase=0., elapsed=0.):
     if (len(args) != 13 or not np.isfinite(args).all() or args[9] <= 0
             or not 0 <= args[11] <= 1 or args[12] < 0):
         raise ValueError('Invalid projection.')
+    camera = room['cameras'][room['active']]
+    frame = None
+    if room_sky.framed(camera):
+        if not hasattr(renderer,'framed_sky'):
+            raise RuntimeError('Update the Embercut placement renderer to reframe the sky.')
+        for key,(low,high) in room_sky.FRAMING.items():
+            if key in camera and not low <= camera[key] <= high:
+                raise ValueError('Invalid sky framing.')
+        zoom = camera.get('sky_zoom',1)
+        correction = zoom*sky_ray(room,view,0,0)-view.front
+        frame = (ctypes.c_float * 7)(*view.front,*correction,zoom)
     src = _landscape(room['outside'])
     pixels = np.frombuffer(image.bits(),np.uint32)
     source = np.frombuffer(src.constBits(),np.uint32)
@@ -92,27 +111,33 @@ def fill(image, room, view, ids, renderer, phase=0., elapsed=0.):
         sky.size = layer.width()
     sky_args = (w,h,pixels.ctypes.data,ids.ctypes.data if ids is not None else None,
                 ctypes.byref(sky),src.width(),src.height(),source.ctypes.data)
+    garden = None
     if room.get('garden'):
         import room_garden
         if not hasattr(renderer, 'garden'):
             raise RuntimeError('Update the Embercut placement renderer to use plants and wildlife.')
-        overlay = room_garden.plate(room,view,w,h,elapsed,ids)
+        overlay = room_garden.plate(room,view if ids is not None else None,w,h,elapsed,ids)
         if overlay is not None:
             garden = np.frombuffer(overlay.constBits(),np.uint32)
-            # A moving branch or a relocated animal invalidates the cached view.
-            renderer.garden(*sky_args,garden.ctypes.data)
-            return
     # One bounded UI cache. Background draft jobs read only the source image.
-    if ids is not None and not phase and not elapsed and current_thread() is main_thread() and w*h <= 1920*1080:
-        cache = _projection(w,h,src.cacheKey(),args.tobytes()+bytes(sky.sky.settings))
+    # A moving branch or a relocated animal invalidates the cached view.
+    if (ids is not None and garden is None and not phase and not elapsed
+            and current_thread() is main_thread() and w*h <= 1920*1080):
+        key = args.tobytes()+bytes(sky.sky.settings)+(bytes(frame) if frame is not None else b'')
+        cache = _projection(w,h,src.cacheKey(),key)
         sky.cache = cache.ctypes.data
-    renderer.sky(*sky_args)
+    if frame is not None:
+        renderer.framed_sky(*sky_args,garden.ctypes.data if garden is not None else None,frame)
+    elif garden is not None:
+        renderer.garden(*sky_args,garden.ctypes.data)
+    else:
+        renderer.sky(*sky_args)
 
 
-def panorama(room,path):
+def panorama(room,path,dimensions=(16,9)):
     """Give Cycles glossy rays a complete environment at the opening instant."""
-    from room_view import _renderer
+    from room_view import _renderer, Projection
     image = QImage(2048,1024,QImage.Format_RGB32)
-    fill(image,room,None,None,_renderer())
+    fill(image,room,Projection(room,'camera',*dimensions),None,_renderer())
     if not image.save(str(path)):
         raise OSError('Could not save the sky for reflections.')

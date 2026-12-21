@@ -74,6 +74,7 @@ class MediaTasks(QWidget):
             self.hide()
             found, errors = result
             self.index.update(found)
+            if hasattr(self.studio,'proxies'):self.studio.proxies.add(found)
             callback(found, errors)
         def done(result):
             self.ready(job, lambda: finish(result))
@@ -115,6 +116,7 @@ class MediaTasks(QWidget):
             self.reader = None
             self.index.update(dict.fromkeys(missing))
             self.index.update(found)
+            if hasattr(self.studio,'proxies'):self.studio.proxies.add(found)
             publish(False)
             self.studio.insp.audio_ready(missing)
             if errors:

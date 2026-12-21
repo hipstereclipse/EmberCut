@@ -44,6 +44,38 @@ class AuroraTests(unittest.TestCase):
         self.assertNotEqual(violet, preview.frame(2, 0, 0, 0, aurora=3, **snow))
         self.assertEqual(baseline, preview.frame(2, 0, 0, 0, aurora=2, aurora_strength=0, **snow))
 
+    def test_built_palettes_color_each_curtain_and_loop(self):
+        import aurora_palette
+        preview = scenery_native.Preview(self.source, self.scene.index, 73)
+        window = (276, 0, 204, 76)
+        def frame(t, **colors):
+            settings = dict(aurora=aurora_palette.CUSTOM_INDEX, aurora_strength=1., aurora_colors=colors)
+            return preview.frame(t, 0, 0, 0, aurora=settings['aurora'], aurora_strength=1., framing=settings)
+        def mean(image):
+            import numpy as np
+            crop = image.copy(*window).convertToFormat(QImage.Format_RGBA8888)
+            return np.frombuffer(crop.constBits(), np.uint8).reshape(76, 204, 4)[..., :3].mean((0, 1))
+        red = dict(front=['#ff0000'], back=['#ff0000'], crown='#ff0000', flow=0)
+        blue = dict(red, front=['#0000ff'], back=['#0000ff'], crown='#0000ff')
+        r, b = mean(frame(2, **red)), mean(frame(2, **blue))
+        self.assertGreater(r[0]-b[0], 3)
+        self.assertGreater(b[2]-r[2], 3)
+        # Foreground and background curtains are coloured independently.
+        split = dict(red, back=['#0000ff'])
+        self.assertNotEqual(frame(2, **split), frame(2, **red))
+        self.assertNotEqual(frame(2, **split), frame(2, **dict(red, front=['#0000ff'])))
+        # Flowing colours move along the sheet and still loop every 16 seconds.
+        flowing = dict(front=['#ff0000', '#00ff00', '#0000ff'], back=['#ffff00'], crown='#ff00ff', flow=1)
+        self.assertEqual(frame(1.5, **flowing), frame(17.5, **flowing))
+        self.assertNotEqual(frame(1.5, **flowing), frame(1.5, **dict(flowing, flow=0)))
+        # The fireplace and furniture stay untouched by any palette.
+        self.assertEqual(frame(2, **flowing).copy(0, 0, 270, 270), self.source.copy(0, 0, 270, 270))
+        # A new preset draws without stored colours.
+        spectrum = aurora_palette.NAMES.index('Polar spectrum')
+        lit = preview.frame(2, 0, 0, 0, aurora=spectrum, aurora_strength=1.)
+        self.assertNotEqual(lit, preview.frame(2, 0, 0, 0, aurora=1, aurora_strength=1.))
+        self.assertNotEqual(lit.copy(*window), self.source.copy(*window))
+
     def test_export_animates_an_otherwise_static_room(self):
         clip = self.scene.clip()
         clip['animation'].update(weather=0, aurora=3, aurora_strength=.8)
@@ -56,3 +88,4 @@ class AuroraTests(unittest.TestCase):
             second = QImage(str(path))
             self.assertFalse(first.isNull() or second.isNull())
             self.assertNotEqual(first, second)
+

@@ -1,9 +1,11 @@
 """Loose cushions. Dimensions describe the flat pillow, before it is propped up."""
 from functools import lru_cache
 from math import cos, exp, radians, sin, tau
+import room_sofas
 
 # Number of pads and thickness of each arm, in the model's local frame.
 SEATS = {'sofa': (3,.169), 'chair': (1,.131), 'loveseat': (2,.092), 'loft': (2,.183)}
+SEATS.update(room_sofas.SEATS)
 CUTS = {
     'Square': (.424, .413, .194),
     'Lumbar': (.474, .248, .158),
@@ -14,6 +16,8 @@ PATTERNS = ('Solid', 'Border', 'Stripes', 'Windowpane', 'Tartan', 'Chevron')
 TRIM = '#e9d9bc'
 PRESETS = ('Bare', 'Original', 'Linen pair', 'Autumn weave', 'Coastal', 'Velvet & brass')
 DEFAULT = {'sofa': 'Original', 'chair': 'Original', 'loveseat': 'Coastal', 'loft': 'Velvet & brass'}
+DEFAULT.update(sectional='Coastal', marea='Velvet & brass', chesterfield='Linen pair',
+               midcentury='Coastal', cloud='Autumn weave', recliner='Linen pair', canape='Coastal')
 
 
 def seating(obj):
@@ -39,7 +43,8 @@ def seat(obj):
     _, _, w, d, h, _ = MODELS[kind]
     _, arm = SEATS[kind]
     # The bounding box includes the arms and back. Stay inside the upholstered deck.
-    return ((w-2*arm)*obj['w']/w, (d-.38)*obj['d']/d, -.166*obj['d']/d, .468*obj['h']/h)
+    depth, center, height = room_sofas.DECK.get(kind, (d-.38, -.166, .468))
+    return ((w-2*arm)*obj['w']/w, depth*obj['d']/d, center*obj['d']/d, height*obj['h']/h)
 
 
 def settings(obj):

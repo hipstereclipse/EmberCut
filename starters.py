@@ -61,7 +61,7 @@ def originals(full: bool):
         import scenery
         for spec in scenery.SCENES:
             poster = scenery.ART/'posters'/(spec.key+'.jpg')
-            tags = [spec.name, spec.group, spec.primary, spec.secondary, 'weather',
+            tags = [spec.name, spec.group, spec.keywords, spec.tub, spec.primary, spec.secondary, 'weather',
                     scenery.WEATHER[spec.weather]]
             if spec.windows:
                 tags.append('window')

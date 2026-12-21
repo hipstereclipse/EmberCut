@@ -7,6 +7,8 @@ import room_looks
 import room_surfaces as surfaces
 import room_vignettes
 import room_habitats
+import room_interiors
+import room_starter_finishes
 
 
 class _Plan:
@@ -73,15 +75,21 @@ def _hearth(p):
     p.add('window', 1.49, 5.9, w=1.94, h=2.32, z=.48)
     p.add('door', 7.4, 1.22)
     fire = p.add('fireplace', 3.83, 5.515)
-    p.add('rug', 3.8, 3.22, w=4.94, d=3.36)
-    p.add('sofa', 5.68, 3.21, -74, z=.018)
-    p.add('chair', 1.98, 2.69, 56, z=.018)
+    if p.key == 'yuletide':
+        p.add('rug', 2.75, 2.74, w=3.84, d=2.6)
+    elif p.key == 'halloween':
+        p.add('rug', 3., 2.86, w=3.34, d=2.82)
+    else:
+        p.add('rug', 3., 3.08, w=3.34, d=3.21)
+    seat = {'halloween': 'chesterfield', 'patrick': 'canape'}.get(p.key, 'sofa')
+    p.add(seat, 5.68, 3.21, -74)
+    p.add('chair', 1.51 if p.key == 'yuletide' else 1.98, 2.69, 56, z=.018)
     p.add('lamp', 6.53, 4.86)
-    tea = p.add('table', 3.65, 2.92, -8, z=.018)
+    tea = p.add('sledcoffee' if p.key=='fireplace' else 'table', 3.94 if p.key=='halloween' else 3.65, 2.92, -8, z=.018)
     p.books('gothic' if p.key == 'halloween' else 'fluted', 5.8, 5.675,
             'Apothecary' if p.key == 'halloween' else 'Rare books', h=2.74, w=1.52, shelves=7)
     if p.key == 'yuletide':
-        p.add('tree', 1.56, 4.73)
+        p.add('tree', 1.83, 4.84, 8)
     else:
         p.add('mirror' if p.key == 'halloween' else 'art', 3.83, 5.865, z=1.73)
         p.add('clockcase' if p.key == 'halloween' else 'plant', 1.23, 5.17, 23)
@@ -94,15 +102,16 @@ def _hearth(p):
             p.on(fire, 'nutcracker', offset, -.13)
         p.on(tea, 'advent')
         p.camera('Christmas Eve', (3.41, .04, 1.42), (3.35, 5.39, 1.04), 28)
-        p.camera('Under the tree', (3.76, 2., .64), (1.6, 4.7, 1.16), 24, aperture=4)
+        p.camera('Under the tree', (3.76, 2., .64), (1.83, 4.7, 1.16), 24, aperture=4)
     elif p.key == 'halloween':
-        p.on(tea, 'witchhat', .17)
-        p.on(tea, 'candle', -.27)
-        p.on(fire, 'ghost', .5, -.11)
-        p.on(fire, 'jackolantern', -.57)
+        p.on(tea, 'witchhat', .17, angle=-5, color='#514264')
+        p.on(tea, 'candle', -.27, power=1.36)
+        p.on(fire, 'ghost', .5, -.11, -12)
+        p.on(fire, 'jackolantern', -.57, -.05, 13)
         p.add('pumpkin', 2.45, 5.23)
         p.add('jackolantern', 2.16, 4.67, 18, w=.52, d=.52, h=.46)
-        p.camera('Halloween', (4.3, .58, 1.46), (3.11, 4.76, 1.09), 29)
+        p.room.update(ambient=.77, exposure=.36)
+        p.camera('Halloween', (4.14, .21, 1.54), (3.27, 4.76, .94), 26)
     else:
         p.on(fire, 'candle', -.68)
         p.on(fire, 'vase', .63)
@@ -112,7 +121,16 @@ def _hearth(p):
             p.on(fire, 'shamrock', -.41)
             p.add('stool', 2.9, 2.06, z=.018)
         p.camera('By the fire', (2.74, .22, 1.36), (3.95, 5.08, 1.1), 25)
+        p.camera('At the sofa', (5.18, 1.52, 1.08), (3.63, 3.05, .58), 34, aperture=5.6)
     p.camera('Firebox', (3.83, 3.47, .94), (3.83, 5.5, .69), 23)
+    if p.key == 'yuletide':
+        p.camera('Mantel garland', (3.05, 2.35, 1.52), (3.83, 5.36, 1.65), 29, aperture=8)
+        p.camera('Glass and fir', (2.37, 3.12, 1.52), (1.84, 4.36, 1.34), 51, aperture=5.6)
+        p.camera('Knitted wool', (3.51, 3.96, 1.23), (3.15, 5.09, 1.055), 42, aperture=5.6)
+        p.camera('The sentry', (4.03, 4.19, 1.57), (4.49, 5.36, 1.565), 44, aperture=8)
+    elif p.key == 'halloween':
+        p.camera('Candlelight', (3.78, 1.73, .92), (3.96, 2.92, .575), 39, aperture=5.6)
+        p.camera('The carving', (2.95, 3.52, .43), (2.19, 4.71, .24), 43, aperture=5.6)
 
 
 def _cottage(p):
@@ -122,8 +140,8 @@ def _cottage(p):
     p.add('window', 0, 2.26, w=2.04, h=1.68, z=.82)
     p.add('door', 5.8, 1.12)
     p.add('stove', 4.95, 4., -32)
-    p.add('rug', 2.55, 2.44, w=3.8, d=1.83)
-    p.add('sofa', 2.59, 3.92)
+    p.add('rug', 2.55, 2.32, w=3.8, d=1.83)
+    p.add('midcentury' if p.key=='harvest' else 'sofa', 2.59, 3.92)
     tea = p.add('lowtable', 2.66, 2.46, z=.018)
     p.add('stool', 3.92, 2.24, z=.018)
     p.add('lamp', 4.16, 4.42)
@@ -147,7 +165,9 @@ def _cottage(p):
     else:
         p.on(tea, 'atlas', -.18, angle=12)
         p.on(tea, 'candle', .31)
+        p.camera('Snow and birch', (1.72, .19, 1.32), (3.12, 3.99, 1.03), 22)
         p.camera('Window seat', (4.33, .26, 1.32), (2.19, 3.83, .94), 26)
+    p.camera('Coffee table', (2.43, .99, 1.), (2.66, 2.52, .52), 35, aperture=4)
     p.camera('Wood stove', (3.09, 1.36, .86), (4.49, 4., .74), 39, aperture=4)
 
 
@@ -160,8 +180,8 @@ def _conservatory(p):
     for x in (.5, 6.5):
         p.add('window', x, 5.1, w=1.06, z=.24, h=2.54)
     p.add('door', 4.87, 0)
-    p.add('rug', 3.46, 3.07, w=4.95, d=3.65)
-    p.add('sofa', 2.44, 3.99, 19, z=.018, drape='Across seat' if p.key == 'glasshouse' else 'Over back')
+    p.add('rug', 3.56, 2.44, 19, w=4.36, d=2.16)
+    p.add('sofa', 2.44, 3.99, 19, drape='Across seat' if p.key == 'glasshouse' else 'Over back')
     p.add('chair', 5.13, 2.96, -55, z=.018)
     p.add('plant', .72, 3.27, 11, h=1.92)
     p.add('lamp', .71, 2.24)
@@ -186,6 +206,7 @@ def _conservatory(p):
         p.on(tea, 'books', .26, angle=-16)
     p.camera('Sunroom', (4.34 if p.key == 'midsummer' else 2.97, .16, 1.28), (3.45, 4.1, 1.04), 21)
     p.camera('At the table', (4.31, 1.66, .87), (3.38, 2.77, .6), 38, aperture=4)
+    p.camera('Garden light', (5.91, 1.79, 1.34), (2.45, 4.15, 1.08), 30)
 
 
 def _penthouse(p):
@@ -194,8 +215,8 @@ def _penthouse(p):
     p.add('window', 4.4, 5.6, w=4.42, h=2.88, z=.27)
     p.add('window', 7, 3.42, w=3.56, h=2.88, z=.27)
     p.add('door', 0, 1.12)
-    p.add('rug', 4.37, 3.42, w=4.29, d=2.58)
-    p.add('sofa', 5.96, 3.41, -90, z=.018, drape='Right arm' if p.key == 'newyear' else 'Over back')
+    p.add('rug', 3.68 if p.key=='skyline' else 3.75, 3.42, w=3.09, d=2.58)
+    p.add('marea' if p.key=='skyline' else 'sofa', 5.96, 3.41, -90, drape='Right arm' if p.key == 'newyear' else 'Over back')
     p.add('bench', 4.42, 4.98)
     p.add('lamp', 6.44, 4.99)
     p.add('stool', 2.8, 3.05, z=.018)
@@ -205,7 +226,7 @@ def _penthouse(p):
         p.add('tree', 2.67, 4.66, -5)
     else:
         p.add('plant', 2.55, 4.8, 14)
-    cabinet = p.add('console', .96, 5.32, w=1.51)
+    cabinet = p.add('brassconsole' if p.key=='newyear' else 'console', .96, 5.32, w=1.51)
     p.style()
     if p.key == 'newyear':
         p.add('balloons', 1.64, 4.59)
@@ -227,6 +248,7 @@ def _penthouse(p):
             p.on(tea, 'advent' if p.key == 'silver' else 'vase', -.29)
     p.camera('Corner loft', (3.31 if p.key == 'silver' else 1.15, .18, 1.48), (3.75, 4.42, 1.04), 23)
     p.camera('City lights', (3.69, 1.34, .99), (4.21, 3.42, .57), 45, aperture=2.8)
+    p.camera('Above the avenue', (4.64, 2.11, 1.32), (4.68, 5.62, 1.66), 36)
 
 
 def _hall(p):
@@ -479,8 +501,8 @@ def _terrace(p):
     p.add('balcony', 3.6, 6.49, 180, w=5.52, d=1.26)
     for x in (0, 7.2):
         p.add('window', x, 3.38, w=3.44, h=2.55, z=.29)
-    p.add('rug', 3.6, 3.1, w=4.25, d=3.38)
-    p.add('sofa', 2.05, 3.12, 90, z=.018)
+    p.add('rug', 4.21, 3.1, w=3., d=3.1)
+    p.add('canape' if p.key=='eid' else 'sofa', 2.05, 3.12, 90)
     p.add('stool', 5.14, 2.54, z=.018)
     p.add('stool', 5.14, 3.62, z=.018)
     tea = p.add('lowtable', 3.8, 3.06, w=1.51, d=1.01, z=.018)
@@ -516,6 +538,7 @@ def _terrace(p):
         p.camera('Rangoli', (3.51, .26, 2.83), (3.8, 2.82, .41), 22)
     p.camera('Terrace', (4.57 if p.key in ('ramadan', 'tea') else 3.37, .28, 1.34), (3.63, 4.25, .96), 21)
     p.camera('Low table', (4.41, 1.56, 1.03), (3.8, 3.05, .56), 31, aperture=4)
+    p.camera('French doors', (2.94, 2.02, 1.22), (3.62, 5.67, 1.47), 33)
 
 
 def _cafe(p):
@@ -526,8 +549,8 @@ def _cafe(p):
     p.add('window', 4.83, 5.6, w=3.36, z=.42, h=2.34)
     p.add('door', 1.17, 0)
     p.pendant(5.34, 3.45, 1.27)
-    p.add('rug', 5.34, 3.45, w=3.4, d=2.69)
-    dining = p.add('gateleg', 5.34, 3.45, z=.018)
+    p.add('rug', 5.28, 3.45, w=3.28, d=2.69)
+    dining = p.add('rounddining' if p.key=='morning' else 'gateleg', 5.34, 3.45, z=.018)
     for x, angle in ((4.19, 90), (6.49, -90)):
         p.add('diningchair', x, 3.45, angle, z=.018)
     p.add('plant', 2.98, 4.84)
@@ -551,6 +574,7 @@ def _cafe(p):
         p.on(dining, 'pie', -.28, -.04)
     p.camera('Bay window', (3.32, 1.31, 1.46), (5.59, 3.75, 1.15), 27)
     p.camera('For two', (5.31, 1.67, 1.3), (5.34, 3.44, .91), 41, aperture=4)
+    p.camera('Across the bay', (3.94, 3.81, 1.29), (7.68, 3.54, 1.14), 30)
 
 
 def _observatory(p):
@@ -663,7 +687,8 @@ def _studio(p):
         p.add('chess' if p.key == 'match' else 'side', 2.56, 2.21, z=.018)
         desk = p.add('console', 2.61, 4.4, w=1.64)
     else:
-        desk = p.add('parquetdesk' if p.key == 'writer' else 'bureau', 2.51, 2.38, -12, z=.018)
+        kind = {'writer':'parquetdesk', 'collector':'campaign', 'botanist':'scandidesk'}.get(p.key,'bureau')
+        desk = p.add(kind, 2.51, 2.38, -12, z=.018)
         p.add('chair', 2.65, 3.41, 5, z=.018)
     p.add('lamp', 3.59, 3.7)
     if p.key == 'botanist':
@@ -723,11 +748,11 @@ def _pavilion(p):
     p.room.update(azimuth=107, altitude=22)
     p.add('window', 4.23, 5.38, w=4.45, z=.21, h=3.07)
     p.add('door', 7.58, 0)
-    p.add('rug', 4.23, 3., w=4.12, d=3.1)
+    p.add('rug', 4.23, 3., 90, w=3.08, d=1.76)
     for side in (-1, 1):
         p.add('pillar', 4.23 + 2.7*side, 4.33, h=3.73)
         p.add('plant', 4.23 + 3.48*side, 3.31, -63*side, h=2.18)
-        p.add('sofa', 4.23 + 1.52*side, 3., -90*side, z=.018,
+        p.add('sofa', 4.23 + 1.52*side, 3., -90*side,
               drape='Left arm' if side < 0 else 'Right arm')
         p.pendant(4.23 + 1.47*side, 3., 1.36)
     tea = p.add('table', 4.23, 3., 0 if p.key == 'solstice' else 90, z=.018)
@@ -898,6 +923,7 @@ _SCENES = {
 
     **room_habitats.catalog(_Scene),
     **room_vignettes.catalog(_Scene),
+    **room_interiors.catalog(_Scene),
 
     'empty': _Scene('Empty room', 'Empty rooms', 'Simple rectangle with a wide camera', None, _empty),
     'curve': _Scene('Empty rotunda', 'Empty rooms', 'A high ceiling and a deep curved wall', None, _empty),
@@ -916,4 +942,7 @@ def make(key):
         return data.validate(spec.layout())
     plan = _Plan(key, spec)
     spec.layout(plan)
+    room_starter_finishes.apply(plan.room, key)
+    if data.weather_field(plan.room):
+        plan.room['weather_loop'] = True
     return data.editable(plan.room)

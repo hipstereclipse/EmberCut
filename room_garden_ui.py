@@ -1,4 +1,4 @@
-"""Edit exterior layers on the private copy in the Sky & motion dialog."""
+"""Edit exterior layers on the private copy in the Sky & weather dialog."""
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QCheckBox
@@ -14,7 +14,6 @@ class Garden:
         self.dialog = dialog
         self.index = max(0,len(dialog.room.get('garden',()))-1)
         self.new_key = 'wildlife-fox'
-        self.through = any(o['kind'] in ('opening','window','glassdoor') for o in dialog.room['objects'])
         self.view = room_view.Projection(dialog.room,'camera',*dialog.dims)
 
     @property
@@ -28,7 +27,7 @@ class Garden:
     def add(self):
         if len(self.objects) >= room_garden.LIMIT:
             return
-        ids = self.dialog.interior.get('ids') if self.through else None
+        ids = self.dialog.interior.get('ids') if self.dialog.through.isChecked() else None
         obj = room_garden.create(self.new_key,self.view,ids,self.objects)
         self.dialog.room.setdefault('garden',[]).append(obj)
         self.select(len(self.objects)-1)
@@ -54,10 +53,6 @@ class Garden:
         self.objects[self.index][field] = value
         self.dialog.refresh()
 
-    def show_room(self, checked):
-        self.through = checked
-        self.dialog.refresh()
-
     def controls(self, col, section, add, hint):
         d = self.dialog
         d.photo.setCursor(Qt.CrossCursor if self.objects else Qt.ArrowCursor)
@@ -73,10 +68,6 @@ class Garden:
         library.activated.connect(lambda i:setattr(self,'new_key',library.itemData(i)))
         col.addWidget(library)
         line,row = box(True)
-        through = QCheckBox('Show room')
-        through.setChecked(self.through)
-        through.toggled.connect(self.show_room)
-        row.addWidget(through,1)
         insert = button('Add',self.add,'ai')
         insert.setEnabled(len(self.objects)<room_garden.LIMIT)
         row.addWidget(insert,1)

@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from PySide6.QtGui import QImage
@@ -30,6 +31,26 @@ def south_window():
 
 
 class SkySettings(unittest.TestCase):
+    def test_framing_belongs_to_each_shot(self):
+        room = south_window()
+        other = dict(room, active=1)
+        key = room_render.fingerprint(other, 320, 180, 0)
+        original = room_render.fingerprint(room, 320, 180, 0)
+        camera = room['cameras'][0]
+        camera.update(sky_zoom=1., sky_x=0., sky_y=0.)
+        self.assertFalse(data.outdoor_plate(room))
+        camera.update(sky_zoom=.4, sky_x=-2, sky_y=2)
+        self.assertEqual(data.editable(json.loads(json.dumps(room))), room)
+        self.assertTrue(data.outdoor_plate(room))
+        self.assertFalse(data.outdoor_motion(room))
+        self.assertFalse(data.outdoor_plate(other))
+        self.assertEqual(key, room_render.fingerprint(other, 320, 180, 0))
+        self.assertNotEqual(original, room_render.fingerprint(room, 320, 180, 0))
+        for name,value in [('sky_zoom',.39),('sky_zoom',4.01),('sky_x',-2.1),('sky_y',2.1),
+                           ('sky_zoom',True),('sky_x',float('nan'))]:
+            with self.subTest(name=name,value=value), self.assertRaises(ValueError):
+                data.validate(dict(other,cameras=[dict(camera,**{name:value}),room['cameras'][1]]))
+
     def test_legacy_and_custom_rooms(self):
         room = south_window()
         for key in ('weather', 'intensity', 'sky'):
@@ -136,6 +157,80 @@ class SkyProjection(unittest.TestCase):
         image = self.plate.convertToFormat(QImage.Format_RGB32)
         room_outside.fill(image, room, self.view, self.ids, room_view._renderer(), **timing)
         return np.frombuffer(image.constBits(), np.uint32).reshape(self.ids.shape).copy()
+
+    def test_pan_and_zoom_across_window_and_original_sky(self):
+        # Align pixel centres at 3x magnification and shift right/down by
+        # one eighth of the frame. Only compare rays visible in both shots.
+        y,x = np.nonzero(self.ids==-1)
+        u = 3*x-255+32
+        v = 3*y-143+18
+        valid = (u>=0)&(v>=0)&(u<256)&(v<144)
+        valid[valid] &= self.ids[v[valid],u[valid]]==-1
+        self.assertGreater(valid.sum(),1000)
+        for name in ('Original','Earth day'):
+            room = dict(deepcopy(self.room),sky=name)
+            base = self.render(room)
+            room['cameras'][0].update(sky_zoom=3,sky_x=.125,sky_y=.125)
+            shifted = self.render(room)
+            self.assertGreater(np.count_nonzero(shifted!=base),1000)
+            np.testing.assert_array_equal(shifted[self.ids!=-1],base[self.ids!=-1])
+            np.testing.assert_allclose(shifted[v[valid],u[valid]].view(np.uint8),
+                                       base[y[valid],x[valid]].view(np.uint8),atol=1)
+
+    def test_preset_and_click_target_in_reframed_shot(self):
+        room = self.room
+        room['cameras'][0].update(sky_zoom=1.8,sky_x=.26,sky_y=.12)
+        sky.select(room,'Earth day',(144,256))
+        view = room_view.Projection(room,'camera',144,256)
+        ray = room_outside.sky_ray(room,view,0,-.2)
+        np.testing.assert_allclose(sky.settings(room,0)[21:24],ray/np.linalg.norm(ray),atol=.0002)
+
+    def test_reflection_panorama_uses_reframed_direction(self):
+        room = self.room
+        shot = room['cameras'][0]
+        shot['tz'] = shot['z']
+        view = room_view.Projection(room,'camera',256,144)
+        def panorama():
+            image = QImage(66,33,QImage.Format_RGB32)
+            room_outside.fill(image,room,view,None,room_view._renderer())
+            return image
+        # In this equirectangular map, pixel (16,16) points due south.
+        # Pan the image so this ray now samples the next longitude.
+        base = panorama()
+        shot.update(sky_zoom=2,sky_x=2*np.tan(2*np.pi/66)*view.scale/view.w)
+        self.assertNotEqual(base.pixel(16,16),base.pixel(17,16))
+        self.assertEqual(panorama().pixel(16,16),base.pixel(17,16))
+
+    def test_mixed_cycles_shots_use_separate_environments_and_cache(self):
+        room = self.room
+        room['cameras'][1] = dict(room['cameras'][0],sky_zoom=1.5)
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        def trace(shot,path,w,h,samples,job):
+            image = QImage(w,h,QImage.Format_ARGB32)
+            image.fill(0 if data.outdoor_plate(shot) else 0xff012345)
+            self.assertTrue(image.save(str(path)))
+        with patch.object(room_render,'trace',side_effect=trace) as render:
+            for _ in range(2):
+                project = room_render.shots(room,[0,1],(128,72),4,1,Job(None),folder)
+                first,second = project['clips']
+                self.assertEqual(QImage(first['path']).pixel(64,36),0xff012345)
+                self.assertNotEqual(QImage(second['path']).pixel(64,36),0xff012345)
+                self.assertEqual(second['room3d']['cameras'][1]['sky_zoom'],1.5)
+            self.assertEqual(render.call_count,2)
+
+    def test_weather_and_garden_stay_in_place(self):
+        import room_garden
+        tree = room_garden.create('botany-birch',self.view)
+        room = dict(deepcopy(self.room),garden=[tree],weather='Cherry blossoms',intensity=.8)
+        # A constant background isolates the two nearer layers.
+        flat = QImage(32,16,QImage.Format_RGB32)
+        flat.fill(0xff404040)
+        with patch.object(room_outside,'_landscape',return_value=flat):
+            base = self.render(room,phase=.25)
+            self.assertTrue(np.any(base!=self.render(dict(room,garden=[]),phase=.25)))
+            self.assertTrue(np.any(base!=self.render(room,phase=.75)))
+            room['cameras'][0].update(sky_zoom=.65,sky_x=.08,sky_y=-.1)
+            np.testing.assert_array_equal(base,self.render(room,phase=.25))
 
     def test_weather_visibility_motion_and_wrap(self):
         clear = self.render(self.room)

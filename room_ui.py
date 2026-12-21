@@ -4,7 +4,7 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
-import tempfile
+from time import monotonic
 
 from PySide6.QtCore import Qt, QSize, QSignalBlocker, QTimer
 from PySide6.QtGui import QColor, QIcon, QPixmap, QImage, QShortcut, QKeySequence
@@ -21,6 +21,10 @@ import room_arrange
 import room_balconies
 from room_models import MODELS, LIGHTS, parts
 import room_stairs
+import room_rugs
+import room_rug_styles
+import room_models
+import room_mantels
 import room_life
 import room_sky
 import room_view
@@ -35,7 +39,8 @@ import room_pillows as pillows
 from scene_start import plain
 
 MODES = {'plan':'Floor plan', 'orbit':'3D layout', 'camera':'Camera'}
-QUALITY = {'Draft · placement':0, 'Cycles · fast':12, 'Cycles · fine':48, 'Cycles · studio':128}
+QUALITY = {'Draft · placement':0, 'Cycles · quick':4, 'Cycles · fast':12,
+           'Cycles · fine':48, 'Cycles · studio':128}
 LIGHTING = {
     'Morning':(1.,1.1,1.3,112,32,.42,0.),
     'Afternoon':(.95,1.45,1.,185,26,.62,0.),
@@ -67,14 +72,50 @@ def read_room(parent):
             QMessageBox.warning(parent,'Open room',str(ex))
 
 
-@lru_cache(maxsize=180)
+STARTING_STYLES = {
+    'fireplace': ('Mantel', room_models.HEARTH_STYLES),
+    'window': ('Window style', room_models.WINDOW_STYLES),
+    'rug': ('Rug style', ('Area rug', *room_rug_styles.DESIGNS)),
+}
+
+DRAPE_HINTS = {
+    'Over back': 'Run the throw down the back cushions, across the seat and over the front.',
+    'Left arm': 'Hang the throw over the outside of the left arm.',
+    'Right arm': 'Hang the throw over the outside of the right arm.',
+    'Across seat': 'Spread the throw across the seat with the hem over the front.',
+    'Left cascade': 'Sweep the throw diagonally across the left side of the back and seat.',
+    'Right cascade': 'Sweep the throw diagonally across the right side of the back and seat.',
+    'Back runner': 'Fold the throw lengthwise over the backrest, leaving the seat clear.',
+    'Folded on seat': 'Stack the folded throw on the cushions with the front edge clear.',
+    'Loose on seat': 'Let one corner of the rumpled throw hang over the front.',
+}
+
+
+def styled_model(kind,style):
+    if kind=='rug' and style in room_rug_styles.DESIGNS:
+        return room_rug_styles.make(style)
+    if kind=='window':
+        return data.model(kind,0,0,name=style,window_style=style)
+    if kind=='fireplace':
+        return data.model(kind,0,0,name=style,hearth_style=style,color=room_models.HEARTH_COLORS[style])
+    return data.model(kind,0,0)
+
+
+@lru_cache(maxsize=240)
 def thumbnail(kind,layout=None):
     """Reuse actual model geometry, independent of viewport resolution."""
     if kind in room_life.MODELS:
         preview=Path(__file__).resolve().parent/'room_previews'/(kind+'.png')
         if preview.is_file():
             return QIcon(str(preview))
-    obj = data.model(kind,0,0,z=0)
+    obj = styled_model(kind,layout) if layout and kind in STARTING_STYLES else data.model(kind,0,0)
+    if kind=='fireplace':
+        room = data.default_room(False)
+        room.update(objects=[obj], ambient=1.34, exposure=.29)
+        view = room_view.Projection(room,'orbit',416,256,-77,12,zoom=1.26,focus=0)
+        image = room_view.draw(room,view,'orbit',focus=0)[0]
+        return QIcon(QPixmap.fromImage(image.scaled(208,128,Qt.IgnoreAspectRatio,Qt.SmoothTransformation)))
+    obj['z'] = 0
     size = max(obj['w'],obj['d'],obj['h'])
     room = data.default_room(False)
     room['outline'] = [[-size,-size],[size,-size],[size,size],[-size,size]]
@@ -84,7 +125,12 @@ def thumbnail(kind,layout=None):
     image = QImage(208,128,QImage.Format_RGB32)
     image.fill(QColor('#22252a'))
     room['objects'].append(obj)
-    if layout:
+    if kind=='rug':
+        if layout in room_rugs.DESIGNS:
+            room_rugs.dress(obj,layout)
+        view=room_view.Projection(room,'plan',208,128)
+        view.scale=min(186/obj['w'],116/obj['d'])
+    elif layout and pillows.seating(obj):
         pillows.arrange(room,0,layout)
     meshes=[room_view.furniture(item,i) for i,item in enumerate(room['objects'])]
     if kind in room_stairs.MODELS or kind in room_balconies.MODELS or kind=='chandelier' or kind in room_life.MODELS:
@@ -144,7 +190,8 @@ class RoomBuilder(QDialog):
         self.panel='Room'
         self.back,self.forward=[],[]
         self.job=self.result_scene=None
-        self.previews={}
+        self.render_timer=QTimer(self,interval=1000)
+        self.render_timer.timeout.connect(self.render_status)
         self.layout_root=QVBoxLayout(self)
         self.layout_root.setContentsMargins(0,0,0,0)
         self.layout_root.setSpacing(0)
@@ -166,6 +213,8 @@ class RoomBuilder(QDialog):
         self.redo_btn=tool('redo','Redo   Ctrl+Shift+Z',self.redo)
         row.addWidget(self.undo_btn)
         row.addWidget(self.redo_btn)
+        row.addWidget(button('Sky && weather',self.sky_dialog,'ai','Wind',
+                             tip='Frame the outside view for this camera and change weather and sky effects'))
         self.proof=button('Render preview',lambda:self.start_render(True),'ai','eye')
         row.addWidget(self.proof)
         row.addWidget(button('Update shot' if clip else 'Add to timeline',self.start_render,'accent','plus'))
@@ -246,11 +295,17 @@ class RoomBuilder(QDialog):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         side.addWidget(self.scroll,1)
         side.addWidget(line())
-        side.addWidget(label('TIMELINE OUTPUT','section'))
+        side.addWidget(label('PREVIEW & TIMELINE','section'))
         samples=clip.get('room_samples') if clip else None
-        selected=next((k for k,v in QUALITY.items() if v==samples), 'Cycles · fine' if room_render.blender() else 'Draft · placement')
+        have_cycles=bool(room_render.blender())
+        self.auto_quality=clip is None and have_cycles
+        default='Cycles · quick' if clip is None else 'Cycles · fine'
+        selected=next((k for k,v in QUALITY.items() if v==samples),
+                      default if have_cycles else 'Draft · placement')
         self.quality=combo(list(QUALITY),selected)
         self.quality.setAccessibleName('Render quality')
+        self.quality.setToolTip('Draft skips Blender. Quick uses fewer samples and simpler geometry. '
+                                'Choose Fine or Studio for close-ups and cleaner shadows.')
         side.addWidget(self.quality)
         self.scope=combo(['Active shot','All cameras'])
         self.scope.setAccessibleName('Shots to render')
@@ -266,7 +321,7 @@ class RoomBuilder(QDialog):
         self.fire.toggled.connect(lambda on:self.change(lambda r:r.update(fire_loop=on)))
         self.fire_row,fire_bar=box(True,gap=2)
         fire_bar.addWidget(self.fire,1)
-        self.fire_options=tool('Fire','Wood, flame color and burn schedule',self.choose_fire,'ai')
+        self.fire_options=tool('Fire','Wood, flame color, fire position, edges and burn schedule',self.choose_fire,'ai')
         fire_bar.addWidget(self.fire_options)
         side.addWidget(self.fire_row)
         self.animate_models=QCheckBox('Animate 3D models')
@@ -274,7 +329,7 @@ class RoomBuilder(QDialog):
         self.animate_models.toggled.connect(lambda on:self.change(lambda r:r.update(model_motion=on)))
         side.addWidget(self.animate_models)
         self.info=small_text('')
-        self.quality.currentTextChanged.connect(self.quality_hint)
+        self.quality.currentTextChanged.connect(self.choose_quality)
         self.duration.valueChanged.connect(self.quality_hint)
         self.scope.currentIndexChanged.connect(self.preview_timing)
         self.duration.valueChanged.connect(self.preview_timing)
@@ -294,7 +349,8 @@ class RoomBuilder(QDialog):
         row.addWidget(self.cancel)
         self.layout_root.addWidget(status)
         for key,fn in [('Ctrl+Z',self.undo),('Ctrl+Shift+Z',self.redo),('Ctrl+Y',self.redo),
-                       ('Ctrl+S',self.save_room),('Ctrl+O',self.open_room),('Ctrl+D',self.duplicate)]:
+                       ('Ctrl+S',self.save_room),('Ctrl+O',self.open_room),('Ctrl+D',self.duplicate),
+                       ('Ctrl+R',self.swap_object)]:
             QShortcut(QKeySequence(key),self.controls,activated=fn,context=Qt.WidgetWithChildrenShortcut)
         self.mode('orbit')
         self.refresh()
@@ -389,6 +445,8 @@ class RoomBuilder(QDialog):
                     'Customize in Object' if kind=='tree' else '')
             if kind in room_life.MODELS:
                 hint='3D · Click inside or beyond the walls. Set motion and size in Object.'
+            if kind=='rug':
+                hint='Edit the outline, pattern and material in Object'
             if kind in room_stairs.MODELS:
                 hint='Choose treads, carpet, railing and rise in Object'
             if kind in room_balconies.MODELS:
@@ -407,6 +465,17 @@ class RoomBuilder(QDialog):
         self.start_label.hide()
         self.start_layout.hide()
         col.addWidget(self.start_layout)
+        self.style_timer=QTimer(self,interval=16)
+        self.style_timer.timeout.connect(self.next_style_icon)
+        self.start_style=combo([])
+        self.start_style.setIconSize(QSize(64,40))
+        self.start_style.setMaxVisibleItems(8)
+        self.start_style.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.start_style.setMinimumContentsLength(12)
+        self.start_style.setFixedHeight(42)
+        self.start_style.activated.connect(self.choose_start_style)
+        col.addWidget(self.start_style)
+        self.start_style.hide()
         self.relative_angle=0
         self.pillow_copies=None
         self.no_matches=small_text('No matches. Try a different category or search.')
@@ -452,6 +521,13 @@ class RoomBuilder(QDialog):
             aliases='couch sofa throw pillow blanket' if key in room_throws.SOFAS else (
                     'fir pine baubles ornaments lights xmas' if key=='tree' else '')
             aliases+=' '+room_life.tags(key)
+            if key in STARTING_STYLES:
+                title,options=STARTING_STYLES[key]
+                aliases+=' '+title+' '+' '.join(options)
+            if key in data.SHELVES:
+                aliases+=' bookshelf bookshelves shelving bookcase'
+            if key=='rug':
+                aliases+=' carpet carpets rugs runner custom shape outline '+' '.join((*room_rugs.PATTERNS,*room_rugs.FIBRES))
             if key=='pillow':
                 aliases+=' bolster round lumbar square'
             if key in room_stairs.MODELS:
@@ -490,17 +566,39 @@ class RoomBuilder(QDialog):
         self.motion.setToolTip(title)
         self.motion.setAccessibleName(title)
 
+    def choose_quality(self):
+        self.auto_quality=False
+        self.clear_photo()
+        self.quality_hint()
+
     def quality_hint(self):
+        moving=self.room.get('model_motion',True) and room_life.animated(self.room)
+        # Never turn a new moving shot into hundreds of ray traces unless
+        # the user chose Cycles. Reopened clips retain their saved quality.
+        if self.auto_quality:
+            with QSignalBlocker(self.quality):
+                self.quality.setCurrentText('Draft · placement' if moving else 'Cycles · quick')
         samples=QUALITY[self.quality.currentText()]
-        if samples and self.room.get('model_motion',True) and room_life.animated(self.room):
-            self.info.setText('Cycles renders each moving frame. Use Draft for a faster preview.')
+        self.proof.setToolTip('Check lighting and materials with Cycles.' if samples else
+                              'Preview without Blender. Select Cycles for ray tracing and imported models.')
+        if samples and moving:
+            duration=room_render.source_duration(self.clip) if self.clip else self.duration.value()
+            if room_life.has_cues(self.room) and duration>room_life.period(self.room):
+                self.info.setText('Cycles renders each distinct pose. Choose Draft for faster motion.')
+                return
+            _,poses=room_render.motion_frames(self.room,duration)
+            self.info.setText(f'{poses} Cycles frames per shot. Choose Draft for faster motion.')
             return
         self.info.setText(f'{self.dimensions[0]} × {self.dimensions[1]}   ·   '+
-                          (f'Up to {samples} samples per pixel' if samples else 'Interactive lighting'))
+                          (f'Up to {samples} samples per pixel' if samples else 'No ray tracing'))
 
     def hint(self):
-        if self.canvas.pending and pillows.seating(self.canvas.pending) and self.pillow_copies is None:
+        if self.canvas.outline_mode:
+            self.note('Drag a point to shape the rug   ·   + adds a point   ·   Right-click removes it   ·   Esc to finish')
+        elif self.canvas.pending and pillows.seating(self.canvas.pending) and self.pillow_copies is None:
             self.note('Choose a pillow layout under Furnish, then click to place the seat   ·   Esc to cancel')
+        elif self.canvas.pending and self.start_style.isVisible():
+            self.note('Choose a style under Furnish, then click to place it   ·   Esc to cancel')
         elif self.canvas.pending and self.canvas.pending['kind']=='pillow':
             self.note('Click to place the pillow on the seat   ·   Esc to cancel' if self.canvas.focus is not None else
                       'Click a sofa or chair to attach the pillow, or click the floor   ·   Esc to cancel')
@@ -517,12 +615,15 @@ class RoomBuilder(QDialog):
             self.note(f"Place {self.canvas.pending['name']} on {target}   ·   Esc to cancel")
         elif self.canvas.bend:
             self.note('Drag a blue handle to bend a solid wall. Pull it back to the midpoint to straighten it.')
+        elif (self.panel=='Object' and 0<=self.selected<len(self.room['objects'])
+              and self.room['objects'][self.selected]['kind']=='rug'):
+            self.note('Drag the rug to move   ·   Squares resize   ·   Circle rotates   ·   Delete to remove')
         elif self.canvas.mode=='plan':
             self.note('Drag corners or camera handles   ·   Double-click a wall to split it   ·   Right-drag to pan')
         elif self.canvas.mode=='orbit':
             self.note('Drag empty space to orbit   ·   Drag objects to move   ·   Right-drag to pan   ·   Scroll to zoom')
         else:
-            self.note('Drag to look around   ·   Scroll to change lens   ·   Render preview for final materials and light')
+            self.note('Drag to look around   ·   Scroll to change lens   ·   Double-click the view through a window to edit sky and weather')
 
     def record(self,before):
         if before!=self.room:
@@ -537,6 +638,7 @@ class RoomBuilder(QDialog):
             if follow:
                 room_arrange.fit_runs(updated,self.room)
                 surfaces.follow(updated,self.room)
+            room_rugs.settle(updated,self.room)
             data.validate(updated)
         except ValueError as error:
             self.refresh()
@@ -568,8 +670,17 @@ class RoomBuilder(QDialog):
     def history(self,source,dest):
         if source:
             dest.append(self.room)
+            previous = self.room
             self.room=source.pop()
-            self.selected=-1
+            # Keep the active cut visible across point edits. Structural
+            # changes can replace the selection with a different object.
+            if (self.canvas.outline_mode and self.canvas.editing_rug(self.room)
+                    and len(previous['objects'])==len(self.room['objects'])):
+                self.canvas.outline_point = self.canvas.outline_error = None
+                self.canvas.drag = None
+            else:
+                self.end_outline()
+                self.selected=-1
             self.unfocus()
             self.canvas.corner=None
             self.cancel_place()
@@ -609,10 +720,14 @@ class RoomBuilder(QDialog):
         self.modes[mode].setChecked(True)
         if mode=='camera':
             self.cancel_place()
-            self.choose_panel('Camera')
+            if not self.canvas.outline_mode:
+                self.choose_panel('Camera')
         self.hint()
 
     def curve_mode(self):
+        if self.canvas.outline_mode:
+            self.end_outline()
+            self.inspect()
         self.canvas.bend=self.bend_button.isChecked()
         self.canvas.update()
         self.hint()
@@ -649,6 +764,8 @@ class RoomBuilder(QDialog):
             self.mode('camera')
 
     def refresh(self):
+        if self.canvas.outline_mode and not self.canvas.editing_rug(self.room):
+            self.end_outline()
         if self.group.currentText()=='For this room':
             self.filter()
         if self.selected>=len(self.room['objects']):
@@ -704,6 +821,8 @@ class RoomBuilder(QDialog):
         self.hint()
 
     def select(self,index,panel='Object'):
+        if index!=self.selected:
+            self.end_outline()
         if self.canvas.focus is not None and index!=self.canvas.focus and (index<0 or
                 self.room['objects'][index].get('support',[-1])[0]!=self.canvas.focus):
             self.unfocus()
@@ -712,8 +831,12 @@ class RoomBuilder(QDialog):
         self.canvas.update()
 
     def choose_panel(self,panel):
+        if panel!='Object':
+            self.end_outline()
         self.panel=panel
         self.inspect(reset=True)
+        self.hint()
+        self.canvas.update()
 
     def prepare_model(self,item):
         kind=item.data(Qt.UserRole)
@@ -754,21 +877,63 @@ class RoomBuilder(QDialog):
         if kind in data.OPENINGS:
             obj['h']=min(obj['h'],self.room['height']-obj['z']-.1)
         self.prepare(obj)
+        if kind in STARTING_STYLES:
+            title,options=STARTING_STYLES[kind]
+            self.start_label.setText(title.upper())
+            self.start_label.show()
+            self.start_style.clear()
+            self.start_style.setAccessibleName(title)
+            self.start_style.addItems(options)
+            self.start_style.show()
+            self.style_timer.start()
+            self.hint()
+
+    def next_style_icon(self):
+        # A cold catalogue can require dozens of unique meshes. Start the
+        # placement immediately and fill the menu as the event loop permits.
+        obj=self.canvas.pending
+        if obj and self.start_style.isVisible() and obj['kind'] in STARTING_STYLES:
+            if self.canvas.is_navigating():
+                return
+            menu=self.start_style
+            for i in range(menu.count()):
+                if menu.itemIcon(i).isNull():
+                    menu.setItemIcon(i,thumbnail(obj['kind'],menu.itemText(i)))
+                    return
+        self.style_timer.stop()
+
+    def choose_start_style(self,index):
+        obj=self.canvas.pending
+        if obj and obj['kind'] in STARTING_STYLES and index>=0:
+            styled=styled_model(obj['kind'],self.start_style.itemText(index))
+            for key in ('x','y','z','angle','wall','power'):
+                styled[key]=obj[key]
+            if obj['kind']=='window':
+                styled['h']=obj['h']
+            self.canvas.pending=styled
+            self.canvas.update()
+            self.canvas.setFocus()
 
     def prepare(self,obj):
+        if self.canvas.outline_mode:
+            self.end_outline()
+            self.inspect()
         obj.pop('support',None)
         obj.pop('bay',None)
         if self.canvas.inspecting():
             self.unfocus()
         focused = self.canvas.focus
         on_deck = focused is not None and self.room['objects'][focused]['kind'] in surfaces.DECKS
-        if obj['kind'] in (*data.OPENINGS,*surfaces.DECKS,*room_stairs.MODELS) or (pillows.seating(obj) and not on_deck):
+        if (obj['kind'] in (*data.OPENINGS,*surfaces.DECKS,*room_stairs.MODELS)
+                or ((pillows.seating(obj) or obj['kind']=='rug') and not on_deck)):
             self.unfocus()
         if self.canvas.mode=='camera':
             self.mode('orbit')
         self.canvas.pending=obj
         self.pillow_copies=None
         self.relative_angle=0
+        self.start_style.hide()
+        self.start_label.setText('STARTING PILLOWS')
         self.start_label.setVisible(pillows.seating(obj))
         self.start_layout.setVisible(pillows.seating(obj))
         if pillows.seating(obj):
@@ -779,6 +944,7 @@ class RoomBuilder(QDialog):
 
     def cancel_place(self):
         self.canvas.pending=None
+        self.start_style.hide()
         self.start_layout.hide()
         self.start_label.hide()
         self.pillow_copies=None
@@ -800,6 +966,8 @@ class RoomBuilder(QDialog):
                 surfaces.attach(r,item,owner,self.canvas.level if seat is None else 0,x,y,True)
             else:
                 data.place(r,item,x,y)
+            if item['kind']=='rug' and owner is None:
+                room_rugs.fit_new(r,item)
             r['objects'].append(item)
             if pillows.seating(item):
                 if self.pillow_copies is not None:
@@ -889,20 +1057,45 @@ class RoomBuilder(QDialog):
             r['active']=max(0,r['active']-1)
         self.change(remove)
 
-    def catalog(self,replace=False):
+    def design_fireplace(self):
+        if self.job or not 0<=self.selected<len(self.room['objects']):
+            return
+        index=self.selected
+        if self.room['objects'][index]['kind']!='fireplace':
+            return
+        from room_mantel_ui import MantelDialog
+        dialog=MantelDialog(self)
+        if dialog.exec() and dialog.item!=self.room['objects'][index]:
+            def apply(room):
+                room['objects'][index]=dialog.item
+            # All caps keep the same support surface, even with a deeper hearth.
+            if self.change(apply,follow=False):
+                self.note('Fireplace updated   ·   Ctrl+Z to undo')
+        dialog.deleteLater()
+
+    def swap_object(self):
+        if self.job or not 0<=self.selected<len(self.room['objects']):
+            return
+        from room_swap_ui import SwapDialog
+        dialog=SwapDialog(self)
+        if dialog.exec() and dialog.candidate is not None:
+            # A replacement can have fewer outline handles or a different cut.
+            self.end_outline()
+            # Use exactly the validated room shown in the last preview.
+            self.cancel_place()
+            before,self.room=self.room,dialog.candidate
+            self.record(before)
+            self.panel='Object'
+            self.refresh()
+            self.scroll.verticalScrollBar().setValue(0)
+            self.note('Swapped to '+dialog.title.text()+'   ·   Ctrl+Z to undo')
+        dialog.deleteLater()
+
+    def catalog(self):
         from room_catalog import RoomCatalog
         dialog=RoomCatalog(self)
-        if replace:
-            kind=self.room['objects'][self.selected]['kind']
-            group={'chair':'Chairs & stools','pillow':'Rugs & textiles',
-                   'rug':'Rugs & textiles','vase':'Planters & vases','plant':'Planters & vases',
-                   'diningchair':'Chairs & stools','bed':'Beds'}.get(kind)
-            if room_throws.sofa(self.room['objects'][self.selected]):
-                group='Sofas'
-            if group:
-                dialog.group.setCurrentText(group)
         if dialog.exec():
-            self.imported(dialog.path,dialog.title,dialog.credit,dialog.dimensions,replace,
+            self.imported(dialog.path,dialog.title,dialog.credit,dialog.dimensions,
                           is_sofa=dialog.current.kind=='SOFA',is_pillow=dialog.current.kind=='PILLOW')
         dialog.deleteLater()
 
@@ -911,43 +1104,84 @@ class RoomBuilder(QDialog):
         if path:
             self.imported(path,Path(path).stem)
 
-    def imported(self,path,title,credit='',size=None,replace=False,is_sofa=False,is_pillow=False):
+    def imported(self,path,title,credit='',size=None,is_sofa=False,is_pillow=False):
+        from room_swap import imported_model
         try:
-            data.glb_header(path)
-            obj=dict(kind='glb',name=title.strip()[:100] or 'Model',power=1.,color='#aba199',
-                     wall=-1,x=0,y=0,z=0,angle=0,path=str(path),credit=credit)
-            mesh=room_view.imported(obj)
-            w,d,h=size or (mesh[1] if mesh else (1,1,1))
-            factor=max(1,max(w,d,h)/8)
-            obj.update(w=max(.001,w/factor),d=max(.001,d/factor),h=max(.001,h/factor))
-            if is_sofa:
-                obj['is_sofa']=True
-            elif is_pillow:
-                obj['loose_pillow']=True
-            if replace:
-                index=self.selected
-                def swap(room):
-                    old=room['objects'][index]
-                    if pillows.seating(old) and not is_pillow:
-                        obj['is_sofa']=True
-                        for key in ('sofa_front','seat_height','throw','throw_color','throw_trim','drape'):
-                            if key in old:
-                                obj[key]=old[key]
-                    if pillows.loose(old) and not is_sofa:
-                        obj['loose_pillow']=True
-                    for key in ('x','y','z','angle','support'):
-                        if key in old:
-                            obj[key]=old[key]
-                    if 'support' in obj:
-                        surfaces.attach(room,obj,*obj['support'],obj['x'],obj['y'],True)
-                    room['objects'][index]=obj
-                self.change(swap)
-                return
+            obj=imported_model(path,title,credit,size,is_sofa,is_pillow)
             self.prepare(obj)
-            if mesh is None:
+            if room_view.imported(obj) is None:
                 self.note('Click to place a box proxy. Use Cycles to render this model.')
         except (ValueError,OSError,KeyError,TypeError,AttributeError) as ex:
             QMessageBox.warning(self,'Could not import model',str(ex))
+
+    def end_outline(self):
+        canvas = self.canvas
+        if canvas.outline_mode:
+            canvas.outline_mode = False
+            canvas.outline_point = canvas.outline_error = None
+            canvas.unsetCursor()
+            canvas.update()
+
+    def toggle_outline(self):
+        self.clear_photo()
+        if self.canvas.outline_mode:
+            self.end_outline()
+        else:
+            self.cancel_place()
+            self.canvas.bend = False
+            self.bend_button.setChecked(False)
+            self.canvas.corner = None
+            self.canvas.outline_mode = True
+            self.canvas.update()
+        self.inspect(reset=True)
+        self.canvas.setFocus()
+        self.hint()
+
+    def set_rug_outline(self,room,points):
+        obj = room['objects'][self.selected]
+        if points is None:
+            obj.pop('rug_outline',None)
+        else:
+            room_rugs.set_outline(obj,points)
+        room_rugs.check_position(room,obj)
+
+    def remove_rug_point(self,index):
+        points = room_rugs.outline(self.room['objects'][self.selected])
+        if index is None or index>=len(points):
+            self.note('Click a point on the rug outline before pressing Delete.')
+            return
+        if len(points)<=3:
+            self.note('Keep at least three points on the rug outline.')
+            return
+        points.pop(index)
+        if self.change(lambda r:self.set_rug_outline(r,points)):
+            self.canvas.outline_point = None
+
+    def reset_rug_outline(self):
+        if self.change(lambda r:self.set_rug_outline(r,None)):
+            self.canvas.outline_point = None
+
+    def rug_outline_controls(self,col,obj):
+        editing = self.canvas.outline_mode
+        custom = 'rug_outline' in obj
+        points = room_rugs.outline(obj)
+        header,row = box(True,0,3)
+        row.addWidget(label('RUG OUTLINE','section'),1)
+        row.addWidget(label(f'{len(points)} points  ·  {data.area(points):.2f} m²','hint'))
+        col.addWidget(header)
+        actions,row = box(True,0,4)
+        caption = 'Done' if editing else 'Edit outline' if custom else 'Add outline'
+        row.addWidget(button(caption,self.toggle_outline,'accent' if editing else 'ai',
+                             None if editing else 'cut' if custom else 'plus',
+                             tip='Finish editing the rug' if editing else 'Shape the rug directly in the room'),1)
+        if custom:
+            row.addWidget(button('Reset outline',self.reset_rug_outline,'flat','undo',
+                                 tip='Restore the rectangle at the current size and rotation'))
+        col.addWidget(actions)
+        if editing:
+            col.addWidget(small_text('Drag a corner or pull a + to add a point. Right-click a point to remove it. Drag inside to move the rug.'))
+        else:
+            col.addWidget(small_text('Drag a square to resize or the circle to rotate. Snap turns in 5° steps.'))
 
     def inspect(self,reset=False):
         self.tabs[self.panel].setChecked(True)
@@ -975,16 +1209,21 @@ class RoomBuilder(QDialog):
             def edit(room):
                 v=target(room)
                 if key=='sky':
-                    room_sky.select(room,value)
+                    room_sky.select(room,value,self.dimensions)
                     return
                 if key=='is_sofa' and value:
                     v.pop('loose_pillow',None)
                 if key=='steps' and value is None:
                     v.pop('steps',None)
                     return
+                if key=='weather' and value in data.WEATHER_FIELDS:
+                    # A newly chosen particle weather starts in motion.
+                    room['weather_loop']=True
                 if key=='h' and v.get('kind')=='chandelier' and abs(v['z']+v['h']-room['height'])<.001:
                     v['z']=max(0.,room['height']-value)
                 v[key]=value
+                if panel=='Object' and v['kind']=='rug' and key in ('x','y','w','d','angle'):
+                    room_rugs.check_position(room,v)
                 if key=='shelves':
                     room_arrange.set_levels(v,int(value))
                 if panel=='Object' and v['kind'] in data.OPENINGS:
@@ -1008,7 +1247,7 @@ class RoomBuilder(QDialog):
             w.valueChanged.connect(lambda v:set_value(key,v))
             return w
         def tint(title,key):
-            value=target(r).get(key,pillows.TRIM if key=='trim' else
+            value=target(r).get(key,room_rugs.TRIM if key=='rug_trim' else pillows.TRIM if key=='trim' else
                                 room_throws.COLORS.get(key,room_stairs.COLORS.get(key)))
             def pick():
                 chosen=QColorDialog.getColor(QColor(value),self,'Choose finish')
@@ -1021,6 +1260,12 @@ class RoomBuilder(QDialog):
             value=target(r).get(key,next(iter(labels)))
             w=combo(list(labels.values()),labels[value])
             row(title,w)
+            if key=='throw' and value=='None':
+                w.setToolTip('Choose a pattern to adjust the drape, color and trim.')
+            elif key=='drape':
+                for i,name in enumerate(labels):
+                    w.setItemData(i,DRAPE_HINTS.get(name),Qt.ToolTipRole)
+                w.setToolTip(DRAPE_HINTS.get(value,''))
             w.activated.connect(lambda i:set_value(key,list(labels)[i]))
         def text_field(description):
             original=target(r)['name']
@@ -1072,8 +1317,8 @@ class RoomBuilder(QDialog):
             scene.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
             col.addWidget(scene)
             choice('Sky','sky',{k:k for k in room_sky.SKIES})
-            col.addWidget(button('Sky && motion…',self.sky_dialog,'ai','spark',
-                                 tip='Preview the sky, place suns and moons and set the passage of time'))
+            col.addWidget(button('Sky && weather…',self.sky_dialog,'ai','spark',
+                                 tip='Move and resize the outside view, place suns and moons and preview motion'))
             col.addWidget(button('3D animals && plants',lambda:self.show_group('Animals & plants'),'ai','plus',
                                  tip='Choose a model, then click inside or beyond the walls'))
             col.addWidget(button('Distant plants && wildlife…',lambda:self.sky_dialog(garden=True),'flat',
@@ -1084,7 +1329,7 @@ class RoomBuilder(QDialog):
             number('Intensity','intensity',0,1,.05,2,'')
             if r.get('weather') in data.WEATHER_FIELDS:
                 animate=QCheckBox('Animate weather')
-                animate.setChecked(r.get('weather_loop',False))
+                animate.setChecked(data.weather_animated(r))
                 animate.setToolTip('Add six seconds of looping motion outside the windows on the timeline.')
                 animate.toggled.connect(lambda on:set_value('weather_loop',on))
                 col.addWidget(animate)
@@ -1107,16 +1352,26 @@ class RoomBuilder(QDialog):
             else:
                 obj=r['objects'][selected]
                 kind=obj['kind']
+                col.addWidget(button('Swap object…',self.swap_object,'ai','loop',
+                                     tip='Preview similar models in place   ·   Ctrl+R'))
                 text_field('Object name')
                 stair=kind in room_stairs.MODELS
                 deck=kind in room_balconies.MODELS
+                if kind=='fireplace':
+                    section('Fireplace')
+                    col.addWidget(button('Design fireplace…',self.design_fireplace,'ai','layers',
+                                         tip='Mix surrounds, shelves, projecting hearths, linings and grates'))
+                    col.addWidget(small_text(obj.get('hearth_style',room_models.HEARTH_STYLES[0])+
+                                              '  ·  '+room_mantels.treatment(
+                                                  obj.get('hearth_style'),obj.get('hearth_base','As designed'))))
                 if kind in ('fireplace','stove'):
                     import behavior, room_fire_settings
                     settings=room_fire_settings.settings(obj)
                     section('Fire')
                     col.addWidget(small_text(behavior.WOOD[settings['wood']]+'  ·  '+
                                               behavior.FLAMES[settings['flame_color']][0]))
-                    col.addWidget(button('Wood && flame color…',lambda:self.edit_fire(selected),'ai','Fire'))
+                    col.addWidget(button('Wood && flame color…',lambda:self.edit_fire(selected),'ai','Fire',
+                                         tip='Choose wood and color, move the fire or edit its edges.'))
                     col.addWidget(button('Burn schedule…',lambda:self.edit_fire(selected,True),'','Fire'))
                     col.addWidget(small_text('Frame the full opening head-on. Use Render preview to see the first frame.'))
                 if kind in room_life.MODELS:
@@ -1226,6 +1481,40 @@ class RoomBuilder(QDialog):
                     col.addWidget(layouts)
                     if self.canvas.focus==selected:
                         col.addWidget(small_text('Choose Add pillow above the seat, then click to place it. Drag any pillow to move it.'))
+                if kind=='rug':
+                    from rug import swatch
+                    self.rug_outline_controls(col,obj)
+                    section('Rug design')
+                    designs=combo(['Choose a design…',*room_rugs.DESIGNS])
+                    designs.setAccessibleName('Rug design')
+                    designs.setIconSize(QSize(72,44))
+                    designs.setFixedHeight(32)
+                    for i,(pattern,fibre,edge,*_) in enumerate(room_rugs.DESIGNS.values(),1):
+                        designs.setItemData(i,f'{pattern}  ·  {fibre}  ·  {edge}',Qt.ToolTipRole)
+                        designs.setItemIcon(i,thumbnail('rug',designs.itemText(i)))
+                    pattern=obj.get('rug_pattern')
+                    for design,title in room_rugs.PHOTOS.items():
+                        designs.addItem(QIcon(QPixmap.fromImage(swatch(design))),title,design)
+                    if pattern in room_rugs.PHOTOS:
+                        designs.setCurrentIndex(designs.findData(pattern))
+                    designs.setMaxVisibleItems(9)
+                    designs.activated.connect(lambda i: i and self.change(
+                        lambda room:room_rugs.dress(target(room),designs.itemData(i) or designs.itemText(i))))
+                    col.addWidget(designs)
+                    for key,(title,items) in room_rugs.OPTIONS.items():
+                        if key=='rug_pattern':
+                            patterns={v:v for v in room_rugs.PATTERNS}
+                            if pattern in room_rugs.PHOTOS:
+                                patterns[pattern]='Photographic'
+                            choice(title,key,patterns)
+                        else:
+                            choice(title,key,{v:v for v in items})
+                    tint('Tint' if pattern in room_rugs.PHOTOS else 'Color','color')
+                    if obj.get('rug_edge')!='Bound' or (pattern!='Solid' and pattern not in room_rugs.PHOTOS):
+                        tint('Trim','rug_trim')
+                    col.addWidget(button('Reset rug placement',lambda:self.change(
+                        lambda room:room_rugs.reset(room,target(room))),'flat','undo',
+                        tip='Fit the rug on the floor near the hearth or room centre and keep the design'))
                 if kind=='pillow':
                     section('Throw pillow')
                     cut=combo(list(pillows.CUTS),obj.get('pillow_style','Square'))
@@ -1276,13 +1565,11 @@ class RoomBuilder(QDialog):
                     col.addWidget(button('Work on shelves' if kind in data.SHELVES else 'Work on surface',
                                          self.focus_surface,'ai','expand'))
                 col.addWidget(button('Aim camera here',self.aim,'','camera'))
-                if kind in (*room_throws.SOFAS,'chair','pillow','rug','vase','plant','diningchair','bed','glb'):
-                    col.addWidget(button('Replace from 3D library',lambda:self.catalog(True),'','search',
-                                         tip='Keep this position and rotation with the new model’s dimensions'))
                 if kind in data.UPHOLSTERED and kind!='pillow':
                     choice('Upholstery','textile',data.FABRICS)
                     tint('Color','color')
-                if not (stair or deck) and kind!='glb' and any(p[4]=='wood' for p in parts(kind)):
+                if not (stair or deck) and kind!='glb' and any(p[4]=='wood' for p in
+                        parts(kind,decor=room_models.decor_options(obj) if kind=='fireplace' else ())):
                     choice('Wood','finish',{k:k.title() for k in data.WOODS})
                 if kind in data.SHELVES:
                     section('Bookcase')
@@ -1342,7 +1629,7 @@ class RoomBuilder(QDialog):
                     owner,level=obj['support']
                     col.addWidget(small_text(f"On {r['objects'][owner]['name']}   ·   {obj['z']:.3f} m"))
                     col.addWidget(button('Detach from surface',self.detach,'flat'))
-                elif not deck:
+                elif not deck and (kind!='rug' or obj['z']):
                     number('Sill' if kind=='window' else 'Elevation','z',0,40,.05,3)
                 if kind not in data.OPENINGS:
                     number('Rotation','angle',-360,360,5,1,'°')
@@ -1355,19 +1642,21 @@ class RoomBuilder(QDialog):
                         number('Depth','d',.001,40,.05,3)
                 if kind=='chandelier':
                     number('Drop','h',.001,40,.05,3)
+                elif kind=='rug':
+                    number('Pile height','h',.001,max(.05,obj['h']),.001,3)
                 elif not stair and kind not in room_life.MODELS:
                     number('Loft' if kind=='pillow' else 'Height','h',.001,40,.05,3)
-                if not surfaces.usable(obj) and kind not in data.OPENINGS and kind!='pillow' and not stair and kind not in room_life.MODELS:
+                if not surfaces.usable(obj) and kind not in data.OPENINGS and kind not in ('pillow','rug') and not stair and kind not in room_life.MODELS:
                     number('Taper','taper',-.85,1.5,.05,2,'')
                     number('Top offset','lean',-3,3,.02,2)
                 if kind in LIGHTS or kind in ('window','glassdoor'):
                     number('Window light' if kind in ('window','glassdoor') else 'Light output','power',0,3,.1,2,'×')
-                if kind!='glb' and kind not in data.UPHOLSTERED and not (stair or deck) and kind not in room_life.MODELS:
+                if kind not in ('glb','rug') and kind not in data.UPHOLSTERED and not (stair or deck) and kind not in room_life.MODELS:
                     tint('Finish','color')
                 if kind=='glb':
                     col.addWidget(small_text(Path(obj['path']).name+'  ·  Original materials in Cycles'))
                     if room_view.imported(obj) is None:
-                        col.addWidget(small_text('Box proxy. Check the GLB file and render a preview.'))
+                        col.addWidget(small_text('Box proxy. Check the GLB file and select Cycles for a rendered preview.'))
                     if obj.get('credit'):
                         col.addWidget(button('Copy model credit',lambda:QApplication.clipboard().setText(obj['credit']),'flat','copy'))
                 actions,l=box(True)
@@ -1511,7 +1800,9 @@ class RoomBuilder(QDialog):
         import room_fire, room_fire_ui
         clip,seconds,fps=self.shot_clock()
         obj=self.room['objects'][index]
-        fire=room_fire_ui.edit(self,obj,room_fire.clock(clip),seconds,fps,schedule=schedule)
+        # The current design may have moved since the last rendered shot.
+        camera=(dict(clip,room_fires=[]),index,self.dimensions)
+        fire=room_fire_ui.edit(self,obj,room_fire.clock(clip),seconds,fps,schedule=schedule,camera=camera)
         if fire is None:return
         def update(room):
             room['objects'][index]['fire']=fire
@@ -1629,16 +1920,16 @@ class RoomBuilder(QDialog):
         offset=self.preview_offset()
         if preview and offset and room.get('model_motion',True) and room_life.has_cues(room):
             room['cue_offset']=room.get('cue_offset',0.)+offset
-        samples=QUALITY[self.quality.currentText()]
-        w,h=self.dimensions
+        quality=QUALITY[self.quality.currentText()]
         duration=room_render.source_duration(self.clip) if self.clip else self.duration.value()
         if not preview and not self.clip and len(indices)*duration>43200:
             self.note('Shorten the shots to fit within 12 hours.')
             return
         if preview:
-            factor=min(1.,800/max(w,h))
-            w,h=round(w*factor),round(h*factor)
-            samples=8
+            w,h,samples=room_render.preview_settings(self.dimensions,quality)
+        else:
+            w,h=self.dimensions
+            samples=quality
         if samples and not room_render.blender():
             QMessageBox.information(self,'Blender required','Install Blender 4.2 or later for ray tracing. '
                      'You can save an editable room or add a Draft shot without Blender.')
@@ -1654,33 +1945,32 @@ class RoomBuilder(QDialog):
         self.progress.show()
         self.cancel.setEnabled(True)
         self.cancel.show()
-        self.note(f"Rendering {len(indices)} shot{'s' if len(indices)>1 else ''}   ·   {w} × {h}   ·   "+
-                  ('Cycles can take several minutes.' if samples else 'Draft'))
+        target='preview' if preview else f"{len(indices)} shot{'s' if len(indices)>1 else ''}"
+        engine=f'Cycles · {samples} samples' if samples else 'Draft'
+        self.render_label=f'Rendering {target}   ·   {w} × {h}   ·   {engine}'
+        self.render_started=monotonic()
+        self.note(self.render_label)
         def work(job):
             if preview:
                 import room_fire
                 plate,poses=room_fire.prepare(room,*self.dimensions)
-                # Keep only four neutral proofs. Camera changes and undo can
-                # reuse them even after the user changes the film stock.
-                key=room_render.fingerprint(plate,max(1,w),max(1,h),samples)
-                if key not in self.previews:
-                    with tempfile.TemporaryDirectory() as tmp:
-                        path=room_render.frame(dict(plate,look='Neutral'),max(1,w),max(1,h),samples,job,tmp)
-                        image=QImage(path)
-                    if image.isNull():
-                        raise RuntimeError('Could not read the rendered preview.')
-                    if len(self.previews)>=4:
-                        self.previews.pop(next(iter(self.previews)))
-                    self.previews[key]=image
-                return room_fire.proof(room,poses,self.previews[key],job,offset)
+                image=room_render.preview(plate,self.dimensions,quality,job)
+                return room_fire.proof(room,poses,image,job,offset)
             return room_render.shots(room,indices,(w,h),samples,duration,job)
         self.job=Job(work).start(self.rendered,self.failed,self.progress_update)
+        self.render_timer.start()
+
+    def render_status(self):
+        if self.job and not self.job.cancel:
+            elapsed=int(monotonic()-self.render_started)
+            self.note(f'{self.render_label}   ·   {elapsed//60}:{elapsed%60:02d} elapsed')
 
     def progress_update(self,f):
         self.progress.setRange(0,100)
         self.progress.setValue(round(100*f))
 
     def finish_job(self):
+        self.render_timer.stop()
         canceled=self.job.cancel
         self.job=None
         self.controls.setEnabled(True)
@@ -1699,7 +1989,8 @@ class RoomBuilder(QDialog):
             self.canvas.photo=room_look.grade(result,self.room)
             self.canvas.update()
             self.proof.setText('Back to layout')
-            self.note('Cycles preview   ·   Click the image to resume editing.')
+            engine='Cycles' if QUALITY[self.quality.currentText()] else 'Draft'
+            self.note(f'{engine} preview   ·   Click the image to resume editing.')
         else:
             self.result_scene=result
             self.accept()
@@ -1722,13 +2013,27 @@ class RoomBuilder(QDialog):
             step=.1 if event.modifiers() & Qt.ShiftModifier else .01
             def move(r):
                 obj=r['objects'][self.selected]
+                if self.canvas.outline_mode and self.canvas.outline_point is not None:
+                    points = room_rugs.outline(obj)
+                    i = self.canvas.outline_point
+                    x,y = points[i]
+                    points[i] = x+dx*step,y+dy*step
+                    self.set_rug_outline(r,points)
+                    return
                 data.place(r,obj,obj['x']+dx*step,obj['y']+dy*step)
+                if obj['kind']=='rug':
+                    room_rugs.check_position(r,obj)
             self.change(move)
             return
         if not self.job and event.key()==Qt.Key_Delete:
-            self.remove()
+            if self.canvas.outline_mode:
+                self.remove_rug_point(self.canvas.outline_point)
+            else:
+                self.remove()
             return
         if event.key() in (Qt.Key_Return,Qt.Key_Enter):
+            if self.canvas.outline_mode and self.canvas.hasFocus():
+                self.toggle_outline()
             return
         super().keyPressEvent(event)
 
@@ -1739,6 +2044,15 @@ class RoomBuilder(QDialog):
             self.cancel_place()
         elif self.canvas.photo:
             self.clear_photo()
+        elif self.canvas.outline_mode:
+            if self.canvas.drag and self.canvas.drag[0] in ('rug_point','rug'):
+                self.room = self.canvas.before
+                self.canvas.drag = None
+                self.canvas.outline_point = self.canvas.outline_error = None
+                self.canvas.unsetCursor()
+                self.refresh()
+            else:
+                self.toggle_outline()
         elif self.room==self.original or QMessageBox.question(self,'Close room builder',
                 'Discard unsaved room edits?',QMessageBox.Discard|QMessageBox.Cancel,QMessageBox.Cancel)==QMessageBox.Discard:
             super().reject()
