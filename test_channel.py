@@ -1,4 +1,9 @@
 """Offline connection, reporting and uploader integration tests. No network traffic."""
+# First: keeps tests out of the user's data, settings and temp folders.
+if __package__:
+    from . import user_sandbox
+else:
+    import user_sandbox
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 import json

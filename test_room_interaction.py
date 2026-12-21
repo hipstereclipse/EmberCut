@@ -1,4 +1,5 @@
 """Exercise the live viewport independently of native renderer speed."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 import threading
 from time import monotonic

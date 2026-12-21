@@ -1,4 +1,5 @@
 """3D room timing from the editor through saved projects and FFmpeg output."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from contextlib import ExitStack
 from copy import deepcopy
 import os

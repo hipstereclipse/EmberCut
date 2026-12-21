@@ -1,4 +1,5 @@
 """Wall trim and soft ornaments share geometry in placement and Cycles."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from collections import Counter
 import unittest
 

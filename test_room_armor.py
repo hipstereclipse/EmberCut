@@ -1,4 +1,5 @@
 """The fitted plate parts stay closed at both mesh resolutions."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from collections import Counter
 import unittest
 

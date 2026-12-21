@@ -1,4 +1,5 @@
 """Editable Christmas tree options use the same model in draft and Cycles."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import json
 import unittest
 

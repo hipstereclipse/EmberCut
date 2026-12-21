@@ -1,4 +1,5 @@
 """Window dressing, projection, masks, private edits and serialization."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import json
 import os

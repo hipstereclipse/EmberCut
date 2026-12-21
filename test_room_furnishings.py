@@ -1,4 +1,5 @@
 """Shape and placement contracts for the turned and sewn room furnishings."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from collections import Counter
 import unittest
 

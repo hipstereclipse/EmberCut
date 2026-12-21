@@ -1,4 +1,5 @@
 """End-to-end checks for starting a scene and editing while work is pending."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from pathlib import Path

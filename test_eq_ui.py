@@ -1,4 +1,5 @@
 """Clip EQ, fire replacement and persistence across the editor's actual controls."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import tempfile

@@ -1,4 +1,9 @@
 """Offline assertions for the publisher. No real API, files, browser or network required."""
+# First: keeps tests out of the user's data, settings and temp folders.
+if __package__:
+    from . import user_sandbox
+else:
+    import user_sandbox
 import base64
 import hashlib
 import io

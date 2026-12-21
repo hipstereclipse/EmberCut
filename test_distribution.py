@@ -1,4 +1,5 @@
 """Offline checks for the source checkout and the downloadable examples."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import json
 from pathlib import Path
 import unittest

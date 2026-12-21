@@ -1,4 +1,5 @@
 """Direction, occlusion and timing of 3D room skies from the camera to the timeline."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import json
 from pathlib import Path

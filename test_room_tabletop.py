@@ -1,4 +1,5 @@
 """The small furnishings share geometry and map placement across renderers."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import unittest
 
 import numpy as np

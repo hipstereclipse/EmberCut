@@ -1,4 +1,9 @@
 """Public trend scan tests. All API responses are synthetic and local."""
+# First: keeps tests out of the user's data, settings and temp folders.
+if __package__:
+    from . import user_sandbox
+else:
+    import user_sandbox
 from datetime import datetime, timedelta, timezone
 import json
 import threading

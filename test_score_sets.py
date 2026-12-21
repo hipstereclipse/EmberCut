@@ -1,4 +1,5 @@
 """The saved scores use ordinary editable queue entries and the local music catalog."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from collections import Counter
 from math import log10
 import unittest

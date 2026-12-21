@@ -1,4 +1,5 @@
 """Checks for camera composition, linked furniture and the new 3D room sets."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import unittest
 
 import room_data as data

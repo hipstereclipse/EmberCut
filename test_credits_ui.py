@@ -1,4 +1,5 @@
 """Exercise the local YouTube credits tools without an account or upload."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 from pathlib import Path

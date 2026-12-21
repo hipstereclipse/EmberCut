@@ -1,4 +1,5 @@
 """Exercise the Layers canvas with the hearth chooser boundary isolated."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from types import SimpleNamespace

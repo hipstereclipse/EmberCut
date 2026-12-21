@@ -1,4 +1,5 @@
 """Search, frame math, project history and protected file operations."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from pathlib import Path
 import os
 import tempfile

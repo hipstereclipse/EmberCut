@@ -1,4 +1,5 @@
 """A room weather loop preserves the foreground coverage of the original plate."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import math
 from pathlib import Path
 import subprocess

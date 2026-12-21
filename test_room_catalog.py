@@ -1,4 +1,5 @@
 """Catalog tests use fake HTTP responses, a tiny embedded GLB and temporary storage."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from dataclasses import replace
 from io import BytesIO
 import json

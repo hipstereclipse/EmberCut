@@ -1,4 +1,5 @@
 """Round wall geometry and topology checks without Qt or Blender."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import math
 import unittest

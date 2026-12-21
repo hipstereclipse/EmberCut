@@ -1,4 +1,5 @@
 """Fast scene search, weather drafts and background custom image validation."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 from pathlib import Path
 import tempfile

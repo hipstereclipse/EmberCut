@@ -1,4 +1,5 @@
 """User workflows across the native editor, with no live credentials."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import json
 import os
 from pathlib import Path

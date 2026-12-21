@@ -1,4 +1,5 @@
 """Offline coverage for the swaying forests and replaceable animated exteriors."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from pathlib import Path
 import tempfile
 import unittest

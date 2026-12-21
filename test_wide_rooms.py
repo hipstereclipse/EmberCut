@@ -1,4 +1,5 @@
 """Wide rooms share the same windows in the picker, native preview and export."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from pathlib import Path
 import tempfile
 import unittest

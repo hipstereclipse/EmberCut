@@ -1,4 +1,5 @@
 """Self-contained GLB validation and bounded interactive placement meshes."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import json
 from pathlib import Path
 import struct

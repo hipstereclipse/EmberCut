@@ -1,4 +1,5 @@
 """Render accuracy, non-destructive export and offscreen progress checks."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from pathlib import Path
 import os
 import shutil

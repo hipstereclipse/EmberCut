@@ -1,4 +1,5 @@
 """Offline release installer tests. All archives and media are temporary fixtures."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import hashlib
 import io
 import json

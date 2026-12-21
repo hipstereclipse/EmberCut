@@ -1,4 +1,5 @@
 """Check cyclic motion, tile boundaries and premultiplied storm layers."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import unittest
 from unittest.mock import patch
 

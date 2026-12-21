@@ -1,4 +1,5 @@
 """Exercise the native log fractures with real FFmpeg frames."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import shutil
 import subprocess
 import tempfile

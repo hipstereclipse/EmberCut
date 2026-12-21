@@ -1,4 +1,5 @@
 """Offline tests for view selection, worker cancellation and the local renderer contract."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from pathlib import Path

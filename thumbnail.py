@@ -354,6 +354,8 @@ class ThumbnailDialog(QDialog):
         self.setMinimumSize(820, 560)
         self.debounce = QTimer(self, singleShot=True, interval=125)
         self.debounce.timeout.connect(self._request_frame)
+        self.redraw = QTimer(self, singleShot=True, interval=30)
+        self.redraw.timeout.connect(self._redraw)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 14, 20, 15)
         layout.setSpacing(13)
@@ -701,6 +703,13 @@ class ThumbnailDialog(QDialog):
         self.zoom_label.setText(f'{self.zoom.value()}%')
         self.size_label.setText(f'{self.scale.value()}%')
         self.shade_label.setText(f'{self.shade.value()}%')
+        # Typing and slider drags change settings faster than a titled preview
+        # renders. Draw at most once per interval, always ending with the latest
+        # settings. Exports compose their own image.
+        if not self.redraw.isActive():
+            self.redraw.start()
+
+    def _redraw(self):
         if not self.background.isNull():
             self.canvas.image = self.image(1280)
             self.canvas.update()

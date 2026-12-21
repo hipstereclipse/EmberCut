@@ -1,4 +1,5 @@
 """The viewport and final detail variants share anchors and tabletop heights."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import unittest
 
 import room_heritage as heritage

@@ -1,4 +1,5 @@
 """The aurora shares the window mask and clock, independently of weather."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from pathlib import Path
 import tempfile
 import unittest

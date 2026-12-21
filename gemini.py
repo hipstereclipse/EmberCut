@@ -3,7 +3,6 @@ import base64
 import json
 import re
 
-import requests
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QComboBox, QDialog, QLineEdit, QVBoxLayout
@@ -61,15 +60,30 @@ def _model(value):
     return name
 
 
+def _http():
+    # Importing requests and its character set detectors takes about 0.4 s.
+    # Defer it from application startup to the first Gemini request.
+    import requests
+    return requests
+
+
+def __getattr__(name):
+    # Keep gemini.requests available to callers and tests that patch it.
+    if name == 'requests':
+        return _http()
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
 def _response(request, url, key, timeout, **kwargs):
     # Neither transport exceptions nor remote error bodies are surfaced to the
     # user. They can contain request details, including credentials or prompts.
+    http = _http()
     try:
         response = request(url, headers={'x-goog-api-key': key}, timeout=(12, timeout),
                            allow_redirects=False, **kwargs)
-    except requests.Timeout:
+    except http.Timeout:
         raise RuntimeError('Gemini timed out. Check API usage before resubmitting a generation request.') from None
-    except requests.RequestException:
+    except http.RequestException:
         raise RuntimeError('Could not reach the Gemini API. Check your connection.') from None
     status = response.status_code
     try:
@@ -103,7 +117,7 @@ def list_models(key, cancelled=lambda: False):
     params = {'pageSize': 1000}
     names, seen = set(), set()
     while not cancelled():
-        data = _response(requests.get, _MODELS, key, 25, params=params)
+        data = _response(_http().get, _MODELS, key, 25, params=params)
         entries = data.get('models', [])
         if not isinstance(entries, list):
             raise ValueError('Gemini returned an unreadable model list.')
@@ -213,7 +227,7 @@ def api_call(config, task, prompt, ratio='16:9'):
     if model == key:
         raise ValueError('Enter a model ID in the model field.')
     body = _request_body(task, prompt, ratio, model)
-    data = _response(requests.post, f'{_MODELS}/{model}:generateContent', key, 240, json=body)
+    data = _response(_http().post, f'{_MODELS}/{model}:generateContent', key, 240, json=body)
     parts = _parts(data)
     if task == 'art':
         return _save_image(parts)

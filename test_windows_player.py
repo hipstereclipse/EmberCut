@@ -1,4 +1,5 @@
 """Exercise the standard-handle playback path without media or audio hardware."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import shutil
 import time
 import unittest

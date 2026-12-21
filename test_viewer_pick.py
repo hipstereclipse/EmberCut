@@ -1,4 +1,5 @@
 """Use real mouse events on the main viewer, without starting the renderer."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from pathlib import Path

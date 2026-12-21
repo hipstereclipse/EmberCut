@@ -1,4 +1,5 @@
 """Exercise the real room dialog, render worker and timeline without Blender."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from contextlib import ExitStack
 from copy import deepcopy
 import json

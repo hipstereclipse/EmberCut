@@ -1,4 +1,5 @@
 """Exercise the Studio plugin menu, edit history and workflow notifications."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import json
 import os
 from pathlib import Path

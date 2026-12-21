@@ -1,4 +1,5 @@
 """3D cue timing, camera cuts and the Draft/Cycles pose contract."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import json
 import os

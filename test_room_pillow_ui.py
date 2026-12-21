@@ -1,4 +1,5 @@
 """Exercise throw pillows through the actual room view, inspector and shortcuts."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import json
 import os

@@ -1,4 +1,5 @@
 """Fixture-only integration tests of the analytics UI. No credentials or live data."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os, unittest, time, tempfile
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from pathlib import Path

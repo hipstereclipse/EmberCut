@@ -1,4 +1,9 @@
 """Offscreen thumbnail composition and dialog integration tests."""
+# First: keeps tests out of the user's data, settings and temp folders.
+if __package__:
+    from . import user_sandbox
+else:
+    import user_sandbox
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 

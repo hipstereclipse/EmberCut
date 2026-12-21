@@ -1,4 +1,5 @@
 """The navigation path must share geometry, lighting and picking with the final draft."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 

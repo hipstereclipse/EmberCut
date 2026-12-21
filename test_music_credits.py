@@ -1,4 +1,5 @@
 """Offline checks for the public song list generated from an Embercut timeline."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import unittest
 
 from music_credits import format_credits, timeline

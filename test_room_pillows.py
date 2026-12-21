@@ -1,4 +1,5 @@
 """Document, geometry and surface invariants for independent throw pillows."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from collections import Counter
 from copy import deepcopy
 import json

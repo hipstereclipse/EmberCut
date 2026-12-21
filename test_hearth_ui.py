@@ -1,4 +1,5 @@
 """End-to-end selection, private drafts, and timing-preserving fireplace edits."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from pathlib import Path

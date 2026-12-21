@@ -1,4 +1,5 @@
 """Offline checks for the complete 3D starter catalog and its staged props."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import json
 import unittest

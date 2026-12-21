@@ -1,4 +1,5 @@
 """Object picking on both the rendered frame and the editable canvas."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from pathlib import Path

@@ -1,4 +1,5 @@
 """Contract between the built-in furniture, placement view and Cycles."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from collections import Counter
 from math import cos, hypot, isfinite, radians, sin
 import unittest

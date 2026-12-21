@@ -1,4 +1,5 @@
 """3D action editing, isolated preview and the source clock used by cue bars."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 import shutil

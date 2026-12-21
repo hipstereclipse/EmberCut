@@ -1,4 +1,5 @@
 """Placement prints must keep their crop, orientation and color at both speeds."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import unittest
 
 import numpy as np

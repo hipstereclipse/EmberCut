@@ -1,4 +1,5 @@
 """The fireplace shelf and its fuel have separate edit destinations."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import unittest
 from unittest.mock import patch

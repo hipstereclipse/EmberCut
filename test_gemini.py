@@ -1,4 +1,5 @@
 """Gemini contract and session checks. No API key or network access required."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import base64
 import json
 import os

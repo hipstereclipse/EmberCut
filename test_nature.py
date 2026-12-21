@@ -1,4 +1,5 @@
 """Motion, placement, local lighting and window occlusion through real editor paths."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 from pathlib import Path
 import subprocess

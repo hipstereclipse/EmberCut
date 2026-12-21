@@ -1,4 +1,5 @@
 """Small, local FFmpeg integration tests. Run python3 -m unittest test_engine."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from array import array
 import math
 from pathlib import Path

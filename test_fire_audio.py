@@ -1,4 +1,5 @@
 """Listen to a linked bed through the real FFmpeg graph, without a sound card."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 from pathlib import Path
 import shutil

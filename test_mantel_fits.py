@@ -1,4 +1,5 @@
 """Verify per-room replacement geometry, fire isolation and native projection."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 from pathlib import Path
 import unittest

@@ -1,4 +1,5 @@
 """Exercise the native transition pass in FFmpeg, including seeks into a cut."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 import shutil
 import subprocess

@@ -1,4 +1,5 @@
 """Sight lines and landing alignment in the two-storey starter rooms."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from math import radians, tan
 import unittest
 

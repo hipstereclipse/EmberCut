@@ -1,4 +1,5 @@
 """Check sky replacement against the bundled scenery, including thin foreground details."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from pathlib import Path
 import unittest
 

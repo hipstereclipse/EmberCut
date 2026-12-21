@@ -1,4 +1,5 @@
 """Contract tests for Python plugins. Never scan the user's real plugin folder."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from pathlib import Path

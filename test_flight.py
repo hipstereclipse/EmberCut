@@ -1,4 +1,5 @@
 """Visit schedules and pixel checks in the actual native playback path."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import os
 from pathlib import Path

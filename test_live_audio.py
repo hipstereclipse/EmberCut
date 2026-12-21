@@ -1,4 +1,5 @@
 """Exercise the live EQ path against the normal FFmpeg mix without an audio device."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from pathlib import Path
 import shutil
 import subprocess

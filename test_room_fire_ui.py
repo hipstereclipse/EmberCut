@@ -1,4 +1,5 @@
 """Edit projected fires on a private draft and preserve the standard burn clock."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 from copy import deepcopy
 import json
 import os

@@ -3,6 +3,7 @@
 Only numeric scene data crosses the boundary. Every command has its own working
 directory, including during live tuning. The project never names executable code.
 """
+import atexit
 import ctypes
 from functools import lru_cache
 import hashlib
@@ -10,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import tempfile
 from threading import Lock
@@ -179,44 +181,87 @@ def _build_module():
     return folder
 
 
+_plates = {}
+_plate_lock = Lock()
+
+
+@lru_cache(maxsize=1)
+def _plate_folder():
+    folder = Path(tempfile.mkdtemp(prefix='embercut-candles-'))
+    atexit.register(shutil.rmtree, folder, True)
+    return folder
+
+
+def _private(folder):
+    """True while the plate folder is still the private one mkdtemp made."""
+    try:
+        info = folder.lstat()
+    except OSError:
+        return False
+    if os.name != 'posix':
+        return stat.S_ISDIR(info.st_mode)
+    return stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077
+
+
+def _unlit(key):
+    """Draw each unlit candle plate once per process. An unchanged file also
+    lets engine._inspect reuse its probe instead of running FFprobe per render."""
+    source = behavior.ART/'source'/(key+'.png')
+    try:
+        stamp = source.stat()
+    except OSError:
+        raise ValueError('Missing unlit candle artwork.') from None
+    with _plate_lock:
+        if not _private(_plate_folder()):
+            # A temp cleaner removed the folder during a long session. Start a new
+            # private one: another account could have claimed the old name.
+            _plate_folder.cache_clear()
+            _plates.clear()
+        name = f'{key}-{stamp.st_mtime_ns}-{stamp.st_size}-unlit.png'
+        path = _plates.get(name)
+        if path is not None and path.is_file():
+            return path
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QColor, QImage, QPainter, QRadialGradient
+        art = QImage(str(source))
+        if art.isNull():
+            raise ValueError('Missing unlit candle artwork.')
+        plate = QImage(512, 720, QImage.Format_ARGB32_Premultiplied)
+        plate.fill(Qt.transparent)
+        x, y, w, h = (63, 312, 386, 386) if key == 'beeswax' else (75, 157, 362, 543)
+        with QPainter(plate) as p:
+            # Ambient contact remains when a wick is snuffed. The moving
+            # penumbra and reflected light are evaluated per video frame.
+            taper = key == 'candlestick'
+            p.save()
+            p.translate(256 if taper else 243, 685 if taper else 670)
+            p.scale(130 if taper else 178, 30 if taper else 37)
+            shadow = QRadialGradient(0, 0, 1)
+            shadow.setColorAt(0, QColor(6, 3, 2, 238))
+            shadow.setColorAt(.47, QColor(8, 4, 3, 144))
+            shadow.setColorAt(1, QColor(10, 5, 3, 0))
+            p.fillRect(-1, -1, 2, 2, shadow)
+            p.restore()
+            p.drawImage(x, y, art.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+            # Remove the painted highlight on the wax before relighting.
+            p.setCompositionMode(QPainter.CompositionMode_SourceAtop)
+            wax = QRadialGradient(256 if taper else 243, 176 if taper else 362, 68 if taper else 135)
+            wax.setColorAt(0, QColor(43, 24, 16, 112))
+            wax.setColorAt(1, QColor(43, 24, 16, 0))
+            p.fillRect(plate.rect(), wax)
+        path = _plate_folder()/name
+        if not plate.save(str(path)):
+            raise OSError('Could not stage the candle artwork.')
+        _plates[name] = path
+        return path
+
+
 def instances(c, directory):
     """Keep only the layers below the native flame, fuel and plume."""
     if c['prop'] in CANDLES:
         # Both candle masters already contain a flame. Start at the original
         # unlit artwork and reproduce the padding of render-props.sh.
-        from PySide6.QtGui import QColor, QImage, QPainter, QRadialGradient
-        key = c['prop']
-        path = directory/(key+'-unlit.png')
-        if not path.is_file():
-            from PySide6.QtCore import Qt
-            art = QImage(str(behavior.ART/'source'/(key+'.png')))
-            if art.isNull():
-                raise ValueError('Missing unlit candle artwork.')
-            plate = QImage(512, 720, QImage.Format_ARGB32_Premultiplied)
-            plate.fill(Qt.transparent)
-            x, y, w, h = (63, 312, 386, 386) if key == 'beeswax' else (75, 157, 362, 543)
-            with QPainter(plate) as p:
-                # Ambient contact remains when a wick is snuffed. The moving
-                # penumbra and reflected light are evaluated per video frame.
-                taper = key == 'candlestick'
-                p.save()
-                p.translate(256 if taper else 243, 685 if taper else 670)
-                p.scale(130 if taper else 178, 30 if taper else 37)
-                shadow = QRadialGradient(0, 0, 1)
-                shadow.setColorAt(0, QColor(6, 3, 2, 238))
-                shadow.setColorAt(.47, QColor(8, 4, 3, 144))
-                shadow.setColorAt(1, QColor(10, 5, 3, 0))
-                p.fillRect(-1, -1, 2, 2, shadow)
-                p.restore()
-                p.drawImage(x, y, art.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
-                # Remove the painted highlight on the wax before relighting.
-                p.setCompositionMode(QPainter.CompositionMode_SourceAtop)
-                wax = QRadialGradient(256 if taper else 243, 176 if taper else 362, 68 if taper else 135)
-                wax.setColorAt(0, QColor(43, 24, 16, 112))
-                wax.setColorAt(1, QColor(43, 24, 16, 0))
-                p.fillRect(plate.rect(), wax)
-            if not plate.save(str(path)):
-                raise OSError('Could not stage the candle artwork.')
+        path = _unlit(c['prop'])
         for part, cue in behavior.instances(c):
             yield dict(part, path=str(path)), cue
     else:

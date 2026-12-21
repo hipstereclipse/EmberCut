@@ -1,4 +1,5 @@
 """Check the glowing coal bed with real frames from the native fire pass."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import shutil
 import unittest
 from unittest.mock import patch

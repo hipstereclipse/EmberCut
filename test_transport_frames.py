@@ -1,4 +1,5 @@
 """Regression checks for RGB frame ownership, silent playback and warm seeks."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 import shutil
 import sys

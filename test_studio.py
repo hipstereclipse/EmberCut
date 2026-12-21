@@ -1,4 +1,5 @@
 """Exercise the GUI and media workflows locally, with no network or live secrets."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os, time, tempfile, base64
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from pathlib import Path

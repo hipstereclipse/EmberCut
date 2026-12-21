@@ -1,4 +1,5 @@
 """Window hit tests and the offline sampler used when the renderer's cutouts change."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import unittest
 
 import util

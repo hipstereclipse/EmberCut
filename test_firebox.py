@@ -1,4 +1,5 @@
 """A fireplace insert keeps the room's masonry while its fuel remains editable."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import os
 from pathlib import Path
 import shutil

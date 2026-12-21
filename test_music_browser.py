@@ -1,4 +1,5 @@
 """Offline catalog and music discovery checks for both source pickers."""
+import user_sandbox  # First: keeps tests out of the user's data, settings and temp folders.
 import hashlib
 import json
 import math

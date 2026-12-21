@@ -67,4 +67,7 @@ def _fit(path, width, height, animated):
     return image.convertToFormat(QImage.Format_RGBA8888)
 
 
-_preview = lru_cache(maxsize=4)(_fit)
+# Hold every window plate of a typical project (often five or more views).
+# Fewer entries than views evict each other in turn, so every playback start
+# decoded all plates again. Fitted plates of up to 900 px are small.
+_preview = lru_cache(maxsize=16)(_fit)
