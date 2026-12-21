@@ -1423,26 +1423,6 @@
       "bytes": 1576015333,
       "sha256": "83a41856ac5c25c9dca38beca779458deb36e65f3ef7492a6e97b47431869ed9",
       "files": {
-        "mantel_materials/oak_veneer_01.jpg": {
-          "bytes": 2831117,
-          "sha256": "0718c2e1a209afe6138ccb41d70e1a18cd825d1e73db33ad7cf80806fa9ce5a4"
-        },
-        "mantel_materials/rock_01.jpg": {
-          "bytes": 3020379,
-          "sha256": "fe9013368539b5604602e64bfa48bef1a2a4c452fcb6894868fb556d0b14501c"
-        },
-        "mantel_materials/rock_01_disp.jpg": {
-          "bytes": 747303,
-          "sha256": "5e6dadb099cf98fc4e5bc58ac9cfc449e05db76068ce81ef75e893eb2c1b0bdc"
-        },
-        "mantel_materials/walnut_veneer.jpg": {
-          "bytes": 2060618,
-          "sha256": "66c73defcc62ac090cb838e8455b8c1febbfea29a15c8f40a5e2d398b2ba4733"
-        },
-        "mantel_materials/white_marble.jpg": {
-          "bytes": 1685733,
-          "sha256": "586ac11e771d907b228d250a352dbf51aa47c6d5ac006fe5b8dea7294494d4b5"
-        },
         "scenes/floors/aerie.png": {
           "bytes": 1001204,
           "sha256": "199681eb9bb4808a6b9d33d6502bbc0e0ddab9bdb17b65d5b1f459639c7f8ee1"

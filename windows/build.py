@@ -51,7 +51,7 @@ def source_files():
     """Files shared by the Linux checkout and both Windows installers."""
     patterns = ('*.py', 'plugin_examples/*.py', 'PLUGINS.md', 'STUDIO.md',
                 '*.svg', 'room_catalog_data.csv.gz', 'room_stars.csv.gz', 'room_catalog.md', 'ROOMS.md',
-                'atelier/catalog.json', 'atelier/**/*.png', 'room_previews/*.png',
+                'atelier/catalog.json', 'atelier/**/*.png', 'mantel_materials/*.jpg', 'room_previews/*.png',
                 'botany/*.png', 'wildlife/*.png', 'window/mattes/*.png',
                 'media.json', 'hearth/*.png', 'sky/*.png',
                 'scenes/**/*.png', 'scenes/posters/*.jpg', 'WinterHearth/*.ember',
@@ -59,6 +59,7 @@ def source_files():
                 'library/LICENSE.txt', 'library/README.md', 'library/props/credits.md',
                 'library/originals.json', 'docs/guide.md', 'GEMINI.md', 'YOUTUBE.md')
     # Mantel renders, rugs and floors arrive with the interiors media pack.
+    # The small mantel textures stay here: setup checks a 3D room before any download.
     packed = ('scenes/mantels/', 'scenes/rugs/', 'scenes/floors/')
     return sorted({p.relative_to(ROOT).as_posix() for pattern in patterns for p in ROOT.glob(pattern)
                    if not p.name.startswith('test_') and not p.is_symlink()

@@ -9,6 +9,14 @@ import fetch_media
 import util
 
 
+def project_text(data):
+    """Replace only the project file's text. Modules imported lazily still read their own data."""
+    read = Path.read_text
+    def text(self, *args, **kwargs):
+        return json.dumps(data) if self.suffix == '.ember' else read(self, *args, **kwargs)
+    return patch.object(Path, 'read_text', text)
+
+
 class DistributionTests(unittest.TestCase):
     def setUp(self):
         packs = json.loads((util.ROOT / 'media.json').read_text(encoding='utf-8'))['packs']
@@ -43,7 +51,7 @@ class DistributionTests(unittest.TestCase):
         for path in ('../../unrelated.mp4', '../hearth/unknown.png',
                      '../scenes/unknown.png', '../scenes/../util.py'):
             bad = {'clips': [], 'media': [path]}
-            with patch.object(Path, 'read_text', return_value=json.dumps(bad)):
+            with project_text(bad):
                 with self.assertRaises(ValueError):
                     util.loadproject(util.EXAMPLE / 'invalid.ember')
 
@@ -60,6 +68,6 @@ class DistributionTests(unittest.TestCase):
 
     def test_bundled_mantels_are_portable(self):
         media = [f'../hearth/{key}.png' for key in ('timber', 'marble', 'walnut')]
-        with patch.object(Path, 'read_text', return_value=json.dumps(dict(clips=[], media=media))):
+        with project_text(dict(clips=[], media=media)):
             project = util.loadproject(util.EXAMPLE / 'mantels.ember')
         self.assertEqual(project['media'], [str((util.EXAMPLE / name).resolve()) for name in media])

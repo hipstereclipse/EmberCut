@@ -16,7 +16,6 @@ venv/
 /scenes/mantels/
 /scenes/rugs/
 /scenes/floors/
-/mantel_materials/
 /library/**/*.png
 /library/**/*.jpg
 /WinterHearth/studio/*.png
