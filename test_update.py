@@ -150,7 +150,7 @@ class GitTests(UpdateCase):
         super().setUp()
         self.source.mkdir()
         self.git(self.source, 'init', '-qb', 'main')
-        self.commit({'a.py': b'old\n', 'media.json': InstalledTests.MEDIA}, 'First')
+        self.commit({'.gitattributes': b'* -text\n', 'a.py': b'old\n', 'media.json': InstalledTests.MEDIA}, 'First')
         self.git(self.top, 'clone', '-q', str(self.source), 'app')
         patcher = patch.object(update, 'rebuild_window')
         self.rebuild = patcher.start()
