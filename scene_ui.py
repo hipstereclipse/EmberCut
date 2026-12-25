@@ -17,6 +17,7 @@ import scenery
 import scenery_native
 import style
 import window_view
+import exterior_views
 from prop_preview import ClipPreview
 from scene_overlay import paint_layers
 from window_framing import Framing
@@ -136,6 +137,8 @@ class SceneRow(QStyledItemDelegate):
             collection = scenery.BY_KEY[key].group
         elif key == 'original':
             collection = 'Scene default'
+        elif key in exterior_views.VIEWS:
+            collection = exterior_views.COLLECTION
         else:
             collection = ('Classic views' if key in window_view.VIEWS else
                           backgrounds.GROUP if index.data().startswith('AI · ') else 'Custom photo')
@@ -179,8 +182,7 @@ class OutsideViews(SceneBrowser):
             spec = scene if key == 'original' else scenery.BY_KEY.get(key)
             icon = QIcon(poster(spec)) if spec else style.icon('image')
             if not spec:
-                self.pending[self.count()] = (scenery.ART.parent/'library'/'views'/(key+'.png')
-                                              if key in window_view.VIEWS else Path(key))
+                self.pending[self.count()] = window_view.view_path(key)
             self.add_view(name, key, icon)
         self.verticalScrollBar().valueChanged.connect(self.load_visible)
 
@@ -189,7 +191,7 @@ class OutsideViews(SceneBrowser):
         self.load_visible()
 
     def load_visible(self):
-        # The four classics and the user's own backgrounds have no small posters.
+        # The still views and the user's own backgrounds have no small posters.
         if self.loader or not self.isVisible():
             return
         viewport = self.viewport().rect().adjusted(0, -60, 0, 60)
@@ -308,7 +310,9 @@ class ScenePreview(ClipPreview):
                 renderer = scenery_native.Preview(_plate(spec.path, 576), spec.index, data['seed'], data['view'])
             image = renderer.frame(base.get('offset', 0), data['strength'], data['atmosphere'],
                                    data['mode'], data['weather'], data['intensity'],
-                                   data.get('aurora', 0), data.get('aurora_strength', .72), framing=data)
+                                   data.get('aurora', 0), data.get('aurora_strength', .72), framing=data,
+                                   foreground_masks=base.get('foreground_masks'),
+                                   mirror=bool(base.get('mirror')))
             if base.get('mirror'):
                 image = image.mirrored(True, False)
             return renderer, paint_layers(image, layers, wind=wind, base=base)
@@ -520,8 +524,14 @@ class SceneDialog(QDialog):
             self.mirror.setAccessibleName('Mirror room')
             self.rows['mirror'][0].setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
             bar.insertWidget(3, self.rows['mirror'][0])
-        self.weather = field('weather', 'Weather', style.combo(list(scenery.WEATHER)), 2, 0)
-        self.intensity = percent('intensity', 'Intensity', 2, 1)
+        from scene_weather_ui import WeatherStack
+        self.weather_stack = WeatherStack()
+        self.weather, self.intensity = self.weather_stack.weather, self.weather_stack.intensity
+        self.weather_stack.changed.connect(self.update_preview)
+        holder, line = style.box(True)
+        line.addWidget(self.weather_stack)
+        self.rows['weather'] = holder, None, line
+        grid.addWidget(holder, 2, 0, 1, 2)
         self.aurora = field('aurora', 'Aurora', style.combo(list(scenery.AURORAS)), 3, 0)
         self.aurora.setToolTip('Add northern lights to the outside view. Dark skies show them best.')
         self.aurora_strength = percent('aurora_strength', 'Brightness', 3, 1)
@@ -551,7 +561,7 @@ class SceneDialog(QDialog):
         self.steam = percent('steam', 'Steam', 4, 0)
         self.steam.setMaximum(150)
         self.steam.setToolTip('Steam rises from this tub’s waterline. Use up to 150% for a denser mist.')
-        for field in (self.wood, self.decor, self.view, self.pattern, self.weather, self.aurora,
+        for field in (self.wood, self.decor, self.view, self.pattern, self.aurora,
                       self.tub_finish, self.water_tint, self.bubble_style):
             field.currentIndexChanged.connect(self.update_preview)
         self.mirror.toggled.connect(self.update_preview)
@@ -649,8 +659,7 @@ class SceneDialog(QDialog):
             self.bubble_style.setCurrentIndex(data['bubble_style'])
             self.steam.setValue(round(data['steam']*100))
             self.reflection.setValue(round(data['reflection']*100))
-        self.intensity.setValue(round(data['intensity']*100))
-        self.weather.setCurrentIndex(data['weather'])
+        self.weather_stack.load(data, scene.windows, len(self.clip.get('foreground_masks') or ()))
         self.aurora.setCurrentIndex(data.get('aurora', 0))
         self.aurora_builder.load(data.get('aurora', 0), data.get('aurora_colors'))
         self.aurora_strength.setValue(round(data.get('aurora_strength', 0)*100))
@@ -679,7 +688,7 @@ class SceneDialog(QDialog):
             visible = {'tub_finish', 'water_tint', 'primary', 'reflection',
                        'bubble_style', 'secondary', 'steam', 'steam_seconds'}
         else:
-            visible = {'weather', 'intensity'}
+            visible = {'weather'}
             if scene.windows:
                 visible.update(('view', 'aurora', 'aurora_strength', 'aurora_colors'))
             if scene.fireplace:
@@ -750,10 +759,9 @@ class SceneDialog(QDialog):
     def update_preview(self):
         if self.updating:
             return
-        self.rows['intensity'][0].setEnabled(bool(self.weather.currentIndex()))
         self.rows['aurora_strength'][0].setEnabled(bool(self.aurora.currentIndex()))
         data = dict(strength=self.primary.value()/100, atmosphere=self.secondary.value()/100,
-                    weather=self.weather.currentIndex(), intensity=self.intensity.value()/100,
+                    **self.weather_stack.settings(),
                     aurora=self.aurora.currentIndex(), aurora_strength=self.aurora_strength.value()/100,
                     mode=self.pattern.currentIndex(), view=self.view.currentData(), seed=self.seed)
         if self.aurora_builder.colors():
@@ -777,7 +785,7 @@ class SceneDialog(QDialog):
         self.clip['animation'] = scenery.settings(dict(self.clip, animation=data))
         self.view.setToolTip(self.view.currentText())
         outside = scenery.BY_KEY.get(data['view'])
-        self.variation.setEnabled(bool(data['weather'] and data['intensity'] or
+        self.variation.setEnabled(bool(scenery.weather_active(data) or
                                        data['aurora'] and data['aurora_strength'] or
                                        self.spec.uses_seed or outside and outside.uses_seed))
         self.decor_key = list(scenery.DECOR)[self.decor.currentIndex()]
@@ -800,7 +808,7 @@ class SceneDialog(QDialog):
             tip = '16 s loop. Change motion and weather later in the Inspector.'
         if self.outside is not None:
             self.outside.sync(self.view)
-            tip = ('Drag the preview to move the view. Scroll to zoom. Weather and aurora stay behind the glass.'
+            tip = ('Drag the preview to move the view. Scroll to zoom. Outside weather and aurora stay behind the glass.'
                    if replacement else 'Choose a different outside view to move and resize it behind the glass.')
         if self.starter:
             tip = 'Silent preview. Add this scene to edit its layers, mix the ambience and choose a score.'
@@ -827,7 +835,7 @@ class SceneDialog(QDialog):
             self.rug_button.setEnabled(False)
             return
         dragging = self.framing.dragging or any(s.isSliderDown() for s in (
-            self.primary, self.secondary, self.steam, self.reflection, self.intensity,
+            self.primary, self.secondary, self.steam, self.reflection, *self.weather_stack.sliders(),
             self.aurora_strength, self.framing.slider))
         framing = (path, self.framing.settings())
         draft = (self.outside is not None or replacement) and framing != self.preview_view

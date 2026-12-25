@@ -11,6 +11,8 @@ import zipfile
 from install import HERE, ROOT, DEPS, acquire, digest
 
 BUILD = HERE / 'build'
+NATIVE = HERE / 'native'  # Committed, so update.py can fetch renderers without the installer.
+MANIFEST = HERE / 'release.json'
 CXX = 'x86_64-w64-mingw32-g++'
 
 
@@ -66,8 +68,29 @@ def source_files():
                    and not p.relative_to(ROOT).as_posix().startswith(packed)})
 
 
+def release_files():
+    """Everything update.py keeps current in a Windows installation, with its hash."""
+    setup = ['windows/install.py', 'windows/start.py', 'windows/dependencies.json']
+    native = sorted(p.relative_to(ROOT).as_posix() for p in NATIVE.iterdir())
+    return {name: dict(sha256=digest(ROOT / name), bytes=(ROOT / name).stat().st_size)
+            for name in [*source_files(), *setup, *native]}
+
+
+def write_manifest():
+    MANIFEST.write_text(json.dumps(dict(files=release_files()), indent=1) + '\n', encoding='utf-8')
+
+
+def check_manifest():
+    listed = json.loads(MANIFEST.read_text(encoding='utf-8'))['files']
+    current = release_files()
+    stale = sorted(n for n in listed.keys() | current.keys() if listed.get(n) != current.get(n))
+    if stale:
+        raise RuntimeError(f'Run python3 windows/build.py --manifest and commit the result. Out of date: {stale[:20]}')
+
+
 def check_install(folder):
     """Check a fresh installation against the current checkout, including newly added files."""
+    check_manifest()
     files = source_files()
     manifest = (folder / 'windows/files.txt').read_text(encoding='utf-8').splitlines()
     if manifest != files:
@@ -79,6 +102,11 @@ def check_install(folder):
 
 
 def package(standalone):
+    NATIVE.mkdir(exist_ok=True)
+    for path in [*BUILD.glob('*.exe'), *BUILD.glob('*.dll')]:
+        if not path.name.startswith('Embercut-Setup'):
+            shutil.copyfile(path, NATIVE / path.name)
+    write_manifest()
     files = source_files()
     (BUILD / 'files.txt').write_text(''.join(f + '\n' for f in files), encoding='utf-8')
     examples = {f: digest(ROOT / f) for f in files if f.endswith('.ember')}
@@ -100,7 +128,12 @@ def main():
     parser.add_argument('--standalone', action='store_true', help='also embed the application and artwork')
     parser.add_argument('--check-install', type=Path, metavar='FOLDER',
                         help='compare a fresh Windows installation with this checkout')
+    parser.add_argument('--manifest', action='store_true',
+                        help='refresh windows/release.json before pushing changes to shared files')
     args = parser.parse_args()
+    if args.manifest:
+        write_manifest()
+        return
     if args.check_install:
         check_install(args.check_install)
         return

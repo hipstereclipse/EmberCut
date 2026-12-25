@@ -70,7 +70,7 @@ python -c 'import scenery_native, live_mixer, transition_fx; scenery_native.modu
 python library/window/smoke_test.py
 ```
 
-The application builds firelight, scenery, transitions, the 3D placement renderer and the live mixer as needed. Compiled modules are cached under `$XDG_CACHE_HOME/Embercut`, normally `~/.cache/Embercut`. A source change creates a new cache entry. Run `bash library/window/build.sh` again after updating the window compositor. The [viewer copies](../library/proxies/README.md) speed up some previews. Exports and full-size thumbnails use the original media.
+The application builds firelight, scenery, transitions, the 3D placement renderer and the live mixer as needed. Compiled modules are cached under `$XDG_CACHE_HOME/Embercut`, normally `~/.cache/Embercut`. A source change creates a new cache entry. `update.py` rebuilds the window compositor when its source changes. After a manual `git pull`, run `bash library/window/build.sh`. The [viewer copies](../library/proxies/README.md) speed up some previews. Exports and full-size thumbnails use the original media.
 
 The [3D room builder](../ROOMS.md#set-up-rendering) works in Draft mode with the tools above. For Cycles, install Blender 4.2 or later and make `blender` available on PATH or set `EMBERCUT_BLENDER` to its executable.
 

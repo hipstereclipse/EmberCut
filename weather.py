@@ -21,6 +21,7 @@ import backgrounds
 import style
 import util
 import window_view
+import exterior_views
 from window_framing import Framing
 
 ROOMS = {'room': 'Winter chamber', 'cabin': 'Alpine cabin'}
@@ -28,10 +29,11 @@ VIEWS = {**window_view.VIEWS, 'custom': 'Your image…'}
 # These two older rooms take either a loop or one still plus moving weather.
 PHOTOS = {key: scenery.BY_KEY[key] for key in window_view.VIEWS if key in scenery.BY_KEY}
 GALLERIES = {
-    'Classic views & import': [key for key in VIEWS if key not in PHOTOS],
+    'Classic views & import': [key for key in VIEWS if key not in PHOTOS and key not in exterior_views.VIEWS],
     'Forests & night skies': [key for key, s in PHOTOS.items() if s.group in ('Forests', 'Night skies')],
     'Christmas, land & water': [key for key, s in PHOTOS.items() if s.group in ('Christmas', 'Land & water') and s.index<=14],
     'City, countryside & coast': [key for key, s in PHOTOS.items() if s.index>=49],
+    exterior_views.COLLECTION: list(exterior_views.VIEWS),
 }
 WEATHER = {'none': 'Clear', 'snow': 'Snow', 'rain': 'Rain', 'fog': 'Fog',
            'blizzard': 'Blizzard', 'storm': 'Storm'}
@@ -89,8 +91,8 @@ def _command(room, view, weather, intensity, custom, output, still, *,
     background = '-'
     if view == 'custom':
         background = _custom(custom)
-    elif view in PHOTOS:
-        background = _custom(PHOTOS[view].path)
+    elif view in PHOTOS or view in exterior_views.VIEWS:
+        background = _custom(window_view.view_path(view))
     elif view != 'original':
         source = util.LIB / 'views' / f'{view}.mp4'
         if not source.is_file():
@@ -612,7 +614,7 @@ class WeatherDialog(QDialog):
                 elif key in PHOTOS and poster.is_file():
                     tile.image = _thumbnail(poster, poster.stat().st_mtime_ns)
                 else:
-                    source = PHOTOS[key].path if key in PHOTOS else util.LIB / 'views' / f'{key}.png'
+                    source = window_view.view_path(key) if key in exterior_views.VIEWS or key in PHOTOS else util.LIB / 'views' / f'{key}.png'
                     self.load_tile(key, source)
                 tile.setToolTip(self.generated.get(key) or VIEWS[key])
             tile.setVisible(visible)
@@ -712,7 +714,7 @@ class WeatherDialog(QDialog):
             label = self.generated[self.custom]
         elif self.view == 'custom':
             label += '   ·   Click the image again to replace it'
-        elif self.view in PHOTOS:
+        elif self.view in PHOTOS or self.view in exterior_views.VIEWS:
             label += '   ·   Still photo'
         self.caption.setText(label)
         self.caption.setToolTip(label)

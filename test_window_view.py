@@ -19,6 +19,27 @@ class SceneWindowTests(unittest.TestCase):
         return QImage(str(scene.path)).scaled(480, 270, Qt.IgnoreAspectRatio,
                                                Qt.SmoothTransformation).convertToFormat(QImage.Format_RGBA8888)
 
+    def test_shared_exteriors(self):
+        import exterior_views
+        import room_data
+        import room_outside
+        import room_sky
+        import weather
+        for key, name in exterior_views.VIEWS.items():
+            with self.subTest(view=key):
+                self.assertEqual(window_view.VIEWS[key], name)
+                self.assertEqual(room_data.VIEWS[key], name)
+                self.assertIn(key, weather.GALLERIES[exterior_views.COLLECTION])
+                image, index, *_ = window_view.exterior(key, 320, 180)
+                self.assertFalse(image.isNull())
+                self.assertEqual(index, 0)
+                room = room_data.default_room(False)
+                room['outside'] = key
+                self.assertEqual(room_data.editable(room)['outside'], key)
+                for sky in ('Earth day', 'Earth night'):
+                    plate = room_outside._matched(key, room_sky.palette(dict(sky=sky)))
+                    self.assertEqual(plate.shape, (941, 1672))
+
     def test_view_catalogue_and_validation(self):
         self.assertIn('original', window_view.VIEWS)
         for name in ('highlands', 'arches', 'solstice', 'rose'):

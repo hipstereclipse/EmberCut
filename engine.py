@@ -803,7 +803,7 @@ class _Graph:
             weather_cue = automation.weather(settings, atmosphere, origin)
             if atmosphere:
                 settings['seed'] = int(atmosphere['seed'])
-            if (weather_cue or settings['strength'] or settings['atmosphere'] or (settings['weather'] and settings['intensity'])
+            if (weather_cue or settings['strength'] or settings['atmosphere'] or scenery.weather_active(settings)
                     or (settings.get('aurora') and settings['aurora_strength'])
                     or settings.get('tub_finish') or settings.get('water_tint')
                     or settings.get('steam') or settings.get('reflection')
@@ -814,7 +814,8 @@ class _Graph:
                 if not settings.get('steam_seconds'):
                     offset %= scenery.SECONDS
                 filters.extend(["format=rgba", *timing, scenery_native.filter_expression(
-                    scene.index, settings, offset, speed, self.dir, self.slot + index, sw, sh, weather_cue)])
+                    scene.index, settings, offset, speed, self.dir, self.slot + index, sw, sh, weather_cue,
+                    c.get('foreground_masks'), bool(scene.windows and c.get('mirror')))])
                 timing = []
             if scene.windows and c.get('mirror'):
                 filters.append('hflip')

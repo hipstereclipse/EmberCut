@@ -23,6 +23,9 @@ Embercut uses Python, Qt 6, C++ and FFmpeg. Editing, playback and export work of
 
 ## New on `main`
 
+- **One-step updates.** Choose **Project → Check for updates…** to install the latest version and restart. Only changed files are downloaded. [Update an older copy](#update-embercut).
+- **Layered weather.** Stack up to four kinds in a scene, such as rain outside with fog drifting through the room. Seven new kinds include hail, fireflies and falling leaves. [Layer the weather](docs/guide.md#choose-a-photographic-scene).
+- **Six new window views** show mosques and Arab landscapes, from Moonlit Cairo to an Omani oasis at dawn. Use them in photographic rooms, the classic rooms and 3D rooms.
 - **Living lights** make painted candles, sconces, lanterns and string lights in a still picture flicker, sway or twinkle. Edit, group or add lights one by one. [Bring painted lights to life](docs/guide.md#bring-painted-candles-and-lights-to-life).
 - **Motion paths** let you draw the route of a prop, image, title or sky object, with a size and depth at each point. Animals follow their own walking paths, and foreground masks let them pass behind trees and ridges. See the [Studio guide](STUDIO.md).
 - **Mantels, rugs and floors.** Fireplace rooms offer pre-rendered mantel styles. Rooms can take rugs and new floors, and 3D rooms can swap furniture, sofas and hearths.
@@ -30,7 +33,7 @@ Embercut uses Python, Qt 6, C++ and FFmpeg. Editing, playback and export work of
 - **3D hearths and wood stoves** have editable firewood, flame color and burn schedules. Frame the full firebox and enable **Animate visible fire with sound**. Use a steady fire or time the burn from smolder to cooling coals. [Set up a fire and time a 3D shot](ROOMS.md#set-the-fire-and-time-a-3d-shot).
 - **3D animals and plants** can change actions on cue. Schedule a start and duration in the room builder or choose **Trigger at playhead** on a timeline shot. **All cameras** carries fire and cue timing across cuts. [Schedule and review cues](ROOMS.md#set-the-fire-and-time-a-3d-shot).
 
-The Windows installer and source ZIP linked below are for the `rooms-v2` release. To try these changes on Windows, download the [`main` source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/heads/main.zip), choose **Extract All** and run **Install-Embercut.exe** beside `embercut.py`. Setup reuses media you already installed. On Linux, follow the Git clone or update instructions below.
+The Windows installer and source ZIP linked below are for the `rooms-v2` release. To try these changes on Windows, download the [`main` source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/heads/main.zip), choose **Extract All** and run **Install-Embercut.exe** beside `embercut.py`. Setup reuses media you already installed. On Linux, follow the Git clone instructions below. Already installed? [Update your copy](#update-embercut) instead.
 
 ## What’s new in rooms-v2
 
@@ -50,7 +53,7 @@ Use **Windows 10 or 11 x64** on an Intel or AMD PC. Allow **10 GB free** for the
 
 **Already downloaded the [source ZIP](https://github.com/hipstereclipse/EmberCut/archive/refs/tags/rooms-v2.zip)?** Choose **Extract All**, then run **Install-Embercut.exe** beside `embercut.py` and follow steps 2–4. This smaller installer reads the app and artwork from the extracted folder. Keep the files together until setup finishes. You only need one installer.
 
-The standard library includes 126 sounds and three suggested scores. With extra music you get 182 sounds and 21 scores. To update or resume an interrupted installation, run setup again. It checks existing media and reuses complete packs. See [offline setup, troubleshooting and removal](docs/windows.md).
+The standard library includes 126 sounds and three suggested scores. With extra music you get 182 sounds and 21 scores. To resume an interrupted installation, run setup again. It checks existing media and reuses complete packs. For new versions, see [Update Embercut](#update-embercut). See [offline setup, troubleshooting and removal](docs/windows.md).
 
 ## Install on Linux
 
@@ -76,7 +79,33 @@ The launcher finds `.venv` on subsequent runs. The first preview can take a litt
 
 The installer checks SHA-256 hashes and skips complete packs. You can add the remaining music later and restart the editor. For a machine without internet access, use the [release ZIPs](https://github.com/hipstereclipse/EmberCut/releases/tag/media-v1) and [offline setup instructions](docs/setup.md#offline-media-installation).
 
-**Updating an existing clone?** Close Embercut, run `git pull --ff-only` in the checkout, then rebuild the window renderer with `bash library/window/build.sh`. Keep your existing media packs. Run `python fetch_media.py` in the activated environment to add the new interiors pack (1.58 GB) and verify the rest. Use `--check` to verify without downloading. Add `--all` to check the extra music too.
+## Update Embercut
+
+In the editor, choose **Project → Check for updates…**, review what's new and select **Update**. Embercut asks you to save, installs the changes and offers to restart. It contacts GitHub only when you choose this command. Your projects, settings and edited examples stay as they are.
+
+You can also update from outside the editor.
+
+- **Windows:** close Embercut and open **Start → Embercut → Update Embercut**.
+- **Linux:** run `./update.py` in the checkout.
+
+The updater also downloads any new standard media, and new extra music if you already have some. On Linux it rebuilds the window renderer when needed. It stops without changing your files if the update would overwrite code you edited in a clone.
+
+**If your copy doesn't have the update command yet,** use these steps once. On Windows, close Embercut and run this in PowerShell:
+
+```powershell
+cd "$env:LOCALAPPDATA\Programs\Embercut"
+Invoke-WebRequest https://raw.githubusercontent.com/hipstereclipse/EmberCut/main/update.py -OutFile update.py
+.\runtime\python.exe -X utf8 update.py
+```
+
+On Linux, run this in your clone:
+
+```bash
+git switch main
+git pull --ff-only
+source .venv/bin/activate
+python update.py
+```
 
 ## Build a 3D room on either platform
 

@@ -7,6 +7,12 @@ from PySide6.QtGui import QImage
 # Cast of the source illuminant, followed by the approximate far and near
 # limits of aerial perspective in normalized image rows and its peak strength.
 _PROFILES = {
+    'gulfmosque': ((1.,.91,.88), .48,.73,.13),
+    'cairomoon': ((.76,.84,1.), .43,.76,.15),
+    'medinasunset': ((1.,.78,.66), .25,.55,.36),
+    'omanidawn': ((1.,.92,.76), .13,.58,.52),
+    'redseaharbor': ((1.,.94,.85), .34,.66,.14),
+    'damascus': ((1.,.86,.86), .13,.36,.08),
     'larches':   ((1.,.98,.94), .14,.64,.67),
     'highlands': ((1.,.93,.82), .13,.64,.78),
     'garden':    ((1.,1.,1.),   .03,.46,.12),
@@ -40,7 +46,7 @@ def _air(mask):
 def _water(stem,u,v):
     # The same shorelines as the wave animation in scenes.hpp. Watch for the
     # triangular outcrops on the near side of the lake and the Norwegian inlet.
-    shores={'tarn':.60,'fjord':.636,'bellagio':.636,'skerries':.72,'lagoon':.522}
+    shores={'gulfmosque':.70,'redseaharbor':.66,'tarn':.60,'fjord':.636,'bellagio':.636,'skerries':.72,'lagoon':.522}
     shoreline=shores.get(stem)
     if shoreline is None:
         return None
@@ -55,7 +61,7 @@ def _water(stem,u,v):
     elif stem=='fjord':
         shore=np.maximum(.035,1.99*(v-.702))+.235*_ease((.70-v)*40)
         weight=weight*_ease((u-shore)*33)*_ease((.78+.22*u-v)*32)
-    amount={'lagoon':.62,'skerries':.46,'fjord':.54,'bellagio':.24,'tarn':.32}[stem]
+    amount={'gulfmosque':.43,'redseaharbor':.50,'lagoon':.62,'skerries':.46,'fjord':.54,'bellagio':.24,'tarn':.32}[stem]
     return weight*amount*(1-.46*_ease(depth))
 
 
@@ -94,7 +100,7 @@ def match(stem,image,mask,palette):
         # Darken sunlit rock and foliage after dusk. Keep illuminated windows
         # and their warmer reflections separate from the ambient illumination.
         lamps=0
-        if not day and stem in ('midtown','fjord','skerries','snowwood'):
+        if not day and stem in ('midtown','fjord','skerries','snowwood','gulfmosque','cairomoon','damascus'):
             lamps=_ease((lum-.31)*2.2)*_ease((r-b+.035)*8)
         visible=air[rows].astype(np.float32)/255
         coverage=mask[rows].astype(np.float32)/255

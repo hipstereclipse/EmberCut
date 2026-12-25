@@ -6,14 +6,15 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QImage, QImageIOHandler, QImageReader
 
 if __package__:
-    from . import scenery
+    from . import exterior_views, scenery
 else:
+    import exterior_views
     import scenery
 
 _CLASSIC = {'aurora': 'Arctic lights', 'dawn': 'Forest at dawn',
             'peaks': 'Moonlit Alps', 'rose': 'Coastal sunset'}
 _ANIMATED = {s.key: s for s in scenery.SCENES if not s.windows and s.key != 'bulbs'}
-VIEWS = {'original': 'Original view', **_CLASSIC, **{k: s.name for k, s in _ANIMATED.items()}}
+VIEWS = {'original': 'Original view', **_CLASSIC, **exterior_views.VIEWS, **{k: s.name for k, s in _ANIMATED.items()}}
 
 
 def valid(view):
@@ -23,9 +24,11 @@ def valid(view):
     return view in VIEWS or (path.is_absolute() and path.suffix.lower() in ('.png', '.jpg', '.jpeg'))
 
 
-def _path(view):
+def view_path(view):
     if not valid(view) or view == 'original':
         raise ValueError('Choose a window view or a local JPEG or PNG.')
+    if view in exterior_views.VIEWS:
+        return scenery.ART / (view + '.png')
     if view in _ANIMATED:
         return _ANIMATED[view].path
     if view in _CLASSIC:
@@ -46,7 +49,7 @@ def _size(path, modified):
 def travel(view, width, height, zoom):
     """Available displacement from a centered crop, in preview pixels."""
     try:
-        path = _path(view)
+        path = view_path(view)
         size = _size(path, path.stat().st_mtime_ns)
     except (OSError, ValueError):
         return 0., 0.
@@ -59,7 +62,7 @@ def travel(view, width, height, zoom):
 def exterior(view, width, height, framing=(1., 0., 0.)):
     """Fit one continuous landscape behind all panes. Still photos are cropped
     here, animated plates are framed after their motion in scenery.cpp."""
-    path = _path(view)
+    path = view_path(view)
     scene = _ANIMATED.get(view)
     if not path.is_file():
         raise ValueError('The window image is missing. Choose another view.')

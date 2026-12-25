@@ -37,12 +37,28 @@ jobs:
           if ($LASTEXITCODE) { throw 'Media verification failed' }
           $test = Start-Process -FilePath .\Embercut.exe -ArgumentList '--smoke-test' -Wait -PassThru
           if ($test.ExitCode -ne 0) { throw 'Installed app check failed' }
+      - name: Update an older installation
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Embercut"
+          $source = "$PWD"
+          Set-Content "$app\scenery.py" 'raise RuntimeError("old version")'
+          Remove-Item "$app\exterior_views.py", "$app\windows\bin\embercut_scenery.dll"
+          Set-Content "$app\retired.py" ''
+          Add-Content "$app\windows\files.txt" 'retired.py'
+          Set-Location $app
+          & .\runtime\python.exe -B -X utf8 update.py --from-dir $source
+          if ($LASTEXITCODE) { throw 'Update failed' }
+          if (Test-Path .\retired.py) { throw 'A retired module was left behind' }
+          Set-Location $source
+          python -B windows\build.py --check-install $app
+          if ($LASTEXITCODE) { throw 'Updated files differ from the checkout' }
       - name: Check the installed renderer, sound and playback
         shell: pwsh
         run: |
           Set-Location "$env:LOCALAPPDATA\Programs\Embercut"
           $env:Path = "$PWD\windows\bin;$env:Path"
-          & .\runtime\python.exe -B -X utf8 -m unittest -v test_distribution test_windows_player test_engine test_live_audio test_fetch_media test_transition_fx test_aurora test_firelight_engine test_starters test_window_selector
+          & .\runtime\python.exe -B -X utf8 -m unittest -v test_distribution test_windows_player test_engine test_live_audio test_fetch_media test_update test_transition_fx test_aurora test_firelight_engine test_starters test_window_selector
           if ($LASTEXITCODE) { throw 'Windows regression tests failed' }
           & .\runtime\python.exe -B -X utf8 -m unittest -v test_room_builder test_room_catalog test_room_detail test_room_fire test_room_starters test_room_timeline test_wide_rooms
           if ($LASTEXITCODE) { throw '3D room and scene tests failed' }

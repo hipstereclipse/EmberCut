@@ -96,7 +96,7 @@ struct Composite {
     const Pixel* background(const Pixel* src, double t, float zoom, float x, float y) {
         if (room.empty()) return src;
         if (exterior) {
-            exterior->render(plate.data(),frame.data(),t,strength,atmosphere,0,0,0.f);
+            exterior->render(plate.data(),frame.data(),t,strength,atmosphere,0,nullptr,0);
             composite(src,frame,zoom,x,y);
         }
         return room.data();
@@ -130,7 +130,7 @@ int scene_frame(Composite *motion, const Pixel *src, Pixel *dst, double t,
                 float strength, float atmosphere, int mode, int weather, float intensity,
                 int aurora, float brightness, float zoom, float x, float y,
                 int finish, int tint, int style, float steam, float reflection, double cooling,
-                const float* colors) {
+                const float* colors, const float* layers, int count, const uint8_t* fg) {
     if (!motion || !src || !dst || !std::isfinite(t) || !std::isfinite(strength)
         || !std::isfinite(atmosphere) || !std::isfinite(intensity) || !std::isfinite(brightness)
         || !std::isfinite(cooling) || !std::isfinite(steam) || !std::isfinite(reflection)
@@ -145,12 +145,26 @@ int scene_frame(Composite *motion, const Pixel *src, Pixel *dst, double t,
         }
         t = std::fmod(t, 16.);
         if (t<0) t+=16.;
+        // Four numbers a layer: kind, amount, depth and wind. The first
+        // layer takes its kind and amount from weather and intensity, which
+        // timeline cues may animate.
+        std::array<scenery::air::Layer, 8> sky{};
+        int n = std::clamp(layers ? count : 0, 0, int(sky.size()));
+        for (int k=0; k<n; ++k) {
+            const float* v = layers+4*k;
+            if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]) || !std::isfinite(v[3])) return 0;
+            sky[k] = {std::clamp(int(v[0]),0,scenery::air::Kinds-1), std::clamp(v[1],0.f,1.f),
+                      std::clamp(int(v[2]),0,2), std::clamp(v[3],-1.f,1.f)};
+        }
+        n = std::max(n, 1);
+        sky[0].kind = std::clamp(weather, 0, scenery::air::Kinds-1);
+        sky[0].amount = std::clamp(intensity, 0.f, 1.f);
         motion->renderer.render(motion->background(src,t,zoom,x,y), dst, t, std::clamp(strength, 0.f, motion->renderer.kitchen()?1.5f:1.f),
                        std::clamp(atmosphere, 0.f, 1.f), std::clamp(mode, 0, 2),
-                       std::clamp(weather, 0, 5), std::clamp(intensity, 0.f, 1.f),
+                       sky.data(), n,
                        std::clamp(aurora, 0, colors ? 255 : 3), std::clamp(brightness, 0.f, 1.f),
                        {std::clamp(finish,0,3), std::clamp(tint,0,3), std::clamp(style,0,2),
-                        std::clamp(steam,0.f,1.5f), std::clamp(reflection,0.f,1.f)}, colors);
+                        std::clamp(steam,0.f,1.5f), std::clamp(reflection,0.f,1.f)}, colors, fg);
         return 1;
     } catch (...) {
         return 0;
@@ -174,6 +188,11 @@ struct Filter {
     int initialWeather = 0, finalWeather = 0;
     float initialLevel = 0, finalLevel = 0, variation = 0;
     bool ready = false;
+    // Optional weather layers after "_W_": count, four numbers a layer, and
+    // the slot of a foreground mask file or -1.
+    std::vector<float> layers;
+    int maskSlot = -1;
+    std::vector<uint8_t> foreground;
 
     Filter(unsigned width, unsigned height) : w(width), h(height) {}
 
@@ -181,7 +200,23 @@ struct Filter {
     void configure(const char *values) {
         motion.reset();
         params = values ? values : "";
-        std::string fields = params;
+        std::string fields = params, sky;
+        layers.clear();
+        maskSlot = -1;
+        foreground.clear();
+        if (auto at = fields.find("_W_"); at != std::string::npos) {
+            sky = fields.substr(at+3);
+            fields.resize(at);
+            std::replace(sky.begin(), sky.end(), '_', ' ');
+            std::istringstream weather(sky);
+            int count = 0;
+            if (weather >> count && count >= 1 && count <= 8) {
+                layers.resize(4*count);
+                for (auto& v : layers)
+                    if (!(weather >> v)) { layers.clear(); break; }
+                if (!(weather >> maskSlot)) maskSlot = -1;
+            }
+        }
         std::replace(fields.begin(), fields.end(), '_', ' ');
         std::istringstream in(fields);
         ready = (in >> scene >> seed >> strength >> atmosphere >> mode >> weather >> intensity
@@ -223,6 +258,16 @@ struct Filter {
     }
 
     void prepare(const Pixel* src) {
+        if (maskSlot >= 0) {
+            // A frame-sized 8-bit coverage written next to the view plate.
+            std::ifstream file("weather-"+std::to_string(maskSlot)+".mask",std::ios::binary);
+            unsigned mw=0, mh=0;
+            if (file >> mw >> mh && file.get()=='\n' && mw==w && mh==h) {
+                foreground.resize(size_t(w)*h);
+                if (!file.read(reinterpret_cast<char*>(foreground.data()),foreground.size()))
+                    foreground.clear();
+            }
+        }
         std::vector<Pixel> pixels;
         int ew=0,eh=0,id=0;
         float sway=0,air=0;
@@ -283,7 +328,10 @@ void f0r_update(void *ptr, double t, const uint32_t *in, uint32_t *out) {
                                      filter.zoom, filter.panX, filter.panY,
                                      filter.bath.finish, filter.bath.tint, filter.bath.style,
                                      filter.bath.steam, filter.bath.reflection, filter.cooling,
-                                     filter.built ? filter.palette.data() : nullptr)) {
+                                     filter.built ? filter.palette.data() : nullptr,
+                                     filter.layers.empty() ? nullptr : filter.layers.data(),
+                                     int(filter.layers.size()/4),
+                                     filter.foreground.empty() ? nullptr : filter.foreground.data())) {
         std::memcpy(out, in, sizeof(Pixel) * filter.w * filter.h);
     }
 }

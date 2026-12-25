@@ -443,6 +443,7 @@ class Studio(QMainWindow):
         self.menu.addSeparator()
         self.menu.addAction('Keyboard shortcuts\tF1',self.help)
         self.menu.addAction('Customize shortcuts…',lambda:command_menu.customize(self))
+        self.menu.addAction('Check for updates…',lambda:self.command('update'))
         tools=button('Tools',lambda:more.exec(tools.mapToGlobal(tools.rect().bottomLeft())),'flat')
         more=QMenu(self)
         more.addAction('Find a command…\tCtrl+P',self.find_command)
@@ -1118,6 +1119,9 @@ class Studio(QMainWindow):
         if cmd in ('keys','atmosphere','grade','adjustments','spatial','variations'):
             import motion_ui
             return motion_ui.edit(self,cmd)
+        if cmd=='update':
+            import update_ui
+            return update_ui.open(self)
         if cmd=='history':return revisions.show(self)
         if cmd=='loop_studio':return self.delivery.loop()
         if cmd=='render_queue':return self.delivery.open()

@@ -186,9 +186,11 @@ public:
     Aperture aperture() const { return airspace.aperture(); }
     const std::vector<uint8_t>& glassMask() const { return airspace.mask(); }
 
+    // Weather is a list of layers. fg is the user's traced foreground at
+    // this frame size, or null.
     void render(const Pixel* src,Pixel* dst,double seconds,float main,float atmosphere,
-                int mode,int weather,float intensity,int aurora=0,float brightness=0,
-                estate::Bath bath={},const float* colors=nullptr) const {
+                int mode,const air::Layer* weather,int layers,int aurora=0,float brightness=0,
+                estate::Bath bath={},const float* colors=nullptr,const uint8_t* fg=nullptr) const {
         std::memcpy(dst,src,size_t(w)*h*sizeof(Pixel));
         float t=float(seconds/16);
         if(aurora && brightness>0) airspace.northernLights(dst,t,aurora,brightness,colors);
@@ -205,11 +207,16 @@ public:
         if(id==53 && main) water(src,dst,t,main,0);
         if(id==53 && atmosphere) beacon(dst,t,atmosphere);
         if(id==13 && main) pond(dst,t,main);
-        airspace.draw(dst,t,weather,intensity);
-        if((weather && intensity>0) || (aurora && brightness>0)) airspace.softenEdges(src,dst);
+        bool outside=false;
+        for(int n=0;n<layers;++n)
+            outside=outside || (weather[n].kind && weather[n].amount>0 && weather[n].depth==air::Outside);
+        airspace.draw(dst,t,weather,layers,fg,true);
+        if(outside || (aurora && brightness>0)) airspace.softenEdges(src,dst);
         // Reflect this instant of the composited exterior, including weather.
         if (id>=67 && id<=76)
             estate::draw(src,dst,w,h,id,t,main,atmosphere,bath,airspace.motes);
+        // Weather inside the room and in front of it is not reflected.
+        airspace.draw(dst,t,weather,layers,fg,false);
     }
 };
 } // namespace scenery

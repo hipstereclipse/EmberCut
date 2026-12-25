@@ -118,8 +118,43 @@ def _palette(settings):
     return aurora_palette.native(aurora, settings.get('aurora_colors')) if aurora else None
 
 
+def _layers(settings):
+    if __package__:
+        from . import scenery
+    else:
+        import scenery
+    return scenery.weather_layers(settings)
+
+
+def foreground(regions, w, h, mirror=False):
+    """The union of enabled traced foreground shapes as w × h coverage bytes."""
+    regions = [r for r in regions or () if isinstance(r, dict) and r.get('enabled', True)]
+    if not regions:
+        return None
+    import numpy as np
+    from PySide6.QtGui import QImage, QPainter
+    if __package__:
+        from . import occlusion
+    else:
+        import occlusion
+    union = QImage(w, h, QImage.Format_Alpha8)
+    union.fill(0)
+    with QPainter(union) as painter:
+        for region in regions:
+            painter.drawImage(0, 0, occlusion.mask(region, w, h))
+    if mirror:
+        union = union.mirrored(True, False)
+    rows = np.ndarray((h, w), np.uint8, union.constBits(), strides=(union.bytesPerLine(), 1))
+    return rows.tobytes() if rows.any() else None
+
+
+def _needs_mask(settings):
+    # Only layers that pass behind traced shapes need the mask.
+    return any(kind and depth < 2 for kind, _, depth, _ in _layers(settings))
+
+
 def filter_expression(index, settings, offset, speed, directory=None, clip_index=0, sw=1920, sh=1080,
-                      weather_cue=()):
+                      weather_cue=(), foreground_masks=None, mirror=False):
     """Encode only numbers. Never pass user strings or file paths to frei0r."""
     values = (int(index), int(settings['seed']), float(settings['strength']),
               float(settings['atmosphere']), int(settings['mode']), int(settings['weather']),
@@ -151,7 +186,20 @@ def filter_expression(index, settings, offset, speed, directory=None, clip_index
         values += (0,) * 6
     if palette:
         values += palette
-    return f"frei0r=filter_name={MODULE}:filter_params=" + '_'.join(map(str, values))
+    text = '_'.join(map(str, values))
+    layers = _layers(settings)
+    coverage = foreground(foreground_masks, int(sw), int(sh), mirror) if _needs_mask(settings) else None
+    if len(layers) > 1 or layers[0][2:] != [0, 0.] or coverage:
+        mask = -1
+        if coverage and directory is not None:
+            mask = int(clip_index)
+            with (Path(directory) / f'weather-{mask}.mask').open('wb') as stream:
+                stream.write(f'{int(sw)} {int(sh)}\n'.encode('ascii'))
+                stream.write(coverage)
+        flat = [len(layers)] + [n for layer in layers for n in
+                                (int(layer[0]), float(layer[1]), int(layer[2]), float(layer[3]))]
+        text += '_W_' + '_'.join(map(str, flat + [mask]))
+    return f"frei0r=filter_name={MODULE}:filter_params=" + text
 
 
 @lru_cache(maxsize=1)
@@ -169,7 +217,8 @@ def _library():
                                integer, integer, ctypes.c_float, integer, ctypes.c_float,
                                ctypes.c_float, ctypes.c_float, ctypes.c_float,
                                integer, integer, integer, ctypes.c_float, ctypes.c_float, ctypes.c_double,
-                               ctypes.POINTER(ctypes.c_float)]
+                               ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float), integer,
+                               ctypes.c_char_p]
     lib.scene_frame.restype = integer
     return lib
 
@@ -213,7 +262,10 @@ class Preview:
         self._crop = framing if outside and not motion else None
 
     def frame(self, t, strength, atmosphere, mode, weather=0, intensity=0., aurora=0, aurora_strength=.72,
-              *, framing=None):
+              *, framing=None, foreground_masks=None, mirror=False):
+        """framing is the clip's scene settings. It also carries any extra
+        weather layers. foreground_masks are the clip's traced shapes, in
+        the displayed picture, which is mirrored when mirror is set."""
         from PySide6.QtGui import QImage
         placement = _framing(framing or {})
         self._prepare(placement)
@@ -221,9 +273,20 @@ class Preview:
         # The settings passed as framing also carry a custom aurora palette.
         palette = _palette(dict(framing or {}, aurora=aurora)) if aurora else None
         colors = (ctypes.c_float * len(palette))(*palette) if palette else None
+        layers = _layers(dict(framing or {}, weather=weather, intensity=intensity))
+        flat = [float(n) for layer in layers for n in layer]
+        sky = (ctypes.c_float * len(flat))(*flat)
+        size = self._source.width(), self._source.height()
+        coverage = None
+        if foreground_masks and _needs_mask(dict(framing or {}, weather=weather, intensity=intensity)):
+            key = (repr(foreground_masks), size, bool(mirror))
+            if getattr(self, '_mask_key', None) != key:
+                self._mask_key, self._mask = key, foreground(foreground_masks, *size, mirror)
+            coverage = self._mask
         if output.isNull() or not self._lib.scene_frame(self._ptr, _pixels(self._source),
                                                        _pixels(output), t, strength, atmosphere,
                                                        mode, weather, intensity, aurora, aurora_strength,
-                                                       *placement, *_estate(framing or {}), colors):
+                                                       *placement, *_estate(framing or {}), colors,
+                                                       sky, len(layers), coverage):
             raise RuntimeError('Could not draw the scene preview.')
         return output

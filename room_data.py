@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import struct
 
+import exterior_views
 import room_mantels
 from room_models import MODELS, SHELVES, DECOR, FABRICS, UPHOLSTERED
 from room_holidays import ELEVATIONS
@@ -70,7 +71,8 @@ VIEWS = {'larches': 'Golden larches', 'highlands': 'Carpathian dawn',
          'garden': 'Kyoto in rain', 'lagoon': 'South Seas', 'fjord': 'Midnight fjord',
          'snowwood': 'Cabin in the pines', 'tarn': 'Starlit Rockies',
          'midtown': 'Midtown after dark', 'bellagio': 'Lake Como', 'redwoods': 'Redwoods',
-         'skerries': 'Hebrides lighthouse', 'arches': 'Milky Way arch', 'dunes': 'Sunset dunes'}
+         'skerries': 'Hebrides lighthouse', 'arches': 'Milky Way arch', 'dunes': 'Sunset dunes',
+         **exterior_views.VIEWS}
 FLOORS = {'oak': '#b07d54', 'walnut': '#79523a', 'marble': '#d1cabe', 'concrete': '#96918a',
           'parquet': '#ae7047', 'aged': '#613f2a', 'flagstone': '#857e72'}
 SHAPES = {

@@ -670,7 +670,7 @@ class RugDialog(QDialog):
                         except (OSError, RuntimeError, ValueError):
                             pass
                 settings = scenery.settings(base)
-                if spec and (settings['view'] != 'original' or settings['weather'] and settings['intensity']
+                if spec and (settings['view'] != 'original' or scenery.weather_active(settings)
                              or settings['strength'] or settings['atmosphere'] or 'tub_finish' in settings
                              or settings.get('aurora') and settings['aurora_strength']):
                     import scenery_native
@@ -678,7 +678,9 @@ class RugDialog(QDialog):
                     t = base.get('offset', 0) + (seconds-base['start'])*base.get('speed', 1)
                     image = view.frame(t, settings['strength'], settings['atmosphere'], settings['mode'],
                                        settings['weather'], settings['intensity'], settings.get('aurora',0),
-                                       settings.get('aurora_strength',.72), framing=settings)
+                                       settings.get('aurora_strength',.72), framing=settings,
+                                       foreground_masks=base.get('foreground_masks'),
+                                       mirror=bool(base.get('mirror')))
                 if base.get('mirror'):
                     image = image.mirrored(True, False)
             if image.isNull():

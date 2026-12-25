@@ -82,6 +82,7 @@ def defaults(w):
         Action('Ripple trim start','Timeline','cut',lambda:w.command('ripple_start')),
         Action('Ripple trim end','Timeline','cut',lambda:w.command('ripple_end')),
         Action('Save workspace','View','grid',lambda:w.layouts.save()),
+        Action('Check for updates','Tools','import',lambda:w.command('update'),keywords='upgrade version git install latest'),
         Action('Customize keyboard shortcuts','Tools','keys',lambda:customize(w)),
     ]
 

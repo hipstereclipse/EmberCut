@@ -89,14 +89,15 @@ class SceneMonitor(Monitor):
         from scene_overlay import paint_layers
         data = scenery.settings(base)
         image = _plate(scene.path, 576)
-        if (data['view'] != 'original' or data['weather'] and data['intensity']
+        if (data['view'] != 'original' or scenery.weather_active(data)
                 or data.get('aurora') and data['aurora_strength']):
             import scenery_native
             clock = base.get('offset', 0) + (seconds-base['start'])*base.get('speed', 1)
             motion = scenery_native.Preview(image, scene.index, data['seed'], data['view'])
             image = motion.frame(clock, data['strength'], data['atmosphere'], data['mode'],
                                  data['weather'], data['intensity'], data.get('aurora',0),
-                                 data.get('aurora_strength',.72), framing=data)
+                                 data.get('aurora_strength',.72), framing=data,
+                                 foreground_masks=base.get('foreground_masks'), mirror=bool(base.get('mirror')))
         if base.get('mirror'):
             image = image.mirrored(True, False)
         image = paint_layers(image, active, seconds, project.get('wind'),base)

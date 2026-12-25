@@ -14,7 +14,13 @@ except ImportError:
 
 ART = Path(__file__).resolve().parent / 'scenes'
 SECONDS = 16
-WEATHER = ('Clear', 'Snow', 'Rain', 'Fog', 'Blizzard', 'Storm')
+# Saved scenes store the index. Append new kinds only (weather_scene.hpp).
+WEATHER = ('Clear', 'Snow', 'Rain', 'Fog', 'Blizzard', 'Storm', 'Drizzle', 'Sleet', 'Hail',
+           'Dust motes', 'Fireflies', 'Falling leaves', 'Petals')
+# Outside stays behind the glass. In the room fills the picture behind traced
+# foreground shapes. In front passes over everything in the picture.
+WEATHER_DEPTHS = ('Outside', 'In the room', 'In front')
+MAX_WEATHER = 4
 AURORAS = aurora_palette.NAMES
 PATTERNS = ('Twinkle', 'Waves', 'Chase')
 TUB_FINISHES = ('Original', 'Pearl', 'Graphite', 'Bronze')
@@ -183,9 +189,9 @@ def settings(clip):
     raw = clip.get('animation')
     raw = raw if isinstance(raw, dict) else {}
 
-    def number(key, default, low=0, high=1):
+    def number(key, default, low=0, high=1, source=raw):
         try:
-            value = float(raw.get(key, default))
+            value = float(source.get(key, default))
         except (TypeError, ValueError, OverflowError):
             return default
         return min(high, max(low, value)) if math.isfinite(value) else default
@@ -200,6 +206,27 @@ def settings(clip):
                 atmosphere=number('atmosphere', scene.atmosphere) if scene and scene.secondary else 0,
                 mode=int(number('mode', 0, 0, len(PATTERNS)-1)) if scene and scene.lights else 0,
                 seed=int(number('seed', 73, 1, 65535)))
+    # Extra keys only when used, so older scenes keep their exact settings.
+    depth = int(number('weather_depth', 0, 0, len(WEATHER_DEPTHS)-1))
+    wind = round(number('weather_wind', 0, -1, 1), 3)
+    if depth:
+        data['weather_depth'] = depth
+    if wind:
+        data['weather_wind'] = wind
+    extra = []
+    more = raw.get('weather_layers')
+    for item in more if isinstance(more, list) else ():
+        if len(extra) >= MAX_WEATHER-1:
+            break
+        if not isinstance(item, dict):
+            continue
+        kind = int(number('weather', 0, 0, len(WEATHER)-1, item))
+        if kind:
+            extra.append(dict(weather=kind, intensity=number('intensity', .55, 0, 1, item),
+                              depth=int(number('depth', 0, 0, len(WEATHER_DEPTHS)-1, item)),
+                              wind=round(number('wind', 0, -1, 1, item), 3)))
+    if extra:
+        data['weather_layers'] = extra
     if scene and scene.tub:
         data.update(tub_finish=int(number('tub_finish', 0, 0, len(TUB_FINISHES)-1)),
                     water_tint=int(number('water_tint', 0, 0, len(WATER_TINTS)-1)),
@@ -218,6 +245,19 @@ def settings(clip):
                 if value != default:
                     data[key] = value
     return data
+
+
+def weather_layers(settings):
+    """Every layer as [kind, amount, depth, wind]. The first is the scene's own
+    weather, which timeline cues can animate."""
+    return [[int(settings.get('weather', 0)), float(settings.get('intensity', 0)),
+             int(settings.get('weather_depth', 0)), float(settings.get('weather_wind', 0))],
+            *([int(x['weather']), float(x['intensity']), int(x['depth']), float(x['wind'])]
+              for x in settings.get('weather_layers', ()))]
+
+
+def weather_active(settings):
+    return any(kind and amount for kind, amount, _, _ in weather_layers(settings))
 
 
 # Centre of the hearth, floor and size of the square fire plate, measured
